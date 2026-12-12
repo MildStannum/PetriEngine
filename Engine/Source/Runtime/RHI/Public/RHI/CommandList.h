@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Core/Containers/StringView.h"
+#include "Core/CoreTypes.h"
 #include "Core/Math/LinearColor.h"
+#include "RHI/Buffer.h"
 #include "RHI/ComPtr.h"
 #include "RHI/Texture.h"
 
@@ -30,6 +32,12 @@ public:
 
     // Also sets the viewport and the scissor rectangle to the size of Color.
     void SetRenderTargets(PTextureHandle Color, PTextureHandle Depth = PTextureHandle());
+
+    // Copies Data, so it may be freed right after the call. Upload before the commands of this frame use the buffer.
+    void UploadBuffer(PBufferHandle Buffer, uint64 Offset, const void* Data, uint64 Size);
+
+    // Data holds the whole mip with RowPitch bytes per row. Leaves the texture in the CopyDest state.
+    void UploadTexture(PTextureHandle Texture, int32 Mip, const void* Data, int32 RowPitch);
 
     ID3D12GraphicsCommandList7* GetNative() const;
 

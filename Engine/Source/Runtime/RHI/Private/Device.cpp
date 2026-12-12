@@ -10,6 +10,7 @@
 #include "RHI/CommandList.h"
 #include "RHI/CommandQueue.h"
 #include "RHI/RHILog.h"
+#include "UploadAllocator.h"
 
 #include <cstdlib>
 #include <utility>
@@ -255,6 +256,14 @@ void LogPageFault(ID3D12DeviceRemovedExtendedData* Dred)
     }
 }
 
+void FreeDescriptor(PDescriptorHeap& Heap, uint32 Index)
+{
+    if (Index != PDevice::InvalidDescriptorIndex)
+    {
+        Heap.Free(Index);
+    }
+}
+
 void LogLiveObjects()
 {
     PComPtr<IDXGIDebug1> Debug;
@@ -347,7 +356,8 @@ PDevice::~PDevice()
     GraphicsQueue->WaitIdle();
     for (PFrame& Frame : Frames)
     {
-        ReleasePendingTextures(Frame);
+        ReleasePendingResources(Frame);
+        Frame.UploadAllocator.Reset();
         Frame.Allocator.Reset();
     }
     Textures.ForEach(
@@ -356,6 +366,12 @@ PDevice::~PDevice()
             PE_LOG(LogRHI, Warning, "Texture '{}' was not destroyed", Texture.GetName());
         });
     Textures = PHandlePool<PTexture>();
+    Buffers.ForEach(
+        [](const PBuffer& Buffer)
+        {
+            PE_LOG(LogRHI, Warning, "Buffer '{}' was not destroyed", Buffer.GetName());
+        });
+    Buffers = PHandlePool<PBuffer>();
     DepthStencilHeap.Reset();
     RenderTargetHeap.Reset();
     ResourceHeap.Reset();
@@ -383,10 +399,12 @@ PCommandList& PDevice::BeginFrame()
     PE_ASSERT(!bInFrame);
     bInFrame = true;
 
+    ++FrameNumber;
     FrameIndex = (FrameIndex + 1) % FrameCount;
     PFrame& Frame = Frames[FrameIndex];
     GraphicsQueue->WaitForFence(Frame.FenceValue);
-    ReleasePendingTextures(Frame);
+    ReleasePendingResources(Frame);
+    Frame.UploadAllocator->Reset();
 
     PE_CHECK_HR(Frame.Allocator->Reset());
     CommandList->Reset(Frame.Allocator.Get());
@@ -483,6 +501,51 @@ PTexture& PDevice::GetTexture(PTextureHandle Handle)
 PTexture* PDevice::FindTexture(PTextureHandle Handle)
 {
     return Textures.Find(Handle);
+}
+
+PBufferHandle PDevice::CreateBuffer(const PBufferDesc& Desc, PStringView Name)
+{
+    PE_ASSERT(Desc.Size > 0 && Desc.Size % (Desc.Stride > 0 ? Desc.Stride : sizeof(uint32)) == 0);
+    PE_ASSERT(!(Desc.bCpuWritable && PEnumFlags::HasAny(Desc.Usage, PBufferUsage::UnorderedAccess)));
+    PE_ASSERT(!Name.IsEmpty());
+    return Buffers.Add(MakeBuffer(Desc, Name));
+}
+
+void PDevice::DestroyBuffer(PBufferHandle Handle)
+{
+    Frames[FrameIndex].PendingBuffers.Add(std::move(Buffers.Get(Handle)));
+    Buffers.Remove(Handle);
+}
+
+PBuffer& PDevice::GetBuffer(PBufferHandle Handle)
+{
+    return Buffers.Get(Handle);
+}
+
+PBuffer* PDevice::FindBuffer(PBufferHandle Handle)
+{
+    return Buffers.Find(Handle);
+}
+
+PUploadAllocation PDevice::AllocateUpload(uint64 Size, uint64 Alignment)
+{
+    PE_ASSERT(bInFrame);
+    PE_ASSERT(Size > 0);
+    PE_ASSERT(Alignment > 0 && (Alignment & (Alignment - 1)) == 0);
+
+    PFrame& Frame = Frames[FrameIndex];
+    if (Size <= UploadPageSize)
+    {
+        return Frame.UploadAllocator->Allocate(Size, Alignment);
+    }
+
+    // Already pending, so it is released once the GPU finishes this frame.
+    PBufferDesc Desc;
+    Desc.Size = Size;
+    Desc.bCpuWritable = true;
+    Frame.PendingBuffers.Add(MakeBuffer(Desc, "Large Upload"));
+    const PBuffer& Buffer = Frame.PendingBuffers.Last();
+    return {Buffer.GetMappedData(), Buffer.GetGpuAddress(), Buffer.GetNative(), 0};
 }
 
 ID3D12DescriptorHeap* PDevice::GetResourceDescriptorHeap() const
@@ -639,6 +702,7 @@ void PDevice::CreateFrames()
         PE_CHECK_HR(
             Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(Allocator.GetAddressOf())));
         Allocator->SetName(PWideString(PString::Format("Frame {} Allocator", Index)).CStr());
+        Frames[Index].UploadAllocator = PUniquePtr<PUploadAllocator>::Make(*this);
     }
 }
 
@@ -694,24 +758,90 @@ void PDevice::DestroyTextureNow(PTextureHandle Handle)
 
 void PDevice::FreeDescriptors(const PTexture& Texture)
 {
-    auto Free = [](PDescriptorHeap& Heap, uint32 Index)
-    {
-        if (Index != InvalidDescriptorIndex)
-        {
-            Heap.Free(Index);
-        }
-    };
-    Free(*ResourceHeap, Texture.ShaderResourceIndex);
-    Free(*ResourceHeap, Texture.UnorderedAccessIndex);
-    Free(*RenderTargetHeap, Texture.RenderTargetIndex);
-    Free(*DepthStencilHeap, Texture.DepthStencilIndex);
+    FreeDescriptor(*ResourceHeap, Texture.ShaderResourceIndex);
+    FreeDescriptor(*ResourceHeap, Texture.UnorderedAccessIndex);
+    FreeDescriptor(*RenderTargetHeap, Texture.RenderTargetIndex);
+    FreeDescriptor(*DepthStencilHeap, Texture.DepthStencilIndex);
 }
 
-void PDevice::ReleasePendingTextures(PFrame& Frame)
+void PDevice::FreeDescriptors(const PBuffer& Buffer)
+{
+    FreeDescriptor(*ResourceHeap, Buffer.ShaderResourceIndex);
+    FreeDescriptor(*ResourceHeap, Buffer.UnorderedAccessIndex);
+}
+
+PBuffer PDevice::MakeBuffer(const PBufferDesc& Desc, PStringView Name)
+{
+    const bool bUnorderedAccess = PEnumFlags::HasAny(Desc.Usage, PBufferUsage::UnorderedAccess);
+
+    D3D12_RESOURCE_DESC1 NativeDesc = {};
+    NativeDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    NativeDesc.Width = Desc.Size;
+    NativeDesc.Height = 1;
+    NativeDesc.DepthOrArraySize = 1;
+    NativeDesc.MipLevels = 1;
+    NativeDesc.SampleDesc.Count = 1;
+    NativeDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    NativeDesc.Flags = bUnorderedAccess ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE;
+
+    D3D12_HEAP_PROPERTIES HeapProperties = {};
+    HeapProperties.Type = Desc.bCpuWritable ? D3D12_HEAP_TYPE_UPLOAD : D3D12_HEAP_TYPE_DEFAULT;
+    PComPtr<ID3D12Resource> Resource;
+    PE_CHECK_HR(Device->CreateCommittedResource3(
+        &HeapProperties,
+        D3D12_HEAP_FLAG_NONE,
+        &NativeDesc,
+        D3D12_BARRIER_LAYOUT_UNDEFINED,
+        nullptr,
+        nullptr,
+        0,
+        nullptr,
+        IID_PPV_ARGS(Resource.GetAddressOf())));
+    Resource->SetName(PWideString(Name).CStr());
+
+    PBuffer Buffer(std::move(Resource), Desc, Name);
+    const bool bStructured = Desc.Stride > 0;
+    const DXGI_FORMAT ViewFormat = bStructured ? DXGI_FORMAT_UNKNOWN : DXGI_FORMAT_R32_TYPELESS;
+    const uint32 ElementCount = static_cast<uint32>(Desc.Size / (bStructured ? Desc.Stride : sizeof(uint32)));
+    if (PEnumFlags::HasAny(Desc.Usage, PBufferUsage::ShaderResource))
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC ViewDesc = {};
+        ViewDesc.Format = ViewFormat;
+        ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+        ViewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        ViewDesc.Buffer.NumElements = ElementCount;
+        ViewDesc.Buffer.StructureByteStride = Desc.Stride;
+        ViewDesc.Buffer.Flags = bStructured ? D3D12_BUFFER_SRV_FLAG_NONE : D3D12_BUFFER_SRV_FLAG_RAW;
+        Buffer.ShaderResourceIndex = ResourceHeap->Allocate();
+        Device->CreateShaderResourceView(
+            Buffer.GetNative(), &ViewDesc, ResourceHeap->GetCpuHandle(Buffer.ShaderResourceIndex));
+    }
+    if (bUnorderedAccess)
+    {
+        D3D12_UNORDERED_ACCESS_VIEW_DESC ViewDesc = {};
+        ViewDesc.Format = ViewFormat;
+        ViewDesc.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+        ViewDesc.Buffer.NumElements = ElementCount;
+        ViewDesc.Buffer.StructureByteStride = Desc.Stride;
+        ViewDesc.Buffer.Flags = bStructured ? D3D12_BUFFER_UAV_FLAG_NONE : D3D12_BUFFER_UAV_FLAG_RAW;
+        Buffer.UnorderedAccessIndex = ResourceHeap->Allocate();
+        Device->CreateUnorderedAccessView(
+            Buffer.GetNative(), nullptr, &ViewDesc, ResourceHeap->GetCpuHandle(Buffer.UnorderedAccessIndex));
+    }
+    return Buffer;
+}
+
+void PDevice::ReleasePendingResources(PFrame& Frame)
 {
     for (const PTexture& Texture : Frame.PendingTextures)
     {
         FreeDescriptors(Texture);
     }
     Frame.PendingTextures.Clear();
+
+    for (const PBuffer& Buffer : Frame.PendingBuffers)
+    {
+        FreeDescriptors(Buffer);
+    }
+    Frame.PendingBuffers.Clear();
 }

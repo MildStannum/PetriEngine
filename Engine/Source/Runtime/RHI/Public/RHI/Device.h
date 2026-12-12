@@ -5,6 +5,7 @@
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Memory/UniquePtr.h"
+#include "RHI/Buffer.h"
 #include "RHI/ComPtr.h"
 #include "RHI/Texture.h"
 
@@ -13,6 +14,7 @@
 class PCommandList;
 class PCommandQueue;
 class PDescriptorHeap;
+class PUploadAllocator;
 struct ID3D12CommandAllocator;
 struct ID3D12DescriptorHeap;
 struct ID3D12Device10;
@@ -27,6 +29,18 @@ struct PDeviceDesc
     bool bEnableDred = true;
 };
 
+// A piece of upload memory.
+struct PUploadAllocation
+{
+    // Write only, because reading this memory is slow.
+    void* Data = nullptr;
+    uint64 GpuAddress = 0;
+
+    // The buffer that contains the piece, and the position of the piece in it. For copy commands.
+    ID3D12Resource* Resource = nullptr;
+    uint64 Offset = 0;
+};
+
 class PDevice
 {
 public:
@@ -37,6 +51,11 @@ public:
     static constexpr int32 RenderTargetDescriptorCount = 1024;
     static constexpr int32 DepthStencilDescriptorCount = 256;
     static constexpr uint32 InvalidDescriptorIndex = 0xFFFFFFFF;
+
+    // Small pages, because large mapped buffers slow down RenderDoc captures.
+    static constexpr uint64 UploadPageSize = 1048576;
+    static constexpr uint64 ConstantBufferAlignment = 256;
+    static constexpr uint64 TextureDataAlignment = 512;
 
     explicit PDevice(const PDeviceDesc& Desc);
     ~PDevice();
@@ -65,6 +84,16 @@ public:
     // Returns nullptr if the texture was destroyed.
     PTexture* FindTexture(PTextureHandle Handle);
 
+    // These follow the same rules as the texture functions.
+    PBufferHandle CreateBuffer(const PBufferDesc& Desc, PStringView Name);
+    void DestroyBuffer(PBufferHandle Handle);
+    PBuffer& GetBuffer(PBufferHandle Handle);
+    PBuffer* FindBuffer(PBufferHandle Handle);
+
+    // Call it between BeginFrame() and EndFrame(). Only commands of the same frame may use the result.
+    // Alignment is a power of two.
+    PUploadAllocation AllocateUpload(uint64 Size, uint64 Alignment);
+
     // The only heap that shaders can see.
     ID3D12DescriptorHeap* GetResourceDescriptorHeap() const;
 
@@ -85,14 +114,18 @@ public:
 private:
     friend class PCommandList;
     friend class PSwapChain;
+    friend class PUploadAllocator;
 
     struct PFrame
     {
         PComPtr<ID3D12CommandAllocator> Allocator;
         uint64 FenceValue = 0;
 
-        // Destroyed textures that the GPU may still use.
+        PUniquePtr<PUploadAllocator> UploadAllocator;
+
+        // Destroyed resources that the GPU may still use.
         PArray<PTexture> PendingTextures;
+        PArray<PBuffer> PendingBuffers;
     };
 
     void EnableDebugLayer();
@@ -108,7 +141,12 @@ private:
     // For textures the GPU no longer uses.
     void DestroyTextureNow(PTextureHandle Handle);
     void FreeDescriptors(const PTexture& Texture);
-    void ReleasePendingTextures(PFrame& Frame);
+    void FreeDescriptors(const PBuffer& Buffer);
+
+    // Creates the buffer and its views without adding it to the pool.
+    PBuffer MakeBuffer(const PBufferDesc& Desc, PStringView Name);
+
+    void ReleasePendingResources(PFrame& Frame);
 
     PComPtr<IDXGIFactory7> Factory;
     PComPtr<IDXGIAdapter4> Adapter;
@@ -119,8 +157,12 @@ private:
     PUniquePtr<PDescriptorHeap> RenderTargetHeap;
     PUniquePtr<PDescriptorHeap> DepthStencilHeap;
     PHandlePool<PTexture> Textures;
+    PHandlePool<PBuffer> Buffers;
     PFrame Frames[FrameCount];
     int32 FrameIndex = 0;
+
+    // Counts BeginFrame() calls.
+    uint64 FrameNumber = 0;
     PString AdapterName;
     std::atomic<int32> DebugMessageCount = 0;
     uint32 DebugCallbackCookie = 0;

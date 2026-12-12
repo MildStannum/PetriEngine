@@ -7,6 +7,36 @@
 #include "DescriptorHeap.h"
 #include "RHI/Device.h"
 
+#include <cstring>
+
+namespace
+{
+constexpr PBarrierState BufferCopyState = {D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST};
+constexpr PBarrierState BufferReadState = {
+    D3D12_BARRIER_SYNC_ALL,
+    D3D12_BARRIER_ACCESS_VERTEX_BUFFER | D3D12_BARRIER_ACCESS_INDEX_BUFFER | D3D12_BARRIER_ACCESS_CONSTANT_BUFFER |
+        D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
+
+// Buffers have no layout, so that part of the states is ignored.
+void TransitionBuffer(
+    ID3D12GraphicsCommandList7* List, ID3D12Resource* Buffer, const PBarrierState& Before, const PBarrierState& After)
+{
+    D3D12_BUFFER_BARRIER Barrier = {};
+    Barrier.SyncBefore = Before.Sync;
+    Barrier.SyncAfter = After.Sync;
+    Barrier.AccessBefore = Before.Access;
+    Barrier.AccessAfter = After.Access;
+    Barrier.pResource = Buffer;
+    Barrier.Size = UINT64_MAX;
+
+    D3D12_BARRIER_GROUP Group = {};
+    Group.Type = D3D12_BARRIER_TYPE_BUFFER;
+    Group.NumBarriers = 1;
+    Group.pBufferBarriers = &Barrier;
+    List->Barrier(1, &Group);
+}
+}
+
 PCommandList::PCommandList(PDevice& InDevice, PStringView Name) : Device(InDevice)
 {
     PE_CHECK_HR(Device.GetNative()->CreateCommandList1(
@@ -85,6 +115,63 @@ void PCommandList::SetRenderTargets(PTextureHandle Color, PTextureHandle Depth)
     const D3D12_RECT Scissor = {0, 0, Desc.Width, Desc.Height};
     List->RSSetViewports(1, &Viewport);
     List->RSSetScissorRects(1, &Scissor);
+}
+
+void PCommandList::UploadBuffer(PBufferHandle Buffer, uint64 Offset, const void* Data, uint64 Size)
+{
+    PBuffer& Target = Device.GetBuffer(Buffer);
+    PE_ASSERT(!Target.Desc.bCpuWritable);
+    PE_ASSERT(Offset <= Target.Desc.Size && Size <= Target.Desc.Size - Offset);
+
+    const PUploadAllocation Allocation = Device.AllocateUpload(Size, sizeof(uint32));
+    std::memcpy(Allocation.Data, Data, Size);
+
+    // The first access in a submission needs no barrier.
+    if (Target.LastUploadFrame == Device.FrameNumber)
+    {
+        TransitionBuffer(List.Get(), Target.GetNative(), BufferReadState, BufferCopyState);
+    }
+    List->CopyBufferRegion(Target.GetNative(), Offset, Allocation.Resource, Allocation.Offset, Size);
+    TransitionBuffer(List.Get(), Target.GetNative(), BufferCopyState, BufferReadState);
+    Target.LastUploadFrame = Device.FrameNumber;
+}
+
+void PCommandList::UploadTexture(PTextureHandle Texture, int32 Mip, const void* Data, int32 RowPitch)
+{
+    Transition(Texture, PTextureState::CopyDest);
+    const PTexture& Target = Device.GetTexture(Texture);
+    PE_ASSERT(Mip >= 0 && Mip < Target.Desc.MipCount);
+
+    const uint32 Subresource = static_cast<uint32>(Mip);
+    const D3D12_RESOURCE_DESC Desc = Target.GetNative()->GetDesc();
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT Footprint = {};
+    uint32 RowCount = 0;
+    uint64 RowSize = 0;
+    uint64 TotalSize = 0;
+    Device.GetNative()->GetCopyableFootprints(&Desc, Subresource, 1, 0, &Footprint, &RowCount, &RowSize, &TotalSize);
+    PE_ASSERT(RowPitch >= 0 && static_cast<uint64>(RowPitch) >= RowSize);
+
+    const PUploadAllocation Allocation = Device.AllocateUpload(TotalSize, PDevice::TextureDataAlignment);
+    uint8* Destination = static_cast<uint8*>(Allocation.Data);
+    const uint8* Source = static_cast<const uint8*>(Data);
+    for (uint32 Row = 0; Row < RowCount; ++Row)
+    {
+        std::memcpy(Destination, Source, RowSize);
+        Destination += Footprint.Footprint.RowPitch;
+        Source += RowPitch;
+    }
+
+    D3D12_TEXTURE_COPY_LOCATION CopyDestination = {};
+    CopyDestination.pResource = Target.GetNative();
+    CopyDestination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    CopyDestination.SubresourceIndex = Subresource;
+
+    D3D12_TEXTURE_COPY_LOCATION CopySource = {};
+    CopySource.pResource = Allocation.Resource;
+    CopySource.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    CopySource.PlacedFootprint = Footprint;
+    CopySource.PlacedFootprint.Offset = Allocation.Offset;
+    List->CopyTextureRegion(&CopyDestination, 0, 0, 0, &CopySource, nullptr);
 }
 
 ID3D12GraphicsCommandList7* PCommandList::GetNative() const

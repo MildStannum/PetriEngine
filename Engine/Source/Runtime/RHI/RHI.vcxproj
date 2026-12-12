@@ -26,17 +26,21 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Private\Buffer.cpp" />
     <ClCompile Include="Private\CommandList.cpp" />
     <ClCompile Include="Private\CommandQueue.cpp" />
     <ClCompile Include="Private\DescriptorHeap.cpp" />
     <ClCompile Include="Private\Device.cpp" />
     <ClCompile Include="Private\SwapChain.cpp" />
     <ClCompile Include="Private\Texture.cpp" />
+    <ClCompile Include="Private\UploadAllocator.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\D3D12Common.h" />
     <ClInclude Include="Private\D3D12Convert.h" />
     <ClInclude Include="Private\DescriptorHeap.h" />
+    <ClInclude Include="Private\UploadAllocator.h" />
+    <ClInclude Include="Public\RHI\Buffer.h" />
     <ClInclude Include="Public\RHI\CommandList.h" />
     <ClInclude Include="Public\RHI\CommandQueue.h" />
     <ClInclude Include="Public\RHI\ComPtr.h" />
