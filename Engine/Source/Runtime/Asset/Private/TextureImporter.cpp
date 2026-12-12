@@ -24,6 +24,9 @@ constexpr const char* CompressKey = "Compress";
 constexpr const char* HdrExtension = ".hdr";
 constexpr const char* TgaExtension = ".tga";
 
+// The largest 2D texture of D3D12.
+constexpr size_t MaxSize = 16384;
+
 // BC formats have blocks of 4x4 pixels.
 constexpr int32 BlockSize = 4;
 
@@ -269,6 +272,11 @@ PResult<PImportResult> PTextureImporter::Import(const PPath& SourceFile, const P
     if (FAILED(Result))
     {
         return MakeError("read the image", Result);
+    }
+    const DirectX::TexMetadata& Source = Image.GetMetadata();
+    if (Source.width > MaxSize || Source.height > MaxSize)
+    {
+        return PError{PString::Format("{}x{} is larger than {}", Source.width, Source.height, MaxSize)};
     }
     Result = ConvertImage(Image, PTextureConvert::ToFormat(Info->Format));
     if (FAILED(Result))
