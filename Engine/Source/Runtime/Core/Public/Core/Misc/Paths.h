@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Misc/Path.h"
+#include "Core/Result.h"
 
 // Directories of the engine and the running project.
 class PPaths
@@ -16,4 +17,7 @@ public:
     static PPath GetSavedDir();
     static PPath GetLogDir();
     static PString GetProjectName();
+
+    // "/Engine/..." is in the Engine directory of the engine, and "/Project/..." in the project directory.
+    static PResult<PPath> ToRealPath(PStringView VirtualPath);
 };

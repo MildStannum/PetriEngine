@@ -35,6 +35,18 @@ public:
         return View.empty();
     }
 
+    bool StartsWith(PStringView Prefix) const
+    {
+        return View.starts_with(Prefix.View);
+    }
+
+    // Everything after the first Count bytes.
+    PStringView RightChop(int32 Count) const
+    {
+        PE_ASSERT(Count >= 0 && Count <= Length());
+        return PStringView(GetData() + Count, Length() - Count);
+    }
+
     char operator[](int32 Index) const
     {
         PE_ASSERT(Index >= 0 && Index < Length());

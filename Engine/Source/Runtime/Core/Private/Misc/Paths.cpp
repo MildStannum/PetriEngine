@@ -5,6 +5,9 @@
 namespace
 {
 PPath ProjectDir;
+
+constexpr const char* EnginePrefix = "/Engine/";
+constexpr const char* ProjectPrefix = "/Project/";
 }
 
 void PPaths::SetProjectDir(const PPath& Path)
@@ -47,4 +50,31 @@ PPath PPaths::GetLogDir()
 PString PPaths::GetProjectName()
 {
     return GetProjectDir().GetFileName();
+}
+
+PResult<PPath> PPaths::ToRealPath(PStringView VirtualPath)
+{
+    PPath Root;
+    PStringView Rest;
+    if (VirtualPath.StartsWith(EnginePrefix))
+    {
+        Root = GetEngineDir() / "Engine";
+        Rest = VirtualPath.RightChop(PStringView(EnginePrefix).Length());
+    }
+    else if (VirtualPath.StartsWith(ProjectPrefix))
+    {
+        Root = GetProjectDir();
+        Rest = VirtualPath.RightChop(PStringView(ProjectPrefix).Length());
+    }
+    else
+    {
+        return PError{PString::Format("Not a virtual path: {}", VirtualPath)};
+    }
+
+    const PPath Path = (Root / PPath(Rest)).GetNormalized();
+    if (!(Path == Root) && !PStringView(Path.ToString()).StartsWith(Root.ToString() + "/"))
+    {
+        return PError{PString::Format("Virtual path leaves its root: {}", VirtualPath)};
+    }
+    return Path;
 }

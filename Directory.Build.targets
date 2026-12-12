@@ -1,0 +1,9 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- dxil.dll has to be next to dxcompiler.dll, or shaders are not signed. -->
+  <Target Name="CopyShaderCompiler" AfterTargets="Build" Condition="'$(ConfigurationType)' == 'Application'">
+    <ItemGroup>
+      <ShaderCompilerFile Include="$(WindowsSdkDir)Redist\D3D\x64\dxcompiler.dll;$(WindowsSdkDir)Redist\D3D\x64\dxil.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ShaderCompilerFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

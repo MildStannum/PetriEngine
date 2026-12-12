@@ -6,6 +6,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Core", "Engine\Source\Runti
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RHI", "Engine\Source\Runtime\RHI\RHI.vcxproj", "{B0B6A651-3C9E-5AD1-B7FD-5D69B6643C0E}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RenderCore", "Engine\Source\Runtime\RenderCore\RenderCore.vcxproj", "{C0865A13-49BD-556B-9965-E05EEEB1593C}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ThirdParty", "ThirdParty", "{BEB00E90-DCBB-5B84-BADE-B53514E461A6}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "DirectXTex", "Engine\Source\ThirdParty\DirectXTex\DirectXTex.vcxproj", "{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}"
@@ -34,6 +36,10 @@ Global
 		{B0B6A651-3C9E-5AD1-B7FD-5D69B6643C0E}.Debug|x64.Build.0 = Debug|x64
 		{B0B6A651-3C9E-5AD1-B7FD-5D69B6643C0E}.Release|x64.ActiveCfg = Release|x64
 		{B0B6A651-3C9E-5AD1-B7FD-5D69B6643C0E}.Release|x64.Build.0 = Release|x64
+		{C0865A13-49BD-556B-9965-E05EEEB1593C}.Debug|x64.ActiveCfg = Debug|x64
+		{C0865A13-49BD-556B-9965-E05EEEB1593C}.Debug|x64.Build.0 = Debug|x64
+		{C0865A13-49BD-556B-9965-E05EEEB1593C}.Release|x64.ActiveCfg = Release|x64
+		{C0865A13-49BD-556B-9965-E05EEEB1593C}.Release|x64.Build.0 = Release|x64
 		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Debug|x64.ActiveCfg = Debug|x64
 		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Debug|x64.Build.0 = Debug|x64
 		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Release|x64.ActiveCfg = Release|x64
