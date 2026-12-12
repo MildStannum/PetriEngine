@@ -23,6 +23,11 @@ PRenderGraphPool::PRenderGraphPool(PDevice& InDevice, PShaderLibrary& ShaderLibr
     Desc.EntryPoint = "FullscreenVertexMain";
     Desc.Stage = PShaderStage::Vertex;
     FullscreenVertexShader = ShaderLibrary.Load(Desc);
+
+    Desc.VirtualPath = "/Engine/Shaders/Private/DebugView.hlsl";
+    Desc.EntryPoint = "PixelMain";
+    Desc.Stage = PShaderStage::Pixel;
+    DebugViewShader = ShaderLibrary.Load(Desc);
 }
 
 PRenderGraphPool::~PRenderGraphPool()
@@ -30,6 +35,10 @@ PRenderGraphPool::~PRenderGraphPool()
     for (const PPooledTexture& Pooled : Textures)
     {
         Device.DestroyTexture(Pooled.Texture);
+    }
+    if (DebugViewTexture.IsValid())
+    {
+        Device.DestroyTexture(DebugViewTexture);
     }
 }
 
@@ -45,6 +54,11 @@ void PRenderGraphPool::EndFrame()
             Device.DestroyTexture(Pooled.Texture);
             Textures.RemoveAt(Index);
         }
+    }
+    if (DebugView.PassName.IsNone() && DebugViewTexture.IsValid())
+    {
+        Device.DestroyTexture(DebugViewTexture);
+        DebugViewTexture = {};
     }
 }
 
@@ -82,6 +96,26 @@ const PArray<PRenderGraphPassInfo>& PRenderGraphPool::GetPasses() const
     return Passes;
 }
 
+void PRenderGraphPool::SetDebugView(const PDebugViewDesc& Desc)
+{
+    DebugView = Desc;
+}
+
+const PDebugViewDesc& PRenderGraphPool::GetDebugView() const
+{
+    return DebugView;
+}
+
+const PDebugViewInfo& PRenderGraphPool::GetDebugViewInfo() const
+{
+    return DebugViewInfo;
+}
+
+PTextureHandle PRenderGraphPool::GetDebugViewTexture() const
+{
+    return DebugViewTexture;
+}
+
 PTextureHandle PRenderGraphPool::AcquireTexture(const PTextureDesc& Desc, PName Name)
 {
     for (PPooledTexture& Pooled : Textures)
@@ -113,6 +147,27 @@ void PRenderGraphPool::ReleaseTexture(PTextureHandle Texture)
         }
     }
     PE_ASSERT(false);
+}
+
+PTextureHandle PRenderGraphPool::PrepareDebugViewTexture(int32 Width, int32 Height)
+{
+    if (DebugViewTexture.IsValid())
+    {
+        const PTextureDesc& Desc = Device.GetTexture(DebugViewTexture).GetDesc();
+        if (Desc.Width == Width && Desc.Height == Height)
+        {
+            return DebugViewTexture;
+        }
+        Device.DestroyTexture(DebugViewTexture);
+    }
+
+    PTextureDesc Desc;
+    Desc.Width = Width;
+    Desc.Height = Height;
+    Desc.Format = PPixelFormat::R8G8B8A8Unorm;
+    Desc.Usage = PTextureUsage::RenderTarget | PTextureUsage::ShaderResource;
+    DebugViewTexture = Device.CreateTexture(Desc, DebugViewName.ToString());
+    return DebugViewTexture;
 }
 
 bool PRenderGraphPool::MarkReported(PName PassName, PName TextureName)

@@ -145,6 +145,11 @@ PSwapChain& PEngine::GetSwapChain()
     return *SwapChain;
 }
 
+PGui& PEngine::GetGui()
+{
+    return *Gui;
+}
+
 const PShaderCompiler& PEngine::GetShaderCompiler() const
 {
     return *ShaderCompiler;
@@ -224,6 +229,7 @@ void PEngine::RunFrames(PApplication& Application)
         Gui->BeginFrame();
         DebugUi->Draw(*this, DeltaSeconds);
         Application.Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));
+        DebugUi->DrawDebugView(*this);
         DebugUi->DrawShaderErrors(*this);
 
         RenderFrame(Application);
@@ -245,6 +251,11 @@ void PEngine::RenderFrame(PApplication& Application)
     Graph.Execute(List);
     RenderGraphPool->EndFrame();
 
+    const PTextureHandle DebugViewTexture = RenderGraphPool->GetDebugViewTexture();
+    if (DebugViewTexture.IsValid())
+    {
+        List.Transition(DebugViewTexture, PTextureState::ShaderResource);
+    }
     List.Transition(BackBuffer, PTextureState::RenderTarget);
     List.BeginMarker("ImGui");
     Gui->Render(List, BackBuffer);

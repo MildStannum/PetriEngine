@@ -11,9 +11,23 @@
 
 namespace
 {
+// Matches PDrawConstants in DebugView.hlsl.
+struct PDebugViewConstants
+{
+    uint32 SourceIndex = 0;
+    uint32 Channel = 0;
+    float Min = 0.0f;
+    float Max = 0.0f;
+};
+
 bool IsDepthFormat(PPixelFormat Format)
 {
     return Format == PPixelFormat::D32Float;
+}
+
+bool HasOneChannel(PPixelFormat Format)
+{
+    return Format == PPixelFormat::R32Float || Format == PPixelFormat::D32Float;
 }
 
 bool SupportsUnorderedAccess(PPixelFormat Format)
@@ -142,6 +156,7 @@ void PRenderGraphPass::Execute(PFunction<void(PRenderGraphContext&)> InFunction)
 {
     PE_ASSERT(InFunction && !Function);
     Function = std::move(InFunction);
+    Graph.AddDebugViewPass(*this);
     Graph.RunPassExtensions(*this);
 }
 
@@ -150,6 +165,7 @@ PRenderGraph::PRenderGraph(PRenderGraphPool& InPool, PRenderExtensions& InExtens
       Device(InPool.Device),
       Extensions(InExtensions)
 {
+    DebugViewInfo.Result = Pool.DebugView.PassName.IsNone() ? PDebugViewResult::Off : PDebugViewResult::NoPass;
 }
 
 PRenderGraph::~PRenderGraph() = default;
@@ -232,7 +248,16 @@ void PRenderGraph::Execute(PCommandList& CommandList)
         {
             continue;
         }
-        if (!Pool.IsPassEnabled(Pass->Name))
+        if (Pass.Get() == DebugViewPass)
+        {
+            // Otherwise the name would mean the texture before the source.
+            if (DebugViewSource->bReplaced || DebugViewSource->bDisabled || DebugViewSource->bSkipped)
+            {
+                Pass->bSkipped = true;
+                continue;
+            }
+        }
+        else if (!Pool.IsPassEnabled(Pass->Name))
         {
             Pass->bDisabled = true;
             continue;
@@ -301,6 +326,61 @@ PRenderGraphPass& PRenderGraph::AddPass(PName Name, PRenderGraphPassType Type, P
         }
     }
     return *Passes.Emplace(std::move(Pass));
+}
+
+void PRenderGraph::AddDebugViewPass(const PRenderGraphPass& Pass)
+{
+    const PDebugViewDesc& View = Pool.DebugView;
+    if (View.PassName.IsNone() || Pass.Name != View.PassName || DebugViewPass)
+    {
+        return;
+    }
+
+    bool bWrites = false;
+    for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
+    {
+        bWrites |= Write.Name == View.TextureName;
+    }
+    if (!bWrites)
+    {
+        DebugViewInfo.Result = PDebugViewResult::NoTexture;
+        return;
+    }
+    if (!HasTexture(View.TextureName))
+    {
+        // The pass will be skipped.
+        DebugViewInfo.Result = PDebugViewResult::NotRun;
+        return;
+    }
+    if (Textures[*TextureIndices.Find(View.TextureName)].bImported)
+    {
+        DebugViewInfo.Result = PDebugViewResult::Imported;
+        return;
+    }
+
+    const PGraphTextureDesc Desc = GetTextureDesc(View.TextureName);
+    DebugViewInfo = {PDebugViewResult::Captured, Desc.Width, Desc.Height, Desc.Format};
+    ImportTexture(PRenderGraphPool::DebugViewName, Pool.PrepareDebugViewTexture(Desc.Width, Desc.Height));
+
+    DebugViewSource = &Pass;
+    DebugViewPass = &AddFullscreenPass(PRenderGraphPool::DebugViewName, Pool.DebugViewShader);
+    DebugViewPass->bExtendable = false;
+    DebugViewPass->bReplaced = false;
+    DebugViewPass->Read(View.TextureName)
+        .Write(PRenderGraphPool::DebugViewName)
+        .Execute(
+            [View, Format = Desc.Format](PRenderGraphContext& Context)
+            {
+                PDebugViewConstants Constants;
+                Constants.SourceIndex = Context.GetIndex(View.TextureName);
+
+                // Gray instead of red.
+                const bool bGray = View.Channel == PDebugViewChannel::Rgb && HasOneChannel(Format);
+                Constants.Channel = static_cast<uint32>(bGray ? PDebugViewChannel::R : View.Channel);
+                Constants.Min = View.Min;
+                Constants.Max = View.Max;
+                Context.GetCommandList().SetDrawConstants(Constants);
+            });
 }
 
 void PRenderGraph::RunPassExtensions(const PRenderGraphPass& Pass)
@@ -698,11 +778,21 @@ void PRenderGraph::UpdatePassInfos()
         {
             Info.GpuMilliseconds = Pool.GetGpuMilliseconds(Pass->Name);
         }
-        if (!Pass->OriginName.IsNone())
+        if (Pass.Get() == DebugViewPass)
+        {
+            Info.Origin = "debug view";
+        }
+        else if (!Pass->OriginName.IsNone())
         {
             Info.Origin = PString::Format("{} {}", Pass->OriginType, Pass->OriginName);
         }
     }
+
+    if (DebugViewPass && !DebugViewPass->bUsed)
+    {
+        DebugViewInfo.Result = PDebugViewResult::NotRun;
+    }
+    Pool.DebugViewInfo = DebugViewInfo;
 }
 
 void PRenderGraph::ReportUnusedExtensions()

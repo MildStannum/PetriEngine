@@ -3,9 +3,11 @@
 #include "Core/Misc/Json.h"
 #include "Core/Misc/Path.h"
 #include "Core/Misc/Settings.h"
+#include "Gui/Gui.h"
 #include "Launch/Engine.h"
 #include "RenderCore/PassFiles.h"
 #include "RenderCore/PipelineCache.h"
+#include "RenderCore/RenderGraph.h"
 #include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderParameters.h"
@@ -18,6 +20,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <type_traits>
 #include <utility>
@@ -331,6 +334,94 @@ PString JoinNames(const PArray<PName>& Names)
     }
     return Text;
 }
+
+// Buttons that open the debug view.
+void DrawWrites(PRenderGraphPool& Pool, const PRenderGraphPassInfo& Pass)
+{
+    for (int32 Index = 0; Index < Pass.Writes.Num(); ++Index)
+    {
+        const PName Name = Pass.Writes[Index];
+        if (Index > 0)
+        {
+            ImGui::SameLine();
+        }
+        if (Name == PFrameResource::BackBuffer || Name == PRenderGraphPool::DebugViewName)
+        {
+            ImGui::TextUnformatted(Name.ToString().CStr());
+        }
+        else if (ImGui::SmallButton(Name.ToString().CStr()))
+        {
+            Pool.SetDebugView({Pass.Name, Name});
+        }
+    }
+}
+
+const char* GetFormatName(PPixelFormat Format)
+{
+    switch (Format)
+    {
+        case PPixelFormat::Unknown:
+            return "Unknown";
+        case PPixelFormat::R8G8B8A8Unorm:
+            return "R8G8B8A8Unorm";
+        case PPixelFormat::R8G8B8A8UnormSrgb:
+            return "R8G8B8A8UnormSrgb";
+        case PPixelFormat::R16G16B16A16Float:
+            return "R16G16B16A16Float";
+        case PPixelFormat::R32Float:
+            return "R32Float";
+        case PPixelFormat::D32Float:
+            return "D32Float";
+    }
+    return "";
+}
+
+// Why the debug view has no picture. Empty if it has one or is off.
+PString GetDebugViewMessage(const PRenderGraphPool& Pool)
+{
+    const PDebugViewDesc& View = Pool.GetDebugView();
+    switch (Pool.GetDebugViewInfo().Result)
+    {
+        case PDebugViewResult::Off:
+        case PDebugViewResult::Captured:
+            return "";
+        case PDebugViewResult::NoPass:
+            return PString::Format("'{}' is not in the frame.", View.PassName);
+        case PDebugViewResult::NoTexture:
+            return PString::Format("'{}' does not write '{}'.", View.PassName, View.TextureName);
+        case PDebugViewResult::Imported:
+            return PString::Format("'{}' cannot be viewed.", View.TextureName);
+        case PDebugViewResult::NotRun:
+            break;
+    }
+    for (const PRenderGraphPassInfo& Pass : Pool.GetPasses())
+    {
+        // The view uses the first one with the name.
+        if (Pass.Name == View.PassName)
+        {
+            const PString State = GetStateName(Pass);
+            if (!State.IsEmpty())
+            {
+                return PString::Format("'{}' did not run ({}).", View.PassName, State);
+            }
+            break;
+        }
+    }
+    return "The debug view is not ready.";
+}
+
+// As large as fits in the rest of the window.
+void DrawDebugViewImage(const PGui& Gui, PTextureHandle Texture, const PDebugViewInfo& Info)
+{
+    const ImVec2 Available = ImGui::GetContentRegionAvail();
+    const float Width = static_cast<float>(Info.Width);
+    const float Height = static_cast<float>(Info.Height);
+    const float Scale = std::min(Available.x / Width, Available.y / Height);
+    if (Scale > 0.0f)
+    {
+        ImGui::Image(Gui.GetTextureId(Texture), ImVec2(Width * Scale, Height * Scale));
+    }
+}
 }
 
 PDebugUi::PDebugUi(bool bInVSync, bool bInGpuBasedValidation, bool bInLoadRenderDoc)
@@ -504,11 +595,10 @@ void PDebugUi::DrawRenderGraph(PEngine& Engine)
             ImGui::TableNextColumn();
             ImGui::PushID(Index);
             bool bEnabled = Pool.IsPassEnabled(Pass.Name);
-            if (ImGui::Checkbox("##Enabled", &bEnabled))
+            if (Pass.Name != PRenderGraphPool::DebugViewName && ImGui::Checkbox("##Enabled", &bEnabled))
             {
                 Pool.SetPassEnabled(Pass.Name, bEnabled);
             }
-            ImGui::PopID();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(Pass.Name.ToString().CStr());
             ImGui::TableNextColumn();
@@ -525,7 +615,8 @@ void PDebugUi::DrawRenderGraph(PEngine& Engine)
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(JoinNames(Pass.Reads).CStr());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(JoinNames(Pass.Writes).CStr());
+            DrawWrites(Pool, Pass);
+            ImGui::PopID();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(GetStateName(Pass));
             ImGui::TableNextColumn();
@@ -565,6 +656,73 @@ void PDebugUi::DrawPassFiles(const PEngine& Engine)
             ImGui::TextUnformatted(File.Error.IsEmpty() ? "ok" : File.Error.CStr());
         }
         ImGui::EndTable();
+    }
+}
+
+void PDebugUi::DrawDebugView(PEngine& Engine)
+{
+    PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
+    PDebugViewDesc View = Pool.GetDebugView();
+    if (View.PassName.IsNone())
+    {
+        return;
+    }
+
+    // The top right corner, away from the "Engine" window.
+    const ImGuiViewport* Viewport = ImGui::GetMainViewport();
+    const float Margin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(
+        ImVec2(Viewport->WorkPos.x + Viewport->WorkSize.x - Margin, Viewport->WorkPos.y + Margin),
+        ImGuiCond_FirstUseEver,
+        ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(Viewport->WorkSize.x * 0.5f, Viewport->WorkSize.y * 0.5f), ImGuiCond_FirstUseEver);
+
+    bool bOpen = true;
+    if (ImGui::Begin("Debug View", &bOpen))
+    {
+        const PDebugViewInfo& Info = Pool.GetDebugViewInfo();
+        PString Title = PString::Format("{}: {}", View.PassName, View.TextureName);
+        if (Info.Width > 0)
+        {
+            Title += PString::Format(" ({} x {}, {})", Info.Width, Info.Height, GetFormatName(Info.Format));
+        }
+        ImGui::TextUnformatted(Title.CStr());
+
+        int Channel = static_cast<int>(View.Channel);
+        constexpr const char* ChannelNames[] = {"RGB", "R", "G", "B", "A"};
+        for (int Index = 0; Index < static_cast<int>(std::size(ChannelNames)); ++Index)
+        {
+            ImGui::RadioButton(ChannelNames[Index], &Channel, Index);
+            ImGui::SameLine();
+        }
+        View.Channel = static_cast<PDebugViewChannel>(Channel);
+
+        float Range[] = {View.Min, View.Max};
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.5f);
+        ImGui::DragFloat2("Range", Range, 0.01f);
+        View.Min = Range[0];
+        View.Max = Range[1];
+        ImGui::SameLine();
+        if (ImGui::Button("Reset"))
+        {
+            View.Min = 0.0f;
+            View.Max = 1.0f;
+        }
+        Pool.SetDebugView(View);
+
+        if (Info.Result == PDebugViewResult::Captured)
+        {
+            DrawDebugViewImage(Engine.GetGui(), Pool.GetDebugViewTexture(), Info);
+        }
+        else
+        {
+            ImGui::TextUnformatted(GetDebugViewMessage(Pool).CStr());
+        }
+    }
+    ImGui::End();
+    if (!bOpen)
+    {
+        Pool.SetDebugView({});
     }
 }
 

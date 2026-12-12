@@ -50,6 +50,7 @@ public:
     PWindow& GetWindow();
     PDevice& GetDevice();
     PSwapChain& GetSwapChain();
+    PGui& GetGui();
     const PShaderCompiler& GetShaderCompiler() const;
     PJobQueue& GetJobQueue();
     PShaderLibrary& GetShaderLibrary();

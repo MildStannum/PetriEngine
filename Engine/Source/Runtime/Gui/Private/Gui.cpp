@@ -111,6 +111,11 @@ void PGui::Render(PCommandList& CommandList, PTextureHandle Target)
     CommandList.ResetBindings();
 }
 
+uint64 PGui::GetTextureId(PTextureHandle Texture) const
+{
+    return Device.GetResourceDescriptorGpuHandle(Device.GetTexture(Texture).GetShaderResourceIndex()).ptr;
+}
+
 void PGui::LoadFonts()
 {
     const PPath FontDir = PPaths::GetEngineDir() / "Engine/Content/Fonts";

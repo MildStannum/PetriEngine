@@ -208,6 +208,9 @@ private:
     void AddTexture(PGraphTexture&& Texture);
     PRenderGraphPass& AddPass(PName Name, PRenderGraphPassType Type, PShaderHandle Shader = {});
 
+    // Adds the pass of the debug view if the view shows a texture of Pass.
+    void AddDebugViewPass(const PRenderGraphPass& Pass);
+
     // Runs the functions that replace or follow the pass.
     void RunPassExtensions(const PRenderGraphPass& Pass);
 
@@ -246,6 +249,12 @@ private:
     // The hooks and the passes whose functions are running now, one inside another.
     PArray<PName> ActiveHooks;
     PArray<PName> ActivePasses;
+
+    PDebugViewInfo DebugViewInfo;
+
+    // Null if the debug view has no pass in this graph. The source is the pass whose texture it shows.
+    PRenderGraphPass* DebugViewPass = nullptr;
+    const PRenderGraphPass* DebugViewSource = nullptr;
 
     // Of the function that is running now.
     const char* OriginType = "";

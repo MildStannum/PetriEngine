@@ -6,6 +6,7 @@
 #include "Core/Misc/Name.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/Device.h"
+#include "RHI/PixelFormat.h"
 #include "RHI/Texture.h"
 
 class PPipelineCache;
@@ -48,11 +49,68 @@ struct PRenderGraphPassInfo
     PString Origin;
 };
 
+enum class PDebugViewChannel : uint8
+{
+    Rgb,
+    R,
+    G,
+    B,
+    A,
+};
+
+// Which texture the debug view shows, and how.
+struct PDebugViewDesc
+{
+    // The view shows what the texture holds right after this pass. None turns the view off.
+    PName PassName;
+    PName TextureName;
+    PDebugViewChannel Channel = PDebugViewChannel::Rgb;
+
+    // The values between these become black to white.
+    float Min = 0.0f;
+    float Max = 1.0f;
+};
+
+enum class PDebugViewResult : uint8
+{
+    // The view is off.
+    Off,
+
+    // The texture of the view holds the picture.
+    Captured,
+
+    // No pass of the frame has the name.
+    NoPass,
+
+    // The pass does not write a texture with the name.
+    NoTexture,
+
+    // The texture was imported.
+    Imported,
+
+    // The pass or the pass of the view did not run.
+    NotRun,
+};
+
+// What the graph that ran last did for the debug view.
+struct PDebugViewInfo
+{
+    PDebugViewResult Result = PDebugViewResult::Off;
+
+    // Of the texture the view shows. Only for Captured and NotRun, and not if the texture does not exist.
+    int32 Width = 0;
+    int32 Height = 0;
+    PPixelFormat Format = PPixelFormat::Unknown;
+};
+
 // Keeps what a PRenderGraph needs in the next frame. Not thread-safe.
 class PRenderGraphPool
 {
 public:
     static constexpr int32 UnusedFrameLimit = 8;
+
+    // The name of the pass and of the texture that the graph adds for the debug view.
+    inline static const PName DebugViewName = "DebugView";
 
     // Seconds between the changes of the GPU times, which are the average of the time between.
     static constexpr double GpuTimePeriod = 0.5;
@@ -66,17 +124,27 @@ public:
     PRenderGraphPool(const PRenderGraphPool&) = delete;
     PRenderGraphPool& operator=(const PRenderGraphPool&) = delete;
 
-    // Call once per frame after PRenderGraph::Execute(). Destroys textures no graph used for UnusedFrameLimit frames.
+    // Call once per frame after PRenderGraph::Execute() and before PDevice::EndFrame(). Destroys textures no graph used
+    // for UnusedFrameLimit frames.
     void EndFrame();
 
     // A pass that is off does not run, and the names it writes keep meaning the textures before it. Not saved.
     void SetPassEnabled(PName PassName, bool bEnabled);
     bool IsPassEnabled(PName PassName) const;
 
+    // Without the texture of the debug view.
     int32 GetTextureCount() const;
 
     // Of the graph that ran last.
     const PArray<PRenderGraphPassInfo>& GetPasses() const;
+
+    // The next graph uses it. Not saved.
+    void SetDebugView(const PDebugViewDesc& Desc);
+    const PDebugViewDesc& GetDebugView() const;
+    const PDebugViewInfo& GetDebugViewInfo() const;
+
+    // Invalid if there is none. After the graph ran, it is in the RenderTarget or the ShaderResource state.
+    PTextureHandle GetDebugViewTexture() const;
 
     // Errors are logged once. Call after the passes changed, so that the same errors are logged again.
     void ForgetReportedErrors();
@@ -128,6 +196,10 @@ private:
     // Commands recorded later may use the texture for something else.
     void ReleaseTexture(PTextureHandle Texture);
 
+    // The texture of the debug view with this size. Call between PDevice::BeginFrame() and EndFrame(), because the GUI
+    // of the frame may already use the one it replaces.
+    PTextureHandle PrepareDebugViewTexture(int32 Width, int32 Height);
+
     // Returns true only the first time for the same names. Either may be empty.
     bool MarkReported(PName PassName, PName TextureName);
 
@@ -145,10 +217,14 @@ private:
 
     // Of every fullscreen pass.
     PShaderHandle FullscreenVertexShader;
+    PShaderHandle DebugViewShader;
     PArray<PPooledTexture> Textures;
     PArray<PRenderGraphPassInfo> Passes;
     PArray<PReportedError> ReportedErrors;
     PArray<PName> DisabledPasses;
+    PDebugViewDesc DebugView;
+    PDebugViewInfo DebugViewInfo;
+    PTextureHandle DebugViewTexture;
 
     // For each PDevice::GetFrameIndex(), because the results come PDevice::FrameCount frames later.
     PArray<PPassTimestamps> Timestamps[PDevice::FrameCount];

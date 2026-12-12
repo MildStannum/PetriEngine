@@ -17,6 +17,9 @@ public:
     // Call it after the windows of the application, so that they do not cover this one when it opens.
     void DrawShaderErrors(PEngine& Engine);
 
+    // The window of PRenderGraphPool::SetDebugView(), while the view is on. Call it like DrawShaderErrors().
+    void DrawDebugView(PEngine& Engine);
+
 private:
     static constexpr double AveragePeriod = 0.5;
 

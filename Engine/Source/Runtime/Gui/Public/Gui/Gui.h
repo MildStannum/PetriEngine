@@ -34,6 +34,9 @@ public:
     // Resets the bindings of the command list, see PCommandList::ResetBindings().
     void Render(PCommandList& CommandList, PTextureHandle Target);
 
+    // For ImGui::Image(). The texture must be in the ShaderResource state when Render() is called.
+    uint64 GetTextureId(PTextureHandle Texture) const;
+
 private:
     void LoadFonts();
 
