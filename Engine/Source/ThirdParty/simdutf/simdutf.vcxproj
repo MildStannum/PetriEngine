@@ -20,7 +20,7 @@
     <ConfigurationType>StaticLibrary</ConfigurationType>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-  <Import Project="simdutf.props" />
+  <Import Project="$(ProjectDir)simdutf.props" />
   <ItemGroup>
     <ClCompile Include="simdutf.cpp" />
   </ItemGroup>
