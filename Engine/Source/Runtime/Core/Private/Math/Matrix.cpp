@@ -76,6 +76,11 @@ PMatrix PMatrix::GetTransposed() const
     return PSimd::ToMatrix(DirectX::XMMatrixTranspose(PSimd::Load(*this)));
 }
 
+PQuaternion PMatrix::GetRotation() const
+{
+    return PSimd::ToQuaternion(DirectX::XMQuaternionRotationMatrix(PSimd::Load(*this)));
+}
+
 PVector3 PMatrix::TransformPosition(const PVector3& Position) const
 {
     return PSimd::ToVector3(DirectX::XMVector3Transform(PSimd::Load(Position), PSimd::Load(*this)));

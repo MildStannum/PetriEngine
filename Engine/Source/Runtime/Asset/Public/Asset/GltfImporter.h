@@ -6,7 +6,7 @@
 class PGltfImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 2;
+    static constexpr int32 Version = 3;
 
     PName GetName() const override;
     int32 GetVersion() const override;

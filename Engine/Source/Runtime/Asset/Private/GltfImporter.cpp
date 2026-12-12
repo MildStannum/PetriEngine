@@ -12,6 +12,7 @@
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
 #include "Core/Containers/Map.h"
+#include "Core/Math/Matrix.h"
 #include "Core/Platform/FileSystem.h"
 
 #include <algorithm>
@@ -491,6 +492,21 @@ fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
     Matrix.col(0) *= Sign;
     fastgltf::TRS Transform;
     fastgltf::math::decomposeTransformMatrix(Matrix, Transform.scale, Transform.rotation, Transform.translation);
+
+    // fastgltf finds the wrong axis for some turns of 180 degrees. It leaves the rotation out if a scale is zero.
+    if (Transform.scale.x() > 0.0f && Transform.scale.y() > 0.0f && Transform.scale.z() > 0.0f)
+    {
+        PMatrix Axes;
+        for (int32 Row = 0; Row < 3; ++Row)
+        {
+            for (int32 Column = 0; Column < 3; ++Column)
+            {
+                Axes.M[Row][Column] = Matrix.col(Row)[Column] / Transform.scale[Row];
+            }
+        }
+        const PQuaternion Rotation = Axes.GetRotation();
+        Transform.rotation = fastgltf::math::fquat(Rotation.X, Rotation.Y, Rotation.Z, Rotation.W);
+    }
     Transform.scale.x() *= Sign;
     return Transform;
 }
@@ -548,7 +564,15 @@ PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString
         {
             return PError{"A node has more than one parent"};
         }
-        AddNodes(Asset.nodes[Sources[Index]].children, Index);
+        const auto& Children = Asset.nodes[Sources[Index]].children;
+        for (const size_t Child : Children)
+        {
+            if (Child >= Asset.nodes.size())
+            {
+                return PError{PString::Format("Node {}: The child {} does not exist", Sources[Index], Child)};
+            }
+        }
+        AddNodes(Children, Index);
     }
     return Model;
 }

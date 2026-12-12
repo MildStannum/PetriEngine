@@ -35,6 +35,9 @@ struct PMatrix
     PMatrix GetInverse() const;
     PMatrix GetTransposed() const;
 
+    // The matrix must not have a scale or a mirror.
+    PQuaternion GetRotation() const;
+
     // With W = 1.
     PVector3 TransformPosition(const PVector3& Position) const;
 
