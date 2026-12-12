@@ -1,6 +1,6 @@
 #include "Core/Platform/FileSystem.h"
 
-#include "SystemMessage.h"
+#include "Platform/SystemMessage.h"
 
 #include <Windows.h>
 

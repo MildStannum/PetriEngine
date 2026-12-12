@@ -1,7 +1,7 @@
 #include "Core/Platform/HResult.h"
 
 #include "Core/Log.h"
-#include "SystemMessage.h"
+#include "Platform/SystemMessage.h"
 
 #include <Windows.h>
 

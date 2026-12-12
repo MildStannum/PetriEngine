@@ -20,8 +20,8 @@
     <ConfigurationType>StaticLibrary</ConfigurationType>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-  <Import Project="..\simdjson\simdjson.props" />
-  <Import Project="..\simdutf\simdutf.props" />
+  <Import Project="$(PetriEngineDir)Engine\Source\ThirdParty\simdjson\simdjson.props" />
+  <Import Project="$(PetriEngineDir)Engine\Source\ThirdParty\simdutf\simdutf.props" />
   <ItemDefinitionGroup>
     <ClCompile>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -60,10 +60,10 @@
     <ClInclude Include="include\fastgltf\util.hpp" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\simdjson\simdjson.vcxproj">
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\simdjson\simdjson.vcxproj">
       <Project>{8118D5C7-2E12-50B3-8317-665F170566B5}</Project>
     </ProjectReference>
-    <ProjectReference Include="..\simdutf\simdutf.vcxproj">
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\simdutf\simdutf.vcxproj">
       <Project>{39943AD5-567E-5849-B79E-2A7E3C38B568}</Project>
     </ProjectReference>
   </ItemGroup>

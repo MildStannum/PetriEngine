@@ -33,10 +33,10 @@
     <ClInclude Include="Public\RenderCore\ShaderCompiler.h" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Core\Core.vcxproj">
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">
       <Project>{7514FE2F-5CF4-4826-805F-839333FB1050}</Project>
     </ProjectReference>
-    <ProjectReference Include="..\RHI\RHI.vcxproj">
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\RHI\RHI.vcxproj">
       <Project>{B0B6A651-3C9E-5AD1-B7FD-5D69B6643C0E}</Project>
     </ProjectReference>
   </ItemGroup>

@@ -1,4 +1,4 @@
-#include "SystemMessage.h"
+#include "Platform/SystemMessage.h"
 
 #include "Core/Containers/WideString.h"
 

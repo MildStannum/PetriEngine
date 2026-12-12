@@ -55,7 +55,7 @@
     <ClInclude Include="Public\RHI\Texture.h" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Core\Core.vcxproj">
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">
       <Project>{7514FE2F-5CF4-4826-805F-839333FB1050}</Project>
     </ProjectReference>
   </ItemGroup>
