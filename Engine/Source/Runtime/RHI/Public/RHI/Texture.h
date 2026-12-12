@@ -22,7 +22,8 @@ PE_ENUM_FLAGS(PTextureUsage);
 
 enum class PTextureState : uint8
 {
-    // Also the state for presenting a back buffer.
+    // Initial state, and the state for presenting a back buffer.
+    // Must be the last state in a frame: the texture cannot be used or transitioned again until the next frame.
     Common,
     RenderTarget,
     DepthWrite,
