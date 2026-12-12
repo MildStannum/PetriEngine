@@ -1,0 +1,7 @@
+{
+    "Type": "Fullscreen",
+    "Shader": "/Project/Shaders/Grain.hlsl",
+    "Hook": "AfterPostProcess",
+    "Read": ["SceneColor"],
+    "Write": ["SceneColor"]
+}

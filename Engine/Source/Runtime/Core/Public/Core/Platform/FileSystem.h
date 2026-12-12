@@ -25,6 +25,10 @@ public:
     static bool Exists(const PPath& Path);
     static bool IsDirectory(const PPath& Path);
 
+    // The files with the extension, such as ".txt", in the directory and everything below it. Ignores the case of the
+    // extension. In the order of their paths, and without what cannot be accessed.
+    static PArray<PPath> FindFiles(const PPath& Directory, PStringView Extension);
+
     // Succeeds when the directory already exists.
     static PResult<void> CreateDirectories(const PPath& Path);
 

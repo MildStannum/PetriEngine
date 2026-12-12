@@ -48,6 +48,18 @@ public:
     }
 
     // Everything after the first Count bytes.
+    bool EndsWith(PStringView Suffix) const
+    {
+        return View.ends_with(Suffix.View);
+    }
+
+    // Without the last characters.
+    PStringView LeftChop(int32 Count) const
+    {
+        PE_ASSERT(Count >= 0 && Count <= Length());
+        return PStringView(GetData(), Length() - Count);
+    }
+
     PStringView RightChop(int32 Count) const
     {
         PE_ASSERT(Count >= 0 && Count <= Length());

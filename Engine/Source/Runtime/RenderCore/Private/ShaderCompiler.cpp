@@ -297,6 +297,8 @@ PResult<PShaderReflection> ReadReflection(IDxcUtils& Utils, IDxcResult& Result)
             ConstantBuffer.Size = std::max(ConstantBuffer.Size, Variable.Offset + Variable.Size);
         }
     }
+    uint32(&GroupSize)[3] = Reflection.ThreadGroupSize;
+    Source->GetThreadGroupSize(&GroupSize[0], &GroupSize[1], &GroupSize[2]);
     Reflection.ConstantBuffers.Sort(
         [](const PShaderConstantBuffer& A, const PShaderConstantBuffer& B)
         {

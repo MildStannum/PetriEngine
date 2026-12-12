@@ -11,6 +11,7 @@ class PDebugUi;
 class PDevice;
 class PGui;
 class PJobQueue;
+class PPassFiles;
 class PPipelineCache;
 class PRenderExtensions;
 class PRenderGraph;
@@ -56,6 +57,7 @@ public:
     // Register hooks and passes here in PApplication::Initialize(). See Launch/FrameNames.h for the names.
     PRenderExtensions& GetRenderExtensions();
     PRenderGraphPool& GetRenderGraphPool();
+    const PPassFiles& GetPassFiles() const;
 
 private:
     void RunFrames(PApplication& Application);
@@ -71,6 +73,7 @@ private:
     PUniquePtr<PShaderLibrary> ShaderLibrary;
     PUniquePtr<PPipelineCache> PipelineCache;
     PUniquePtr<PRenderExtensions> RenderExtensions;
+    PUniquePtr<PPassFiles> PassFiles;
     PUniquePtr<PRenderGraphPool> RenderGraphPool;
     PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;

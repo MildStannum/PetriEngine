@@ -59,5 +59,8 @@ struct PShaderReflection
     // Only the buffers the shader uses, in the order of their registers.
     PArray<PShaderConstantBuffer> ConstantBuffers;
 
+    // numthreads of a compute shader. Zero for the other stages.
+    uint32 ThreadGroupSize[3] = {};
+
     friend bool operator==(const PShaderReflection&, const PShaderReflection&) = default;
 };

@@ -75,6 +75,9 @@
     <ClCompile Include="Private\Misc\Settings.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Misc\SimilarName.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\FileSystem.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -174,6 +177,9 @@
       <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\Settings.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Misc\SimilarName.h">
       <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\FileSystem.h">

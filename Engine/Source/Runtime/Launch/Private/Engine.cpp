@@ -11,6 +11,7 @@
 #include "Launch/Application.h"
 #include "Launch/FrameNames.h"
 #include "Launch/LaunchLog.h"
+#include "RenderCore/PassFiles.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderExtensions.h"
 #include "RenderCore/RenderGraph.h"
@@ -81,6 +82,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     ShaderLibrary->SetAutoApply(PSettings::GetBool(PSettingKeys::AutoApplyShaders, true));
     PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
     RenderExtensions = PUniquePtr<PRenderExtensions>::Make();
+    PassFiles = PUniquePtr<PPassFiles>::Make(*ShaderLibrary, *RenderExtensions);
     RenderGraphPool = PUniquePtr<PRenderGraphPool>::Make(*Device, *ShaderLibrary, *PipelineCache);
     ShaderWatcher = PUniquePtr<PShaderWatcher>::Make(*ShaderLibrary);
     DebugUi = PUniquePtr<PDebugUi>::Make(bVSync, bGpuBasedValidation, bLoadRenderDoc);
@@ -97,6 +99,7 @@ PEngine::~PEngine()
     DebugUi.Reset();
     ShaderWatcher.Reset();
     RenderGraphPool.Reset();
+    PassFiles.Reset();
     RenderExtensions.Reset();
     PipelineCache.Reset();
     ShaderLibrary.Reset();
@@ -169,8 +172,14 @@ PRenderGraphPool& PEngine::GetRenderGraphPool()
     return *RenderGraphPool;
 }
 
+const PPassFiles& PEngine::GetPassFiles() const
+{
+    return *PassFiles;
+}
+
 void PEngine::RunFrames(PApplication& Application)
 {
+    const double StartSeconds = PPlatformTime::GetSeconds();
     double LastSeconds = 0.0;
     bool bFirstFrame = true;
 
@@ -200,6 +209,10 @@ void PEngine::RunFrames(PApplication& Application)
 
         ShaderWatcher->Tick();
         ShaderLibrary->Tick();
+        if (PassFiles->Tick(Seconds - StartSeconds, std::min<double>(DeltaSeconds, MaxDeltaSeconds)))
+        {
+            RenderGraphPool->ForgetReportedErrors();
+        }
         Gui->BeginFrame();
         DebugUi->Draw(*this, DeltaSeconds);
         Application.Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));

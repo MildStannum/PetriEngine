@@ -126,6 +126,11 @@ bool PRenderGraphPool::MarkReported(PName PassName, PName TextureName)
     return true;
 }
 
+void PRenderGraphPool::ForgetReportedErrors()
+{
+    ReportedErrors.Clear();
+}
+
 void PRenderGraphPool::UpdateGpuTimes()
 {
     PArray<PPassTimestamps>& Finished = Timestamps[Device.GetFrameIndex()];

@@ -164,6 +164,30 @@ bool PFileSystem::IsDirectory(const PPath& Path)
     return std::filesystem::is_directory(Path.Storage, Error);
 }
 
+PArray<PPath> PFileSystem::FindFiles(const PPath& Directory, PStringView Extension)
+{
+    PArray<PPath> Files;
+    std::error_code Error;
+    std::filesystem::recursive_directory_iterator Iterator(
+        Directory.Storage, std::filesystem::directory_options::skip_permission_denied, Error);
+    while (!Error && Iterator != std::filesystem::recursive_directory_iterator())
+    {
+        std::error_code FileError;
+        PPath Path = PPath::FromNative(Iterator->path());
+        if (Iterator->is_regular_file(FileError) && PStringView(Path.GetExtension()).EqualsIgnoreCase(Extension))
+        {
+            Files.Add(std::move(Path));
+        }
+        Iterator.increment(Error);
+    }
+    Files.Sort(
+        [](const PPath& A, const PPath& B)
+        {
+            return A.Storage.native() < B.Storage.native();
+        });
+    return Files;
+}
+
 PResult<void> PFileSystem::CreateDirectories(const PPath& Path)
 {
     std::error_code Error;

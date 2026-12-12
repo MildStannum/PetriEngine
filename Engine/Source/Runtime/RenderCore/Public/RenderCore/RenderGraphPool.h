@@ -78,6 +78,9 @@ public:
     // Of the graph that ran last.
     const PArray<PRenderGraphPassInfo>& GetPasses() const;
 
+    // Errors are logged once. Call after the passes changed, so that the same errors are logged again.
+    void ForgetReportedErrors();
+
 private:
     friend class PRenderGraph;
 

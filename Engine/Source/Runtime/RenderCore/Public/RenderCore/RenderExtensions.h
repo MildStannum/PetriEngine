@@ -24,6 +24,17 @@ public:
     // Function runs instead of every pass with the name. Only the last one registered for a name is used.
     void ReplacePass(PName Pass, PRenderGraphFunction Function);
 
+    struct PFileHook
+    {
+        PName Hook;
+        PRenderGraphFunction Function;
+        int32 Order = 0;
+    };
+
+    // Only for PPassFiles. Replaces the hooks of the last call. With the same Order, they run after those of AddHook(),
+    // in the order of the array.
+    void SetFileHooks(const PArray<PFileHook>& FileHooks);
+
 private:
     friend class PRenderGraph;
 
@@ -35,6 +46,9 @@ private:
 
         // Only for hooks.
         int32 Order = 0;
+
+        // Only for hooks. See SetFileHooks().
+        bool bFromFile = false;
 
         // Whether the log already says that nothing has the name.
         bool bReported = false;

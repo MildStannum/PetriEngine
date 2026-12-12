@@ -3,6 +3,7 @@
 #include "Core/Misc/Path.h"
 #include "Core/Misc/Settings.h"
 #include "Launch/Engine.h"
+#include "RenderCore/PassFiles.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderLibrary.h"
@@ -232,6 +233,7 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
         DrawCaptureButton();
         DrawShaders(Engine);
         DrawRenderGraph(Engine);
+        DrawPassFiles(Engine);
     }
     ImGui::End();
 }
@@ -365,6 +367,38 @@ void PDebugUi::DrawRenderGraph(PEngine& Engine)
         ImGui::EndTable();
     }
     ImGui::Text("Total: %.3f ms", GetTotalGpuMilliseconds(Pool.GetPasses()));
+}
+
+void PDebugUi::DrawPassFiles(const PEngine& Engine)
+{
+    if (!ImGui::CollapsingHeader("Pass Files"))
+    {
+        return;
+    }
+
+    if (ImGui::BeginTable("Files", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    {
+        ImGui::TableSetupColumn("Pass");
+        ImGui::TableSetupColumn("Type");
+        ImGui::TableSetupColumn("Hook");
+        ImGui::TableSetupColumn("Order");
+        ImGui::TableSetupColumn("Error");
+        ImGui::TableHeadersRow();
+        for (const PPassFileInfo& File : Engine.GetPassFiles().GetFiles())
+        {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(File.Name.ToString().CStr());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(GetTypeName(File.Type));
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(File.Hook.ToString().CStr());
+            ImGui::TableNextColumn();
+            ImGui::Text("%d", File.Order);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(File.Error.IsEmpty() ? "ok" : File.Error.CStr());
+        }
+        ImGui::EndTable();
+    }
 }
 
 void PDebugUi::DrawShaderErrors(PEngine& Engine)

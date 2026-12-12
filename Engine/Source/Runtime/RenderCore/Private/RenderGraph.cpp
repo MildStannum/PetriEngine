@@ -1,6 +1,7 @@
 #include "RenderCore/RenderGraph.h"
 
 #include "Core/Assert.h"
+#include "Core/Misc/SimilarName.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderCoreLog.h"
 #include "RHI/CommandList.h"
@@ -20,13 +21,15 @@ bool SupportsUnorderedAccess(PPixelFormat Format)
     return Format != PPixelFormat::R8G8B8A8UnormSrgb && !IsDepthFormat(Format);
 }
 
-void AddName(PString& Text, PName Name)
+PString JoinNames(const PArray<PString>& Names)
 {
-    if (!Text.IsEmpty())
+    PString Text;
+    for (const PString& Name : Names)
     {
-        Text += ", ";
+        Text += Text.IsEmpty() ? "" : ", ";
+        Text += Name;
     }
-    Text += Name.ToString();
+    return Text;
 }
 }
 
@@ -342,7 +345,7 @@ void PRenderGraph::RunExtension(const PRenderExtensions::PExtension& Extension, 
 bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
 {
     bool bValid = true;
-    const auto Fail = [&](PName TextureName, const char* Reason)
+    const auto Fail = [&](PName TextureName, PStringView Reason)
     {
         bValid = false;
         if (Pool.MarkReported(Pass.Name, TextureName))
@@ -351,30 +354,63 @@ bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
         }
     };
 
-    const auto Check = [&](PName TextureName, bool bNeedsContent)
+    const auto Check = [&](PName TextureName, bool bNeedsContent, PTextureUsage Usage)
     {
         const int32* Index = TextureIndices.Find(TextureName);
         if (!Index)
         {
-            Fail(TextureName, "does not exist");
+            PArray<PString> Names;
+            for (const PGraphTexture& Texture : Textures)
+            {
+                Names.Add(Texture.Name.ToString());
+            }
+            Fail(TextureName, "does not exist" + PSimilarName::GetHint(TextureName.ToString(), Names));
+            return;
         }
-        else if (bNeedsContent && !Textures[*Index].bImported && !Textures[*Index].bWritten)
+
+        const PGraphTexture& Texture = Textures[*Index];
+        if (bNeedsContent && !Texture.bImported && !Texture.bWritten)
         {
             Fail(TextureName, "has no content, because no earlier pass writes to it");
+        }
+        if (Texture.bImported && !PEnumFlags::HasAll(Texture.Usage, Usage))
+        {
+            Fail(
+                TextureName,
+                Usage == PTextureUsage::ShaderResource
+                    ? "was imported without the usage to read it"
+                    : "was imported without the usage to write to it in a compute pass");
         }
     };
 
     for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
     {
-        Check(Read.Name, true);
+        Check(Read.Name, true, PTextureUsage::ShaderResource);
     }
     for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
     {
-        Check(Write.Name, Write.bInPlace);
-        if (Pass.Type == PRenderGraphPassType::Compute && HasTexture(Write.Name) &&
-            !SupportsUnorderedAccess(GetTextureDesc(Write.Name).Format))
+        const bool bCompute = Pass.Type == PRenderGraphPassType::Compute;
+        Check(Write.Name, Write.bInPlace, bCompute ? PTextureUsage::UnorderedAccess : PTextureUsage::None);
+        if (!HasTexture(Write.Name))
+        {
+            continue;
+        }
+
+        const PGraphTexture& Texture = Textures[*TextureIndices.Find(Write.Name)];
+        if (bCompute && !SupportsUnorderedAccess(Texture.Desc.Format))
         {
             Fail(Write.Name, "has an sRGB or depth format, which compute passes cannot write to");
+        }
+        if (Pass.Type == PRenderGraphPassType::Fullscreen && IsDepthFormat(Texture.Desc.Format))
+        {
+            Fail(Write.Name, "has a depth format, which fullscreen passes cannot write to");
+        }
+        for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
+        {
+            if (Texture.bImported && Read.Name == Write.Name)
+            {
+                Fail(Write.Name, "was imported, so one pass cannot read and write it");
+            }
         }
     }
     return bValid;
@@ -390,7 +426,6 @@ bool PRenderGraph::FindPipeline(PRenderGraphPass& Pass)
         Key.PixelShader = Pass.Shader;
         Key.ColorFormat = GetTextureDesc(Pass.Writes[0].Name).Format;
         Key.CullMode = PCullMode::None;
-        PE_ASSERT(!IsDepthFormat(Key.ColorFormat));
         Pass.GraphicsPipeline = Pool.PipelineCache.GetPipeline(Key);
         return Pass.GraphicsPipeline.IsValid();
     }
@@ -417,7 +452,6 @@ void PRenderGraph::ResolveTextures(PRenderGraphPass& Pass)
             if (Read.TextureIndex == Write.TextureIndex)
             {
                 PE_ASSERT(!Write.bInPlace);
-                PE_ASSERT(!Textures[Read.TextureIndex].bImported);
                 PGraphTexture Next;
                 Next.Name = Write.Name;
                 Next.Desc = Textures[Read.TextureIndex].Desc;
@@ -680,12 +714,18 @@ void PRenderGraph::ReportUnusedExtensions()
             continue;
         }
         Extension.bReported = true;
-        PString Names;
+        PArray<PString> Names;
         for (const PName Hook : Hooks)
         {
-            AddName(Names, Hook);
+            Names.Add(Hook.ToString());
         }
-        PE_LOG(LogRenderGraph, Warning, "AddHook: there is no hook '{}'. The hooks are: {}", Extension.Name, Names);
+        PE_LOG(
+            LogRenderGraph,
+            Warning,
+            "There is no hook '{}' (the hooks are {}){}",
+            Extension.Name,
+            JoinNames(Names),
+            PSimilarName::GetHint(Extension.Name.ToString(), Names));
     }
 
     const auto CheckPasses = [&](PArray<PRenderExtensions::PExtension>& PassExtensions, const char* FunctionName)
@@ -706,18 +746,19 @@ void PRenderGraph::ReportUnusedExtensions()
                 continue;
             }
             Extension.bReported = true;
-            PString Names;
+            PArray<PString> Names;
             for (const PUniquePtr<PRenderGraphPass>& Pass : Passes)
             {
-                AddName(Names, Pass->Name);
+                Names.Add(Pass->Name.ToString());
             }
             PE_LOG(
                 LogRenderGraph,
                 Warning,
-                "{}: there is no pass '{}'. The passes are: {}",
+                "{}: there is no pass '{}' (the passes are {}){}",
                 FunctionName,
                 Extension.Name,
-                Names);
+                JoinNames(Names),
+                PSimilarName::GetHint(Extension.Name.ToString(), Names));
         }
     };
     CheckPasses(Extensions.PassesAfter, "AddPassAfter");

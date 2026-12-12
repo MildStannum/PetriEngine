@@ -155,7 +155,7 @@ bool ReadReflection(PCacheReader& Reader, PShaderReflection& OutReflection)
         }
         OutReflection.ConstantBuffers.Add(std::move(Buffer));
     }
-    return true;
+    return Reader.ReadValue(OutReflection.ThreadGroupSize);
 }
 
 void WriteReflection(PCacheWriter& Writer, const PShaderReflection& Reflection)
@@ -179,6 +179,7 @@ void WriteReflection(PCacheWriter& Writer, const PShaderReflection& Reflection)
             Writer.WriteValue(Variable.Size);
         }
     }
+    Writer.Write(Reflection.ThreadGroupSize, sizeof(Reflection.ThreadGroupSize));
 }
 
 bool IsUnchanged(const PShaderDependency& Dependency)

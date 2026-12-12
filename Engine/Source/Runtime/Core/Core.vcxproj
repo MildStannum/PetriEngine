@@ -37,6 +37,7 @@
     <ClCompile Include="Private\Misc\Path.cpp" />
     <ClCompile Include="Private\Misc\Paths.cpp" />
     <ClCompile Include="Private\Misc\Settings.cpp" />
+    <ClCompile Include="Private\Misc\SimilarName.cpp" />
     <ClCompile Include="Private\Platform\FileSystem.cpp" />
     <ClCompile Include="Private\Platform\FileWatcher.cpp" />
     <ClCompile Include="Private\Platform\HResult.cpp" />
@@ -69,6 +70,7 @@
     <ClInclude Include="Public\Core\Misc\Path.h" />
     <ClInclude Include="Public\Core\Misc\Paths.h" />
     <ClInclude Include="Public\Core\Misc\Settings.h" />
+    <ClInclude Include="Public\Core\Misc\SimilarName.h" />
     <ClInclude Include="Public\Core\Platform\FileSystem.h" />
     <ClInclude Include="Public\Core\Platform\FileWatcher.h" />
     <ClInclude Include="Public\Core\Platform\HResult.h" />
