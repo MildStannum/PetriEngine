@@ -95,6 +95,9 @@ public:
     // A member taking PStringView would make PString == PString ambiguous in C++20.
     friend bool operator==(PStringView Left, PStringView Right);
 
+    // By the values of the bytes.
+    friend bool operator<(PStringView Left, PStringView Right);
+
 private:
     static char ToLower(char Character)
     {
@@ -107,6 +110,11 @@ private:
 inline bool operator==(PStringView Left, PStringView Right)
 {
     return Left.View == Right.View;
+}
+
+inline bool operator<(PStringView Left, PStringView Right)
+{
+    return Left.View < Right.View;
 }
 
 template <>

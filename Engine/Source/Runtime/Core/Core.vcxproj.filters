@@ -69,6 +69,9 @@
     <ClCompile Include="Private\Math\Transform.cpp">
       <Filter>Private\Math</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Misc\Guid.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Misc\Hash.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
@@ -100,6 +103,9 @@
       <Filter>Private\Platform</Filter>
     </ClCompile>
     <ClCompile Include="Private\Platform\PlatformDebug.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\Platform\PlatformGuid.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
     <ClCompile Include="Private\Platform\PlatformThread.cpp">
@@ -184,6 +190,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Memory\UniquePtr.h">
       <Filter>Public\Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Misc\Guid.h">
+      <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\Hash.h">
       <Filter>Public\Core\Misc</Filter>

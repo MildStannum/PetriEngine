@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Private">
+      <UniqueIdentifier>{5d0b8f27-91ce-4a36-b7e4-2c68f1a05d93}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public">
+      <UniqueIdentifier>{e83a6c15-47d2-4b09-9f5e-a1d07b3c8264}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public\Asset">
+      <UniqueIdentifier>{0f97d2b4-6e18-4c5a-83bd-57e2c940a1f6}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Private\AssetMeta.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\AssetRegistry.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Public\Asset\AssetLog.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\AssetMeta.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\AssetRegistry.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

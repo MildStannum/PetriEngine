@@ -1,5 +1,6 @@
 #include "DebugUi.h"
 
+#include "Asset/AssetRegistry.h"
 #include "Core/Misc/Json.h"
 #include "Core/Misc/Path.h"
 #include "Core/Misc/Settings.h"
@@ -487,6 +488,7 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
         DrawShaders(Engine);
         DrawRenderGraph(Engine);
         DrawPassFiles(Engine);
+        DrawAssets(Engine);
     }
     ImGui::End();
 }
@@ -660,6 +662,30 @@ void PDebugUi::DrawPassFiles(const PEngine& Engine)
             ImGui::Text("%d", File.Order);
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(File.Error.IsEmpty() ? "ok" : File.Error.CStr());
+        }
+        ImGui::EndTable();
+    }
+}
+
+void PDebugUi::DrawAssets(PEngine& Engine)
+{
+    const PAssetRegistry& Registry = Engine.GetAssetRegistry();
+    if (!ImGui::CollapsingHeader(PString::Format("Assets: {}###Assets", Registry.Num()).CStr()))
+    {
+        return;
+    }
+
+    if (ImGui::BeginTable("Assets", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    {
+        ImGui::TableSetupColumn("Type");
+        ImGui::TableSetupColumn("Path");
+        ImGui::TableHeadersRow();
+        for (const PAssetInfo& Info : Registry.GetAssets())
+        {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Info.Type.ToString().CStr());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Info.VirtualPath.CStr());
         }
         ImGui::EndTable();
     }

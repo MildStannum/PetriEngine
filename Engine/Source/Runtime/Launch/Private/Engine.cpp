@@ -1,5 +1,6 @@
 #include "Launch/Engine.h"
 
+#include "Asset/AssetRegistry.h"
 #include "Core/Assert.h"
 #include "Core/Async/JobQueue.h"
 #include "Core/Misc/Paths.h"
@@ -99,6 +100,10 @@ PEngine::PEngine(const PEngineDesc& Desc)
     OutputDesc.Stage = PShaderStage::Pixel;
     OutputShader = ShaderLibrary->Load(OutputDesc);
 
+    AssetRegistry = PUniquePtr<PAssetRegistry>::Make();
+    AssetRegistry->ScanDirectory(PPaths::GetEngineContentDir());
+    AssetRegistry->ScanDirectory(PPaths::GetProjectContentDir());
+
     PSceneComponents::Register();
     Scene = PUniquePtr<PScene>::Make();
 }
@@ -106,6 +111,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
 PEngine::~PEngine()
 {
     Scene.Reset();
+    AssetRegistry.Reset();
     DebugUi.Reset();
     ShaderWatcher.Reset();
     RenderGraphPool.Reset();
@@ -213,6 +219,11 @@ PRenderGraphPool& PEngine::GetRenderGraphPool()
 const PPassFiles& PEngine::GetPassFiles() const
 {
     return *PassFiles;
+}
+
+PAssetRegistry& PEngine::GetAssetRegistry()
+{
+    return *AssetRegistry;
 }
 
 PScene& PEngine::GetScene()

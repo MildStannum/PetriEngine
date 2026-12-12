@@ -14,6 +14,11 @@ public:
     static const PPath& GetProjectDir();
     static PPath GetEngineShaderDir();
     static PPath GetProjectShaderDir();
+
+    // Source files of assets and their .pmeta files. The directories may not exist.
+    static PPath GetEngineContentDir();
+    static PPath GetProjectContentDir();
+
     static PPath GetSavedDir();
     static PPath GetLogDir();
     static PPath GetCaptureDir();

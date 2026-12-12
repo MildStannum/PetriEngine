@@ -37,6 +37,16 @@ PPath PPaths::GetProjectShaderDir()
     return GetProjectDir() / "Shaders";
 }
 
+PPath PPaths::GetEngineContentDir()
+{
+    return GetEngineDir() / "Engine/Content";
+}
+
+PPath PPaths::GetProjectContentDir()
+{
+    return GetProjectDir() / "Content";
+}
+
 PPath PPaths::GetSavedDir()
 {
     return GetProjectDir() / "Saved";

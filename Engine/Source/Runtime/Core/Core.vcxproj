@@ -34,6 +34,7 @@
     <ClCompile Include="Private\Math\Matrix.cpp" />
     <ClCompile Include="Private\Math\Quaternion.cpp" />
     <ClCompile Include="Private\Math\Transform.cpp" />
+    <ClCompile Include="Private\Misc\Guid.cpp" />
     <ClCompile Include="Private\Misc\Hash.cpp" />
     <ClCompile Include="Private\Misc\Json.cpp" />
     <ClCompile Include="Private\Misc\Name.cpp" />
@@ -46,6 +47,7 @@
     <ClCompile Include="Private\Platform\HResult.cpp" />
     <ClCompile Include="Private\Platform\Input.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
+    <ClCompile Include="Private\Platform\PlatformGuid.cpp" />
     <ClCompile Include="Private\Platform\PlatformThread.cpp" />
     <ClCompile Include="Private\Platform\PlatformTime.cpp" />
     <ClCompile Include="Private\Platform\SystemMessage.cpp" />
@@ -74,6 +76,7 @@
     <ClInclude Include="Public\Core\Math\Transform.h" />
     <ClInclude Include="Public\Core\Math\Vector.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
+    <ClInclude Include="Public\Core\Misc\Guid.h" />
     <ClInclude Include="Public\Core\Misc\Hash.h" />
     <ClInclude Include="Public\Core\Misc\Json.h" />
     <ClInclude Include="Public\Core\Misc\Name.h" />

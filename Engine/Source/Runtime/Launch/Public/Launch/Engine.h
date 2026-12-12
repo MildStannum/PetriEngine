@@ -9,6 +9,7 @@
 #include "Scene/Entity.h"
 
 class PApplication;
+class PAssetRegistry;
 class PDebugUi;
 class PDevice;
 class PGui;
@@ -73,6 +74,9 @@ public:
     PRenderGraphPool& GetRenderGraphPool();
     const PPassFiles& GetPassFiles() const;
 
+    // Has the assets of the engine and the project from before PApplication::Initialize().
+    PAssetRegistry& GetAssetRegistry();
+
     PScene& GetScene();
 
     // The camera that the frame is drawn from. An invalid handle, a destroyed entity or an entity without
@@ -106,6 +110,7 @@ private:
     PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;
     PShaderHandle OutputShader;
+    PUniquePtr<PAssetRegistry> AssetRegistry;
     PUniquePtr<PScene> Scene;
     PEntityHandle ViewCamera;
     PViewConstants ViewConstants;
