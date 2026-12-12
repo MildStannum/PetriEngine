@@ -51,6 +51,8 @@ void ShowLastCapture()
     // A connected window lists the capture by itself.
     if (Api->IsTargetControlConnected())
     {
+        // Windows keeps the window of another process in the background without this.
+        AllowSetForegroundWindow(ASFW_ANY);
         Api->ShowReplayUI();
         return;
     }
