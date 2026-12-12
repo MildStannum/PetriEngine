@@ -58,6 +58,13 @@ public:
                         SWP_NOZORDER | SWP_NOACTIVATE);
                     return 0;
                 }
+                case WM_SYSCOMMAND:
+                    // The menu loop of a tapped Alt or F10 would block the frame loop. Alt+Space still opens the menu.
+                    if ((WParam & 0xFFF0) == SC_KEYMENU && LParam != ' ')
+                    {
+                        return 0;
+                    }
+                    break;
                 case WM_CLOSE:
                     DestroyWindow(Handle);
                     return 0;
