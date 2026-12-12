@@ -27,6 +27,12 @@
     <ClCompile Include="Private\Device.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Pipeline.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\RootSignature.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\SwapChain.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -47,6 +53,9 @@
     <ClInclude Include="Private\DescriptorHeap.h">
       <Filter>Private</Filter>
     </ClInclude>
+    <ClInclude Include="Private\RootSignature.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Private\UploadAllocator.h">
       <Filter>Private</Filter>
     </ClInclude>
@@ -63,6 +72,9 @@
       <Filter>Public\RHI</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\Device.h">
+      <Filter>Public\RHI</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\RHI\Pipeline.h">
       <Filter>Public\RHI</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\PixelFormat.h">

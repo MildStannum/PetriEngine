@@ -1,6 +1,7 @@
 #pragma once
 
 #include "D3D12Common.h"
+#include "RHI/Pipeline.h"
 #include "RHI/PixelFormat.h"
 #include "RHI/Texture.h"
 
@@ -48,6 +49,44 @@ public:
     static DXGI_FORMAT ToShaderResourceFormat(PPixelFormat Format)
     {
         return Format == PPixelFormat::D32Float ? DXGI_FORMAT_R32_FLOAT : ToFormat(Format);
+    }
+
+    static D3D12_CULL_MODE ToCullMode(PCullMode Mode)
+    {
+        switch (Mode)
+        {
+            case PCullMode::None:
+                return D3D12_CULL_MODE_NONE;
+            case PCullMode::Front:
+                return D3D12_CULL_MODE_FRONT;
+            case PCullMode::Back:
+                return D3D12_CULL_MODE_BACK;
+        }
+        return D3D12_CULL_MODE_NONE;
+    }
+
+    static D3D12_COMPARISON_FUNC ToComparisonFunction(PCompareFunction Function)
+    {
+        switch (Function)
+        {
+            case PCompareFunction::Never:
+                return D3D12_COMPARISON_FUNC_NEVER;
+            case PCompareFunction::Less:
+                return D3D12_COMPARISON_FUNC_LESS;
+            case PCompareFunction::Equal:
+                return D3D12_COMPARISON_FUNC_EQUAL;
+            case PCompareFunction::LessEqual:
+                return D3D12_COMPARISON_FUNC_LESS_EQUAL;
+            case PCompareFunction::Greater:
+                return D3D12_COMPARISON_FUNC_GREATER;
+            case PCompareFunction::NotEqual:
+                return D3D12_COMPARISON_FUNC_NOT_EQUAL;
+            case PCompareFunction::GreaterEqual:
+                return D3D12_COMPARISON_FUNC_GREATER_EQUAL;
+            case PCompareFunction::Always:
+                return D3D12_COMPARISON_FUNC_ALWAYS;
+        }
+        return D3D12_COMPARISON_FUNC_ALWAYS;
     }
 
     static PBarrierState ToBarrierState(PTextureState State)

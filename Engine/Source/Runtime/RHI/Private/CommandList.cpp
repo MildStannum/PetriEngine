@@ -5,7 +5,7 @@
 #include "D3D12Common.h"
 #include "D3D12Convert.h"
 #include "DescriptorHeap.h"
-#include "RHI/Device.h"
+#include "RootSignature.h"
 
 #include <cstring>
 
@@ -174,6 +174,45 @@ void PCommandList::UploadTexture(PTextureHandle Texture, int32 Mip, const void* 
     List->CopyTextureRegion(&CopyDestination, 0, 0, 0, &CopySource, nullptr);
 }
 
+void PCommandList::SetPipeline(PPipelineHandle Pipeline)
+{
+    List->SetPipelineState(Device.GetGraphicsPipeline(Pipeline).GetNative());
+    List->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+}
+
+void PCommandList::SetFrameConstants(uint64 GpuAddress)
+{
+    List->SetGraphicsRootConstantBufferView(PRootSignature::FrameConstantsParameter, GpuAddress);
+}
+
+void PCommandList::SetViewConstants(uint64 GpuAddress)
+{
+    List->SetGraphicsRootConstantBufferView(PRootSignature::ViewConstantsParameter, GpuAddress);
+}
+
+void PCommandList::SetIndexBuffer(PBufferHandle Buffer)
+{
+    const PBuffer& Indices = Device.GetBuffer(Buffer);
+    const PBufferDesc& Desc = Indices.GetDesc();
+    PE_ASSERT(Desc.Stride == sizeof(uint16) || Desc.Stride == sizeof(uint32));
+
+    D3D12_INDEX_BUFFER_VIEW View = {};
+    View.BufferLocation = Indices.GetGpuAddress();
+    View.SizeInBytes = static_cast<uint32>(Desc.Size);
+    View.Format = Desc.Stride == sizeof(uint16) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
+    List->IASetIndexBuffer(&View);
+}
+
+void PCommandList::Draw(int32 VertexCount, int32 InstanceCount, int32 FirstVertex)
+{
+    List->DrawInstanced(VertexCount, InstanceCount, FirstVertex, 0);
+}
+
+void PCommandList::DrawIndexed(int32 IndexCount, int32 InstanceCount, int32 FirstIndex, int32 BaseVertex)
+{
+    List->DrawIndexedInstanced(IndexCount, InstanceCount, FirstIndex, BaseVertex, 0);
+}
+
 ID3D12GraphicsCommandList7* PCommandList::GetNative() const
 {
     return List.Get();
@@ -187,4 +226,9 @@ void PCommandList::Reset(ID3D12CommandAllocator* Allocator)
 void PCommandList::Close()
 {
     PE_CHECK_HR(List->Close());
+}
+
+void PCommandList::SetDrawConstantValues(const void* Values, uint32 Count)
+{
+    List->SetGraphicsRoot32BitConstants(PRootSignature::DrawConstantsParameter, Count, Values, 0);
 }

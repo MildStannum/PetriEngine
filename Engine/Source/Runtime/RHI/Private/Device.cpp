@@ -10,6 +10,7 @@
 #include "RHI/CommandList.h"
 #include "RHI/CommandQueue.h"
 #include "RHI/RHILog.h"
+#include "RootSignature.h"
 #include "UploadAllocator.h"
 
 #include <cstdlib>
@@ -348,6 +349,7 @@ PDevice::PDevice(const PDeviceDesc& Desc)
         *this, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, RenderTargetDescriptorCount, false, "Render Target Descriptor Heap");
     DepthStencilHeap = PUniquePtr<PDescriptorHeap>::Make(
         *this, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, DepthStencilDescriptorCount, false, "Depth Stencil Descriptor Heap");
+    RootSignature = PRootSignature::Create(Device.Get());
     CreateFrames();
 }
 
@@ -372,6 +374,13 @@ PDevice::~PDevice()
             PE_LOG(LogRHI, Warning, "Buffer '{}' was not destroyed", Buffer.GetName());
         });
     Buffers = PHandlePool<PBuffer>();
+    Pipelines.ForEach(
+        [](const PGraphicsPipeline& Pipeline)
+        {
+            PE_LOG(LogRHI, Warning, "Pipeline '{}' was not destroyed", Pipeline.GetName());
+        });
+    Pipelines = PHandlePool<PGraphicsPipeline>();
+    RootSignature.Reset();
     DepthStencilHeap.Reset();
     RenderTargetHeap.Reset();
     ResourceHeap.Reset();
@@ -412,6 +421,7 @@ PCommandList& PDevice::BeginFrame()
     // A root signature that indexes the heap directly must be set after the heap.
     ID3D12DescriptorHeap* const Heap = ResourceHeap->GetNative();
     CommandList->GetNative()->SetDescriptorHeaps(1, &Heap);
+    CommandList->GetNative()->SetGraphicsRootSignature(RootSignature.Get());
     return *CommandList;
 }
 
@@ -525,6 +535,54 @@ PBuffer& PDevice::GetBuffer(PBufferHandle Handle)
 PBuffer* PDevice::FindBuffer(PBufferHandle Handle)
 {
     return Buffers.Find(Handle);
+}
+
+PPipelineHandle PDevice::CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name)
+{
+    PE_ASSERT(Desc.VertexShader.Data && Desc.PixelShader.Data);
+    PE_ASSERT(Desc.ColorFormat != PPixelFormat::Unknown);
+    PE_ASSERT(!Name.IsEmpty());
+
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC NativeDesc = {};
+    NativeDesc.pRootSignature = RootSignature.Get();
+    NativeDesc.VS = {Desc.VertexShader.Data, Desc.VertexShader.Size};
+    NativeDesc.PS = {Desc.PixelShader.Data, Desc.PixelShader.Size};
+    NativeDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    NativeDesc.SampleMask = UINT_MAX;
+    NativeDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    NativeDesc.RasterizerState.CullMode = PD3D12Convert::ToCullMode(Desc.CullMode);
+    NativeDesc.RasterizerState.DepthClipEnable = TRUE;
+    NativeDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    NativeDesc.NumRenderTargets = 1;
+    NativeDesc.RTVFormats[0] = PD3D12Convert::ToFormat(Desc.ColorFormat);
+    NativeDesc.SampleDesc.Count = 1;
+    if (Desc.DepthFormat != PPixelFormat::Unknown)
+    {
+        // Disabling the depth test in D3D12 also disables writes, so a write without a test always passes instead.
+        NativeDesc.DepthStencilState.DepthEnable = Desc.bDepthTest || Desc.bDepthWrite;
+        NativeDesc.DepthStencilState.DepthWriteMask = Desc.bDepthWrite ? D3D12_DEPTH_WRITE_MASK_ALL
+                                                                       : D3D12_DEPTH_WRITE_MASK_ZERO;
+        NativeDesc.DepthStencilState.DepthFunc = Desc.bDepthTest
+                                                     ? PD3D12Convert::ToComparisonFunction(Desc.DepthCompare)
+                                                     : D3D12_COMPARISON_FUNC_ALWAYS;
+        NativeDesc.DSVFormat = PD3D12Convert::ToFormat(Desc.DepthFormat);
+    }
+
+    PComPtr<ID3D12PipelineState> State;
+    PE_CHECK_HR(Device->CreateGraphicsPipelineState(&NativeDesc, IID_PPV_ARGS(State.GetAddressOf())));
+    State->SetName(PWideString(Name).CStr());
+    return Pipelines.Add(PGraphicsPipeline(std::move(State), Name));
+}
+
+void PDevice::DestroyGraphicsPipeline(PPipelineHandle Handle)
+{
+    Frames[FrameIndex].PendingPipelines.Add(std::move(Pipelines.Get(Handle)));
+    Pipelines.Remove(Handle);
+}
+
+PGraphicsPipeline& PDevice::GetGraphicsPipeline(PPipelineHandle Handle)
+{
+    return Pipelines.Get(Handle);
 }
 
 PUploadAllocation PDevice::AllocateUpload(uint64 Size, uint64 Alignment)
@@ -844,4 +902,5 @@ void PDevice::ReleasePendingResources(PFrame& Frame)
         FreeDescriptors(Buffer);
     }
     Frame.PendingBuffers.Clear();
+    Frame.PendingPipelines.Clear();
 }

@@ -5,9 +5,12 @@
 #include "Core/Math/LinearColor.h"
 #include "RHI/Buffer.h"
 #include "RHI/ComPtr.h"
+#include "RHI/Device.h"
+#include "RHI/Pipeline.h"
 #include "RHI/Texture.h"
 
-class PDevice;
+#include <type_traits>
+
 struct ID3D12CommandAllocator;
 struct ID3D12GraphicsCommandList7;
 
@@ -39,6 +42,28 @@ public:
     // Data holds the whole mip with RowPitch bytes per row. Leaves the texture in the CopyDest state.
     void UploadTexture(PTextureHandle Texture, int32 Mip, const void* Data, int32 RowPitch);
 
+    void SetPipeline(PPipelineHandle Pipeline);
+
+    // Small values that change per draw, such as descriptor indices.
+    template <typename ConstantsType>
+    void SetDrawConstants(const ConstantsType& Constants)
+    {
+        static_assert(std::is_trivially_copyable_v<ConstantsType>);
+        static_assert(sizeof(ConstantsType) % sizeof(uint32) == 0);
+        static_assert(sizeof(ConstantsType) <= PDevice::DrawConstantCount * sizeof(uint32));
+        SetDrawConstantValues(&Constants, sizeof(ConstantsType) / sizeof(uint32));
+    }
+
+    // The address must be a multiple of PDevice::ConstantBufferAlignment.
+    void SetFrameConstants(uint64 GpuAddress);
+    void SetViewConstants(uint64 GpuAddress);
+
+    // The stride of the buffer selects 16-bit or 32-bit indices.
+    void SetIndexBuffer(PBufferHandle Buffer);
+
+    void Draw(int32 VertexCount, int32 InstanceCount = 1, int32 FirstVertex = 0);
+    void DrawIndexed(int32 IndexCount, int32 InstanceCount = 1, int32 FirstIndex = 0, int32 BaseVertex = 0);
+
     ID3D12GraphicsCommandList7* GetNative() const;
 
 private:
@@ -46,6 +71,7 @@ private:
 
     void Reset(ID3D12CommandAllocator* Allocator);
     void Close();
+    void SetDrawConstantValues(const void* Values, uint32 Count);
 
     PDevice& Device;
     PComPtr<ID3D12GraphicsCommandList7> List;

@@ -7,6 +7,7 @@
 #include "Core/Memory/UniquePtr.h"
 #include "RHI/Buffer.h"
 #include "RHI/ComPtr.h"
+#include "RHI/Pipeline.h"
 #include "RHI/Texture.h"
 
 #include <atomic>
@@ -18,6 +19,7 @@ class PUploadAllocator;
 struct ID3D12CommandAllocator;
 struct ID3D12DescriptorHeap;
 struct ID3D12Device10;
+struct ID3D12RootSignature;
 struct IDXGIAdapter4;
 struct IDXGIFactory7;
 
@@ -57,6 +59,9 @@ public:
     static constexpr uint64 ConstantBufferAlignment = 256;
     static constexpr uint64 TextureDataAlignment = 512;
 
+    // 32-bit values that PCommandList::SetDrawConstants() can set.
+    static constexpr int32 DrawConstantCount = 8;
+
     explicit PDevice(const PDeviceDesc& Desc);
     ~PDevice();
 
@@ -89,6 +94,11 @@ public:
     void DestroyBuffer(PBufferHandle Handle);
     PBuffer& GetBuffer(PBufferHandle Handle);
     PBuffer* FindBuffer(PBufferHandle Handle);
+
+    // These follow the same rules as the texture functions.
+    PPipelineHandle CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name);
+    void DestroyGraphicsPipeline(PPipelineHandle Handle);
+    PGraphicsPipeline& GetGraphicsPipeline(PPipelineHandle Handle);
 
     // Call it between BeginFrame() and EndFrame(). Only commands of the same frame may use the result.
     // Alignment is a power of two.
@@ -126,6 +136,7 @@ private:
         // Destroyed resources that the GPU may still use.
         PArray<PTexture> PendingTextures;
         PArray<PBuffer> PendingBuffers;
+        PArray<PGraphicsPipeline> PendingPipelines;
     };
 
     void EnableDebugLayer();
@@ -156,8 +167,10 @@ private:
     PUniquePtr<PDescriptorHeap> ResourceHeap;
     PUniquePtr<PDescriptorHeap> RenderTargetHeap;
     PUniquePtr<PDescriptorHeap> DepthStencilHeap;
+    PComPtr<ID3D12RootSignature> RootSignature;
     PHandlePool<PTexture> Textures;
     PHandlePool<PBuffer> Buffers;
+    PHandlePool<PGraphicsPipeline> Pipelines;
     PFrame Frames[FrameCount];
     int32 FrameIndex = 0;
 
