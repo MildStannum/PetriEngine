@@ -31,6 +31,9 @@
     <ClCompile Include="Private\Async\JobQueue.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Log.cpp" />
+    <ClCompile Include="Private\Math\Matrix.cpp" />
+    <ClCompile Include="Private\Math\Quaternion.cpp" />
+    <ClCompile Include="Private\Math\Transform.cpp" />
     <ClCompile Include="Private\Misc\Hash.cpp" />
     <ClCompile Include="Private\Misc\Json.cpp" />
     <ClCompile Include="Private\Misc\Name.cpp" />
@@ -49,6 +52,7 @@
     <ClCompile Include="Private\Platform\Window.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\Math\Simd.h" />
     <ClInclude Include="Private\Platform\SystemMessage.h" />
     <ClInclude Include="Public\Core\Assert.h" />
     <ClInclude Include="Public\Core\Async\JobQueue.h" />
@@ -63,6 +67,11 @@
     <ClInclude Include="Public\Core\EnumFlags.h" />
     <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Math\LinearColor.h" />
+    <ClInclude Include="Public\Core\Math\Math.h" />
+    <ClInclude Include="Public\Core\Math\Matrix.h" />
+    <ClInclude Include="Public\Core\Math\Quaternion.h" />
+    <ClInclude Include="Public\Core\Math\Transform.h" />
+    <ClInclude Include="Public\Core\Math\Vector.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
     <ClInclude Include="Public\Core\Misc\Hash.h" />
     <ClInclude Include="Public\Core\Misc\Json.h" />
