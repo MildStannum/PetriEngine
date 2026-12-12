@@ -12,6 +12,7 @@ struct PCachedShader
     PArray<uint8> Bytecode;
     PArray<PShaderDependency> Dependencies;
     PString Warnings;
+    PShaderReflection Reflection;
 };
 
 // Keeps compiled shaders on the disk, one file for each cache key. Has no state, so any thread can use it.
@@ -19,7 +20,7 @@ class PShaderCache
 {
 public:
     // Increase it when the layout of the files changes.
-    static constexpr uint32 FormatVersion = 1;
+    static constexpr uint32 FormatVersion = 2;
 
     explicit PShaderCache(const PPath& InDirectory);
 

@@ -38,6 +38,7 @@
     <ClInclude Include="Public\RenderCore\RenderCoreLog.h" />
     <ClInclude Include="Public\RenderCore\ShaderCompiler.h" />
     <ClInclude Include="Public\RenderCore\ShaderLibrary.h" />
+    <ClInclude Include="Public\RenderCore\ShaderReflection.h" />
     <ClInclude Include="Public\RenderCore\ShaderWatcher.h" />
   </ItemGroup>
   <ItemGroup>

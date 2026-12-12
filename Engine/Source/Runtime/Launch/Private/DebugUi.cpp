@@ -1,5 +1,6 @@
 #include "DebugUi.h"
 
+#include "Core/Misc/Path.h"
 #include "Core/Misc/Settings.h"
 #include "Launch/Engine.h"
 #include "RenderCore/PipelineCache.h"
@@ -27,6 +28,85 @@ PString FormatCounts(int32 CompilingCount, int32 ErrorCount)
             "{}{} {}", Text.IsEmpty() ? "" : ", ", ErrorCount, ErrorCount == 1 ? "error" : "errors");
     }
     return Text.IsEmpty() ? Text : " (" + Text + ")";
+}
+
+// Such as "Triangle.hlsl VertexMain (v3), compiling".
+PString GetShaderLabel(const PShader& Shader)
+{
+    const PShaderDesc& Desc = Shader.GetDesc();
+    PString Label = PString::Format(
+        "{} {} (v{})", PPath(Desc.VirtualPath).GetFileName(), Desc.EntryPoint, Shader.GetVersion());
+    if (Shader.IsCompiling())
+    {
+        Label += ", compiling";
+    }
+    if (Shader.HasPendingBytecode())
+    {
+        Label += ", waiting to apply";
+    }
+    if (!Shader.GetError().IsEmpty())
+    {
+        Label += ", error";
+    }
+    return Label;
+}
+
+void DrawConstantBuffer(const PShaderConstantBuffer& Buffer)
+{
+    // The part after ### keeps the node open while the rest changes.
+    const PString Label = PString::Format("{0} (b{1}, {2} bytes)###{0}", Buffer.Name, Buffer.Register, Buffer.Size);
+    if (!ImGui::TreeNode(Label.CStr()))
+    {
+        return;
+    }
+    if (ImGui::BeginTable("Variables", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    {
+        ImGui::TableSetupColumn("Type");
+        ImGui::TableSetupColumn("Name");
+        ImGui::TableSetupColumn("Offset");
+        ImGui::TableSetupColumn("Size");
+        ImGui::TableHeadersRow();
+        for (const PShaderVariable& Variable : Buffer.Variables)
+        {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Variable.TypeName.CStr());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Variable.Name.CStr());
+            if (Variable.ArrayCount > 0)
+            {
+                ImGui::SameLine(0.0f, 0.0f);
+                ImGui::Text("[%u]", Variable.ArrayCount);
+            }
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", Variable.Offset);
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", Variable.Size);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::TreePop();
+}
+
+void DrawShader(const PShader& Shader)
+{
+    const PString Label = GetShaderLabel(Shader) + "###Shader";
+    if (!ImGui::TreeNode(Label.CStr()))
+    {
+        return;
+    }
+    if (ImGui::TreeNode("Dependencies"))
+    {
+        for (const PShaderDependency& Dependency : Shader.GetDependencies())
+        {
+            ImGui::TextUnformatted(Dependency.VirtualPath.CStr());
+        }
+        ImGui::TreePop();
+    }
+    for (const PShaderConstantBuffer& Buffer : Shader.GetReflection().ConstantBuffers)
+    {
+        DrawConstantBuffer(Buffer);
+    }
+    ImGui::TreePop();
 }
 }
 
@@ -157,6 +237,16 @@ void PDebugUi::DrawShaders(PEngine& Engine)
         Library.ApplyPending();
     }
     ImGui::EndDisabled();
+
+    if (ImGui::CollapsingHeader("Shaders"))
+    {
+        for (const PShaderHandle Handle : Library.GetShaders())
+        {
+            ImGui::PushID(static_cast<int>(Handle.Index));
+            DrawShader(Library.GetShader(Handle));
+            ImGui::PopID();
+        }
+    }
 }
 
 void PDebugUi::DrawShaderErrors(PEngine& Engine)

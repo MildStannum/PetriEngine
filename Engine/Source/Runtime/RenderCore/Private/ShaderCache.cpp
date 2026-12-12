@@ -120,6 +120,67 @@ bool ReadDependencies(PCacheReader& Reader, PArray<PShaderDependency>& OutDepend
     return true;
 }
 
+bool ReadVariable(PCacheReader& Reader, PShaderVariable& OutVariable)
+{
+    return Reader.ReadText(OutVariable.Name) && Reader.ReadText(OutVariable.TypeName) &&
+           Reader.ReadValue(OutVariable.BaseType) && Reader.ReadValue(OutVariable.Rows) &&
+           Reader.ReadValue(OutVariable.Columns) && Reader.ReadValue(OutVariable.ArrayCount) &&
+           Reader.ReadValue(OutVariable.Offset) && Reader.ReadValue(OutVariable.Size);
+}
+
+bool ReadReflection(PCacheReader& Reader, PShaderReflection& OutReflection)
+{
+    uint32 BufferCount = 0;
+    if (!Reader.ReadValue(BufferCount))
+    {
+        return false;
+    }
+    for (uint32 BufferIndex = 0; BufferIndex < BufferCount; ++BufferIndex)
+    {
+        PShaderConstantBuffer Buffer;
+        uint32 VariableCount = 0;
+        if (!Reader.ReadText(Buffer.Name) || !Reader.ReadValue(Buffer.Register) || !Reader.ReadValue(Buffer.Size) ||
+            !Reader.ReadValue(VariableCount))
+        {
+            return false;
+        }
+        for (uint32 VariableIndex = 0; VariableIndex < VariableCount; ++VariableIndex)
+        {
+            PShaderVariable Variable;
+            if (!ReadVariable(Reader, Variable))
+            {
+                return false;
+            }
+            Buffer.Variables.Add(std::move(Variable));
+        }
+        OutReflection.ConstantBuffers.Add(std::move(Buffer));
+    }
+    return true;
+}
+
+void WriteReflection(PCacheWriter& Writer, const PShaderReflection& Reflection)
+{
+    Writer.WriteValue(static_cast<uint32>(Reflection.ConstantBuffers.Num()));
+    for (const PShaderConstantBuffer& Buffer : Reflection.ConstantBuffers)
+    {
+        Writer.WriteText(Buffer.Name);
+        Writer.WriteValue(Buffer.Register);
+        Writer.WriteValue(Buffer.Size);
+        Writer.WriteValue(static_cast<uint32>(Buffer.Variables.Num()));
+        for (const PShaderVariable& Variable : Buffer.Variables)
+        {
+            Writer.WriteText(Variable.Name);
+            Writer.WriteText(Variable.TypeName);
+            Writer.WriteValue(Variable.BaseType);
+            Writer.WriteValue(Variable.Rows);
+            Writer.WriteValue(Variable.Columns);
+            Writer.WriteValue(Variable.ArrayCount);
+            Writer.WriteValue(Variable.Offset);
+            Writer.WriteValue(Variable.Size);
+        }
+    }
+}
+
 bool IsUnchanged(const PShaderDependency& Dependency)
 {
     const PResult<PShaderDependency> Current = PShaderCompiler::ReadDependency(Dependency.VirtualPath);
@@ -170,7 +231,8 @@ PResult<PCachedShader> PShaderCache::Find(PStringView CacheKey) const
     PString FileKey;
     PCachedShader Shader;
     if (!Reader.ReadText(FileKey) || !ReadDependencies(Reader, Shader.Dependencies) ||
-        !Reader.ReadText(Shader.Warnings) || !Reader.ReadBytes(Shader.Bytecode))
+        !Reader.ReadText(Shader.Warnings) || !ReadReflection(Reader, Shader.Reflection) ||
+        !Reader.ReadBytes(Shader.Bytecode))
     {
         return ReportDamage(File);
     }
@@ -201,6 +263,7 @@ void PShaderCache::Store(PStringView CacheKey, const PCompiledShader& Shader) co
         Body.WriteValue(Dependency.Hash);
     }
     Body.WriteText(Shader.Warnings);
+    WriteReflection(Body, Shader.Reflection);
     Body.WriteValue(static_cast<uint32>(Shader.Bytecode.Num()));
     Body.Write(Shader.Bytecode.GetData(), Shader.Bytecode.Num());
 

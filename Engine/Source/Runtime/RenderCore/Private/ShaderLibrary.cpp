@@ -67,6 +67,11 @@ PShaderBytecode PShader::GetBytecode() const
     return {Bytecode.GetData(), static_cast<uint64>(Bytecode.Num())};
 }
 
+const PShaderReflection& PShader::GetReflection() const
+{
+    return Reflection;
+}
+
 uint32 PShader::GetVersion() const
 {
     return Version;
@@ -283,7 +288,11 @@ PShaderLibrary::PCompileResult PShaderLibrary::Compile(PShaderHandle Handle, con
                 Desc.EntryPoint,
                 Cached.Warnings);
         }
-        PCompiledShader Shader{std::move(Cached.Bytecode), std::move(Cached.Dependencies), std::move(Cached.Warnings)};
+        PCompiledShader Shader{
+            std::move(Cached.Bytecode),
+            std::move(Cached.Dependencies),
+            std::move(Cached.Warnings),
+            std::move(Cached.Reflection)};
         return {Handle, std::move(Shader), true};
     }
 
@@ -353,6 +362,7 @@ void PShaderLibrary::ProcessResult(PShader& Shader, PResult<PCompiledShader> Res
     PCompiledShader& Compiled = Result.GetValue();
     Shader.Error.Clear();
     Shader.Dependencies = std::move(Compiled.Dependencies);
+    // The same bytecode has the same reflection, because DXC keeps the names and the types in it.
     if (Shader.Bytecode == Compiled.Bytecode)
     {
         return;
@@ -362,10 +372,12 @@ void PShaderLibrary::ProcessResult(PShader& Shader, PResult<PCompiledShader> Res
     if (Shader.HasBytecode())
     {
         Shader.PendingBytecode = std::move(Compiled.Bytecode);
+        Shader.PendingReflection = std::move(Compiled.Reflection);
     }
     else
     {
         Shader.Bytecode = std::move(Compiled.Bytecode);
+        Shader.Reflection = std::move(Compiled.Reflection);
         ++Shader.Version;
     }
 }
@@ -384,6 +396,7 @@ void PShaderLibrary::ApplyIfReady()
             if (Shader->HasPendingBytecode())
             {
                 Shader->Bytecode = std::exchange(Shader->PendingBytecode, {});
+                Shader->Reflection = std::exchange(Shader->PendingReflection, {});
                 ++Shader->Version;
                 PE_LOG(LogShader, Info, "Applied {} ({})", Shader->Desc.VirtualPath, Shader->Desc.EntryPoint);
             }

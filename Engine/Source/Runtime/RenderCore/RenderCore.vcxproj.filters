@@ -44,6 +44,9 @@
     <ClInclude Include="Public\RenderCore\ShaderLibrary.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
+    <ClInclude Include="Public\RenderCore\ShaderReflection.h">
+      <Filter>Public\RenderCore</Filter>
+    </ClInclude>
     <ClInclude Include="Public\RenderCore\ShaderWatcher.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>

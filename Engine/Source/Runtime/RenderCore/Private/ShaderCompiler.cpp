@@ -9,9 +9,11 @@
 #include "RHI/ComPtr.h"
 
 #include <combaseapi.h>
+#include <d3d12shader.h>
 #include <dxcapi.h>
 #include <Windows.h>
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 
@@ -210,6 +212,99 @@ PArray<PString> GetArguments(const PShaderCompileDesc& Desc)
     return Arguments;
 }
 
+PShaderBaseType GetBaseType(const D3D12_SHADER_TYPE_DESC& Desc)
+{
+    if (Desc.Class == D3D_SVC_STRUCT)
+    {
+        return PShaderBaseType::Other;
+    }
+    switch (Desc.Type)
+    {
+        case D3D_SVT_FLOAT:
+            return PShaderBaseType::Float;
+        case D3D_SVT_INT:
+            return PShaderBaseType::Int;
+        case D3D_SVT_UINT:
+            return PShaderBaseType::Uint;
+        case D3D_SVT_BOOL:
+            return PShaderBaseType::Bool;
+        default:
+            return PShaderBaseType::Other;
+    }
+}
+
+PShaderVariable ReadVariable(ID3D12ShaderReflectionVariable& Source)
+{
+    D3D12_SHADER_VARIABLE_DESC Desc = {};
+    D3D12_SHADER_TYPE_DESC Type = {};
+    PE_CHECK_HR(Source.GetDesc(&Desc));
+    PE_CHECK_HR(Source.GetType()->GetDesc(&Type));
+
+    PShaderVariable Variable;
+    Variable.Name = Desc.Name;
+    // DXC calls a scalar uint by its old name.
+    Variable.TypeName = PStringView(Type.Name) == "dword" ? "uint" : Type.Name;
+    Variable.BaseType = GetBaseType(Type);
+    if (Variable.BaseType != PShaderBaseType::Other)
+    {
+        Variable.Rows = static_cast<uint8>(Type.Rows);
+        Variable.Columns = static_cast<uint8>(Type.Columns);
+    }
+    Variable.ArrayCount = Type.Elements;
+    Variable.Offset = Desc.StartOffset;
+    Variable.Size = Desc.Size;
+    return Variable;
+}
+
+PResult<PShaderReflection> ReadReflection(IDxcUtils& Utils, IDxcResult& Result)
+{
+    PComPtr<IDxcBlob> Data;
+    HRESULT Status = Result.GetOutput(DXC_OUT_REFLECTION, IID_PPV_ARGS(Data.GetAddressOf()), nullptr);
+    if (FAILED(Status) || Data.Get() == nullptr)
+    {
+        return PError{"DXC returned no reflection"};
+    }
+    const DxcBuffer Buffer = {Data->GetBufferPointer(), Data->GetBufferSize(), DXC_CP_ACP};
+    PComPtr<ID3D12ShaderReflection> Source;
+    Status = Utils.CreateReflection(&Buffer, IID_PPV_ARGS(Source.GetAddressOf()));
+    if (FAILED(Status))
+    {
+        return PError{PString::Format("Failed to read the reflection (0x{:08X})", static_cast<uint32>(Status))};
+    }
+
+    D3D12_SHADER_DESC Desc = {};
+    PE_CHECK_HR(Source->GetDesc(&Desc));
+    PShaderReflection Reflection;
+    for (UINT Index = 0; Index < Desc.BoundResources; ++Index)
+    {
+        D3D12_SHADER_INPUT_BIND_DESC Binding = {};
+        PE_CHECK_HR(Source->GetResourceBindingDesc(Index, &Binding));
+        if (Binding.Type != D3D_SIT_CBUFFER)
+        {
+            continue;
+        }
+
+        ID3D12ShaderReflectionConstantBuffer* BufferSource = Source->GetConstantBufferByName(Binding.Name);
+        D3D12_SHADER_BUFFER_DESC BufferDesc = {};
+        PE_CHECK_HR(BufferSource->GetDesc(&BufferDesc));
+        PShaderConstantBuffer& ConstantBuffer = Reflection.ConstantBuffers.Emplace();
+        ConstantBuffer.Name = Binding.Name;
+        ConstantBuffer.Register = Binding.BindPoint;
+        for (UINT VariableIndex = 0; VariableIndex < BufferDesc.Variables; ++VariableIndex)
+        {
+            const PShaderVariable& Variable = ConstantBuffer.Variables[ConstantBuffer.Variables.Add(
+                ReadVariable(*BufferSource->GetVariableByIndex(VariableIndex)))];
+            ConstantBuffer.Size = std::max(ConstantBuffer.Size, Variable.Offset + Variable.Size);
+        }
+    }
+    Reflection.ConstantBuffers.Sort(
+        [](const PShaderConstantBuffer& A, const PShaderConstantBuffer& B)
+        {
+            return A.Register < B.Register;
+        });
+    return Reflection;
+}
+
 PResult<PCompiledShader> CompileSource(const PShaderCompileDesc& Desc, const PString& Source)
 {
     // DXC objects must not be shared between threads, so each compilation has its own.
@@ -251,6 +346,12 @@ PResult<PCompiledShader> CompileSource(const PShaderCompileDesc& Desc, const PSt
         return PError{std::move(Text)};
     }
 
+    PResult<PShaderReflection> Reflection = ReadReflection(*Utils.Get(), *Result.Get());
+    if (!Reflection.IsOk())
+    {
+        return PError{Reflection.GetError()};
+    }
+
     PComPtr<IDxcBlob> Object;
     PE_CHECK_HR(Result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(Object.GetAddressOf()), nullptr));
 
@@ -260,6 +361,7 @@ PResult<PCompiledShader> CompileSource(const PShaderCompileDesc& Desc, const PSt
     Shader.Dependencies.Add(MakeDependency(Desc.VirtualPath, Source));
     IncludeHandler.AppendDependencies(Shader.Dependencies);
     Shader.Warnings = std::move(Text);
+    Shader.Reflection = std::move(Reflection.GetValue());
     return Shader;
 }
 }

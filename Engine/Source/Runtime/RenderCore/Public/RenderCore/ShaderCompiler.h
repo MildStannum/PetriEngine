@@ -4,6 +4,7 @@
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Result.h"
+#include "RenderCore/ShaderReflection.h"
 
 enum class PShaderStage : uint8
 {
@@ -56,6 +57,7 @@ struct PCompiledShader
     PArray<PShaderDependency> Dependencies;
 
     PString Warnings;
+    PShaderReflection Reflection;
 };
 
 // Compiles HLSL with DXC for Shader Model 6.6. Matrices are row-major.

@@ -37,6 +37,9 @@ public:
     // Valid until the shader is compiled again.
     PShaderBytecode GetBytecode() const;
 
+    // Of the bytecode GetBytecode() returns. Empty until the first compile is applied.
+    const PShaderReflection& GetReflection() const;
+
     // Starts at 0 and grows each time the bytecode changes.
     uint32 GetVersion() const;
 
@@ -57,7 +60,9 @@ private:
 
     PShaderDesc Desc;
     PArray<uint8> Bytecode;
+    PShaderReflection Reflection;
     PArray<uint8> PendingBytecode;
+    PShaderReflection PendingReflection;
     PArray<PShaderDependency> Dependencies;
     PString Error;
     uint32 Version = 0;
