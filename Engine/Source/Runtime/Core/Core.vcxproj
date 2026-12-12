@@ -20,17 +20,20 @@
     <ConfigurationType>StaticLibrary</ConfigurationType>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(PetriEngineDir)Engine\Source\ThirdParty\simdjson\simdjson.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Private\Assert.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Log.cpp" />
+    <ClCompile Include="Private\Misc\Json.cpp" />
     <ClCompile Include="Private\Misc\Path.cpp" />
     <ClCompile Include="Private\Misc\Paths.cpp" />
+    <ClCompile Include="Private\Misc\Settings.cpp" />
     <ClCompile Include="Private\Platform\FileSystem.cpp" />
     <ClCompile Include="Private\Platform\HResult.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
@@ -52,13 +55,20 @@
     <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Math\LinearColor.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
+    <ClInclude Include="Public\Core\Misc\Json.h" />
     <ClInclude Include="Public\Core\Misc\Path.h" />
     <ClInclude Include="Public\Core\Misc\Paths.h" />
+    <ClInclude Include="Public\Core\Misc\Settings.h" />
     <ClInclude Include="Public\Core\Platform\FileSystem.h" />
     <ClInclude Include="Public\Core\Platform\HResult.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
     <ClInclude Include="Public\Core\Platform\Window.h" />
     <ClInclude Include="Public\Core\Result.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\simdjson\simdjson.vcxproj">
+      <Project>{8118D5C7-2E12-50B3-8317-665F170566B5}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

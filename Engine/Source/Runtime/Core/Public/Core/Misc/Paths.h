@@ -16,6 +16,7 @@ public:
     static PPath GetProjectShaderDir();
     static PPath GetSavedDir();
     static PPath GetLogDir();
+    static PPath GetSettingsFile();
     static PString GetProjectName();
 
     // "/Engine/..." is in the Engine directory of the engine, and "/Project/..." in the project directory.

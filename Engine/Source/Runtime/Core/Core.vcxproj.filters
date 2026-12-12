@@ -45,10 +45,16 @@
     <ClCompile Include="Private\Log.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Misc\Json.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Misc\Path.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
     <ClCompile Include="Private\Misc\Paths.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\Misc\Settings.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
     <ClCompile Include="Private\Platform\FileSystem.cpp">
@@ -113,10 +119,16 @@
     <ClInclude Include="Public\Core\Platform\Window.h">
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Core\Misc\Json.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Core\Misc\Path.h">
       <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\Paths.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Misc\Settings.h">
       <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\FileSystem.h">

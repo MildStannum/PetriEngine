@@ -47,6 +47,11 @@ PPath PPaths::GetLogDir()
     return GetSavedDir() / "Logs";
 }
 
+PPath PPaths::GetSettingsFile()
+{
+    return GetSavedDir() / "Settings.json";
+}
+
 PString PPaths::GetProjectName()
 {
     return GetProjectDir().GetFileName();
