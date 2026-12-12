@@ -29,6 +29,7 @@
     <ClCompile Include="Private\Assert.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Log.cpp" />
+    <ClCompile Include="Private\Platform\HResult.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
     <ClCompile Include="Private\Platform\WideString.cpp" />
     <ClCompile Include="Private\Platform\Window.cpp" />
@@ -42,6 +43,7 @@
     <ClInclude Include="Public\Core\CoreTypes.h" />
     <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
+    <ClInclude Include="Public\Core\Platform\HResult.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
     <ClInclude Include="Public\Core\Platform\Window.h" />
   </ItemGroup>

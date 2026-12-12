@@ -36,6 +36,9 @@
     <ClCompile Include="Private\Log.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Platform\HResult.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\PlatformDebug.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -72,6 +75,9 @@
       <Filter>Public\Core\Memory</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\Window.h">
+      <Filter>Public\Core\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Platform\HResult.h">
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h">
