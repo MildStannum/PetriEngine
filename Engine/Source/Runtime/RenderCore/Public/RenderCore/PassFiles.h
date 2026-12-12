@@ -89,6 +89,8 @@ private:
     {
         PString Name;
         PArray<double> Components;
+
+        friend bool operator==(const PParameterValue&, const PParameterValue&) = default;
     };
 
     struct PFilePass
@@ -112,6 +114,10 @@ private:
     bool CollectChanges();
     void ReadFiles();
     void ReleaseShaders();
+
+    // Sets the values of each shader whose values differ from those of the old passes, and keeps the others, which may
+    // have been dragged.
+    void SetParameters(const PArray<PUniquePtr<PFilePass>>& NewPasses);
 
     // These return the error, or an empty text.
     static PString ParseFile(const PPath& Path, PPassFileInfo& OutInfo, PShaderDesc& OutShader, PFilePass& OutPass);

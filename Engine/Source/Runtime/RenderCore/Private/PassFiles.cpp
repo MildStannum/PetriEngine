@@ -189,24 +189,56 @@ void PPassFiles::ReadFiles()
         NewPasses.Add(std::move(Pass));
     }
 
-    // Passes may share a shader, so clear all values first.
-    for (const PUniquePtr<PFilePass>& Pass : NewPasses)
-    {
-        Parameters.ClearValues(Pass->Shader);
-    }
-    for (const PUniquePtr<PFilePass>& Pass : NewPasses)
-    {
-        for (const PParameterValue& Value : Pass->ParameterValues)
-        {
-            Parameters.SetValue(Pass->Shader, Value.Name, Value.Components.GetData(), Value.Components.Num());
-        }
-    }
+    SetParameters(NewPasses);
 
     // The old hooks point to the old passes, so replace them first.
     Extensions.SetFileHooks(Hooks);
     // After the new passes loaded their shaders, so that the shaders that stay are not compiled again.
     ReleaseShaders();
     Passes = std::move(NewPasses);
+}
+
+void PPassFiles::SetParameters(const PArray<PUniquePtr<PFilePass>>& NewPasses)
+{
+    // Passes may share a shader. Returns false if none of them uses it.
+    const auto FindValues =
+        [](const PArray<PUniquePtr<PFilePass>>& From, PShaderHandle Shader, PArray<PParameterValue>& OutValues)
+    {
+        bool bFound = false;
+        for (const PUniquePtr<PFilePass>& Pass : From)
+        {
+            if (Pass->Shader == Shader)
+            {
+                bFound = true;
+                OutValues.Append(Pass->ParameterValues);
+            }
+        }
+        return bFound;
+    };
+
+    PArray<PShaderHandle> Finished;
+    for (const PUniquePtr<PFilePass>& Pass : NewPasses)
+    {
+        if (Finished.Contains(Pass->Shader))
+        {
+            continue;
+        }
+        Finished.Add(Pass->Shader);
+
+        PArray<PParameterValue> OldValues;
+        PArray<PParameterValue> NewValues;
+        const bool bWasUsed = FindValues(Passes, Pass->Shader, OldValues);
+        FindValues(NewPasses, Pass->Shader, NewValues);
+        if (bWasUsed && OldValues == NewValues)
+        {
+            continue;
+        }
+        Parameters.ClearValues(Pass->Shader);
+        for (const PParameterValue& Value : NewValues)
+        {
+            Parameters.SetValue(Pass->Shader, Value.Name, Value.Components.GetData(), Value.Components.Num());
+        }
+    }
 }
 
 void PPassFiles::ReleaseShaders()

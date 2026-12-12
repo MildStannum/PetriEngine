@@ -164,6 +164,15 @@ void PShaderParameters::SetValue(PShaderHandle Shader, PStringView Name, const d
         Value->Components.Add(Components[Index]);
     }
 
+    // This value wins over the one from before the shader stopped using its parameters.
+    for (int32 Index = State.KeptParameters.Num() - 1; Index >= 0; --Index)
+    {
+        if (State.KeptParameters[Index].Variable.Name == Value->Name)
+        {
+            State.KeptParameters.RemoveAt(Index);
+        }
+    }
+
     // The parameters are not known before the first compile.
     if (State.Version == 0)
     {
@@ -185,13 +194,17 @@ void PShaderParameters::SetValue(PShaderHandle Shader, PStringView Name, double 
 
 void PShaderParameters::ClearValues(PShaderHandle Shader)
 {
-    GetState(Shader).SetValues.Clear();
+    PShaderState& State = GetState(Shader);
+    State.SetValues.Clear();
+    State.ReportedNames.Clear();
     ResetValues(Shader);
 }
 
 void PShaderParameters::ResetValues(PShaderHandle Shader)
 {
     PShaderState& State = GetState(Shader);
+    State.KeptParameters.Clear();
+    State.KeptValues.Clear();
     for (const PShaderParameter& Parameter : State.Parameters)
     {
         ResetValue(State, Parameter);
@@ -238,26 +251,37 @@ PShaderParameters::PShaderState& PShaderParameters::GetState(PShaderHandle Handl
 void PShaderParameters::UpdateLayout(PShaderState& State, const PShader& Shader)
 {
     const PShaderReflection& Reflection = Shader.GetReflection();
-    const PArray<PShaderParameter> OldParameters = std::exchange(State.Parameters, Reflection.Parameters);
-    const PArray<uint8> OldValues = std::exchange(State.Values, {});
+    // Commenting out the code that uses the parameters must not lose their values.
+    if (!State.Parameters.IsEmpty())
+    {
+        State.KeptParameters = std::move(State.Parameters);
+        State.KeptValues = std::move(State.Values);
+    }
+    State.Parameters = Reflection.Parameters;
+    State.Values.Clear();
     State.Version = Shader.GetVersion();
     State.Values.SetNum(static_cast<int32>(Reflection.ParameterSize));
     State.bChanged = true;
 
     for (const PShaderParameter& Parameter : State.Parameters)
     {
-        const PShaderParameter* Old = FindParameter(OldParameters, Parameter.Variable.Name);
+        const PShaderParameter* Old = FindParameter(State.KeptParameters, Parameter.Variable.Name);
         if (Old && IsSameParameter(*Old, Parameter))
         {
             std::memcpy(
                 State.Values.GetData() + Parameter.Variable.Offset,
-                OldValues.GetData() + Old->Variable.Offset,
+                State.KeptValues.GetData() + Old->Variable.Offset,
                 Parameter.Variable.Size);
         }
         else
         {
             ResetValue(State, Parameter);
         }
+    }
+    if (!State.Parameters.IsEmpty())
+    {
+        State.KeptParameters.Clear();
+        State.KeptValues.Clear();
     }
     for (const PSetValue& Value : State.SetValues)
     {
@@ -281,7 +305,18 @@ void PShaderParameters::ResetValue(PShaderState& State, const PShaderParameter& 
 void PShaderParameters::CheckSetValue(PShaderState& State, const PShader& Shader, const PSetValue& Value)
 {
     const PShaderParameter* Parameter = FindParameter(State.Parameters, Value.Name);
-    if ((Parameter && HasMatchingCount(*Parameter, Value.Components)) || State.ReportedNames.Contains(Value.Name))
+    if (Parameter && HasMatchingCount(*Parameter, Value.Components))
+    {
+        for (int32 Index = State.ReportedNames.Num() - 1; Index >= 0; --Index)
+        {
+            if (State.ReportedNames[Index] == Value.Name)
+            {
+                State.ReportedNames.RemoveAt(Index);
+            }
+        }
+        return;
+    }
+    if (State.ReportedNames.Contains(Value.Name))
     {
         return;
     }

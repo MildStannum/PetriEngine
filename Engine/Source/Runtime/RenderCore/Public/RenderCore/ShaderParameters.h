@@ -70,7 +70,11 @@ private:
         bool bChanged = false;
         PBufferHandle Buffer;
 
-        // Names in SetValues that were logged because they do not match.
+        // The last parameters and their values while the shader uses none, for when it uses them again.
+        PArray<PShaderParameter> KeptParameters;
+        PArray<uint8> KeptValues;
+
+        // Names in SetValues that were logged because they do not match, and still do not.
         PArray<PString> ReportedNames;
     };
 
@@ -81,7 +85,7 @@ private:
     // Writes what SetValue() set, or the default in HLSL.
     void ResetValue(PShaderState& State, const PShaderParameter& Parameter);
 
-    // Logs a value that matches no parameter, once for each name.
+    // Logs a value that matches no parameter, once until it matches or the values are cleared.
     void CheckSetValue(PShaderState& State, const PShader& Shader, const PSetValue& Value);
 
     PDevice& Device;
