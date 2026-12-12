@@ -40,27 +40,33 @@ public:
     // Empty if the last compile succeeded.
     const PString& GetError() const;
 
-    // Virtual paths of the files read by the last successful compile.
-    const PArray<PString>& GetDependencies() const;
+    // The files read by the last successful compile.
+    const PArray<PShaderDependency>& GetDependencies() const;
 
 private:
     friend class PShaderLibrary;
 
     PShaderDesc Desc;
     PArray<uint8> Bytecode;
-    PArray<PString> Dependencies;
+    PArray<PShaderDependency> Dependencies;
     PString Error;
     uint32 Version = 0;
 };
 
 using PShaderHandle = PHandle<PShader>;
 
-// Owns the shaders of the engine and compiles them again when asked. Not thread-safe.
+class PShaderCache;
+
+// Owns the shaders of the engine and compiles them again when asked. Results are kept on the disk. Not thread-safe.
 class PShaderLibrary
 {
 public:
     // Compiler must outlive the library.
     explicit PShaderLibrary(const PShaderCompiler& InCompiler);
+    ~PShaderLibrary();
+
+    PShaderLibrary(const PShaderLibrary&) = delete;
+    PShaderLibrary& operator=(const PShaderLibrary&) = delete;
 
     // Compiles the shader now, or returns the handle of the same one. The handle is valid even if the compile fails.
     PShaderHandle Load(const PShaderDesc& Desc);
@@ -79,6 +85,10 @@ public:
     // The number of shaders that failed to compile the last time.
     int32 GetErrorCount() const;
 
+    // Since the library was created.
+    int32 GetCompileCount() const;
+    int32 GetCacheHitCount() const;
+
     // In the order of Load().
     const PArray<PShaderHandle>& GetShaders() const;
 
@@ -86,10 +96,16 @@ private:
     void Recompile(const PArray<PShader*>& Targets, PStringView Reason);
 
     // Returns whether the bytecode changed.
-    bool Compile(PShader& Shader) const;
+    bool Compile(PShader& Shader);
+
+    // Reads the result from the cache if the sources have not changed.
+    PResult<PCompiledShader> FindOrCompile(const PShaderDesc& Desc);
 
     const PShaderCompiler& Compiler;
+    PUniquePtr<PShaderCache> Cache;
     PArray<PUniquePtr<PShader>> Shaders;
     PArray<PShaderHandle> Handles;
     PMap<PShaderDesc, PShaderHandle> HandlesByDesc;
+    int32 CompileCount = 0;
+    int32 CacheHitCount = 0;
 };

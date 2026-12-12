@@ -1,6 +1,7 @@
 #include "RenderCore/ShaderCompiler.h"
 
 #include "Core/Containers/WideString.h"
+#include "Core/Misc/Hash.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Platform/FileSystem.h"
 #include "Core/Platform/HResult.h"
@@ -18,18 +19,31 @@
 
 namespace
 {
-const wchar_t* GetProfile(PShaderStage Stage)
+const char* GetProfile(PShaderStage Stage)
 {
     switch (Stage)
     {
         case PShaderStage::Vertex:
-            return L"vs_6_6";
+            return "vs_6_6";
         case PShaderStage::Pixel:
-            return L"ps_6_6";
+            return "ps_6_6";
         case PShaderStage::Compute:
-            return L"cs_6_6";
+            return "cs_6_6";
     }
-    return L"";
+    return "";
+}
+
+// Returns the text that is passed to DXC.
+PResult<PString> ReadSource(PStringView VirtualPath)
+{
+    const PResult<PPath> Path = PPaths::ToRealPath(VirtualPath);
+    return Path.IsOk() ? PFileSystem::ReadText(Path.GetValue()) : PResult<PString>(PError{Path.GetError()});
+}
+
+PShaderDependency MakeDependency(PStringView VirtualPath, const PString& Source)
+{
+    const uint64 Size = static_cast<uint64>(Source.Length());
+    return {PString(VirtualPath), Size, PHash::HashBytes(Source.CStr(), Size)};
 }
 
 // DXC decides where to search and asks for one candidate file at a time.
@@ -74,30 +88,40 @@ public:
             return CreateBlob(MainSource, Blob);
         }
 
-        const PResult<PPath> Path = PPaths::ToRealPath(VirtualPath);
-        if (!Path.IsOk())
+        // The file may have changed since it was read, so a second read could not match the hash of the first.
+        for (const PInclude& Include : Includes)
         {
-            return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+            if (Include.Dependency.VirtualPath == VirtualPath)
+            {
+                return CreateBlob(Include.Source, Blob);
+            }
         }
-        const PResult<PString> Source = PFileSystem::ReadText(Path.GetValue());
+
+        const PResult<PString> Source = ReadSource(VirtualPath);
         if (!Source.IsOk())
         {
             return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
         }
 
-        if (!Includes.Contains(VirtualPath))
-        {
-            Includes.Add(VirtualPath);
-        }
+        Includes.Add({MakeDependency(VirtualPath, Source.GetValue()), Source.GetValue()});
         return CreateBlob(Source.GetValue(), Blob);
     }
 
-    const PArray<PString>& GetIncludes() const
+    void AppendDependencies(PArray<PShaderDependency>& OutDependencies) const
     {
-        return Includes;
+        for (const PInclude& Include : Includes)
+        {
+            OutDependencies.Add(Include.Dependency);
+        }
     }
 
 private:
+    struct PInclude
+    {
+        PShaderDependency Dependency;
+        PString Source;
+    };
+
     // DXC turns "/Project/A.hlsl" into ".\Project\A.hlsl".
     static PString ToVirtualPath(const PString& Name)
     {
@@ -115,7 +139,7 @@ private:
     IDxcUtils& Utils;
     PString MainPath;
     const PString& MainSource;
-    PArray<PString> Includes;
+    PArray<PInclude> Includes;
 };
 
 // DXC writes a file found from the virtual root as "./Project/A.hlsl",
@@ -149,12 +173,41 @@ PString FixPaths(PStringView Text)
 
 PResult<PString> LoadMainSource(const PShaderCompileDesc& Desc)
 {
-    const PResult<PPath> Path = PPaths::ToRealPath(Desc.VirtualPath);
-    if (!Path.IsOk())
+    if (Desc.Source.IsEmpty())
     {
-        return PError{Path.GetError()};
+        return ReadSource(Desc.VirtualPath);
     }
-    return Desc.Source.IsEmpty() ? PFileSystem::ReadText(Path.GetValue()) : PResult<PString>(Desc.Source);
+    const PResult<PPath> Path = PPaths::ToRealPath(Desc.VirtualPath);
+    return Path.IsOk() ? PResult<PString>(Desc.Source) : PError{Path.GetError()};
+}
+
+// The arguments of DXC. The first is the name of the shader.
+PArray<PString> GetArguments(const PShaderCompileDesc& Desc)
+{
+    PArray<PString> Arguments = {
+        Desc.VirtualPath,
+        "-T",
+        GetProfile(Desc.Stage),
+        "-E",
+        Desc.EntryPoint,
+        "-Zpr",
+        "-I",
+        "/Engine/Shaders/Public",
+        // Finds includes that are written as virtual paths.
+        "-I",
+        "/",
+    };
+    for (const PShaderDefine& Define : Desc.Defines)
+    {
+        Arguments.Add("-D");
+        Arguments.Add(Define.Value.IsEmpty() ? Define.Name : Define.Name + "=" + Define.Value);
+    }
+    if (Desc.bDebugInfo)
+    {
+        Arguments.Add("-Zi");
+        Arguments.Add("-Qembed_debug");
+    }
+    return Arguments;
 }
 
 PResult<PCompiledShader> CompileSource(const PShaderCompileDesc& Desc, const PString& Source)
@@ -165,43 +218,26 @@ PResult<PCompiledShader> CompileSource(const PShaderCompileDesc& Desc, const PSt
     PE_CHECK_HR(DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(Utils.GetAddressOf())));
     PE_CHECK_HR(DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(Compiler.GetAddressOf())));
 
-    const PWideString Name(Desc.VirtualPath);
-    const PWideString EntryPoint(Desc.EntryPoint);
-    PArray<PWideString> Defines;
-    for (const PShaderDefine& Define : Desc.Defines)
+    PArray<PWideString> Arguments;
+    for (const PString& Argument : GetArguments(Desc))
     {
-        Defines.Emplace(Define.Value.IsEmpty() ? Define.Name : Define.Name + "=" + Define.Value);
+        Arguments.Emplace(Argument);
     }
-
-    PArray<const wchar_t*> Arguments = {
-        Name.CStr(),
-        L"-T",
-        GetProfile(Desc.Stage),
-        L"-E",
-        EntryPoint.CStr(),
-        L"-Zpr",
-        L"-I",
-        L"/Engine/Shaders/Public",
-        // Finds includes that are written as virtual paths.
-        L"-I",
-        L"/",
-    };
-    for (const PWideString& Define : Defines)
+    PArray<const wchar_t*> ArgumentPointers;
+    for (const PWideString& Argument : Arguments)
     {
-        Arguments.Add(L"-D");
-        Arguments.Add(Define.CStr());
-    }
-    if (Desc.bDebugInfo)
-    {
-        Arguments.Add(L"-Zi");
-        Arguments.Add(L"-Qembed_debug");
+        ArgumentPointers.Add(Argument.CStr());
     }
 
     PIncludeHandler IncludeHandler(*Utils.Get(), Desc.VirtualPath, Source);
     const DxcBuffer Buffer = {Source.CStr(), static_cast<SIZE_T>(Source.Length()), DXC_CP_UTF8};
     PComPtr<IDxcResult> Result;
     PE_CHECK_HR(Compiler->Compile(
-        &Buffer, Arguments.GetData(), Arguments.Num(), &IncludeHandler, IID_PPV_ARGS(Result.GetAddressOf())));
+        &Buffer,
+        ArgumentPointers.GetData(),
+        ArgumentPointers.Num(),
+        &IncludeHandler,
+        IID_PPV_ARGS(Result.GetAddressOf())));
 
     // Holds both errors and warnings.
     PComPtr<IDxcBlobUtf8> Messages;
@@ -221,8 +257,8 @@ PResult<PCompiledShader> CompileSource(const PShaderCompileDesc& Desc, const PSt
     PCompiledShader Shader;
     Shader.Bytecode.SetNum(static_cast<int32>(Object->GetBufferSize()));
     std::memcpy(Shader.Bytecode.GetData(), Object->GetBufferPointer(), Object->GetBufferSize());
-    Shader.Dependencies.Add(Desc.VirtualPath);
-    Shader.Dependencies.Append(IncludeHandler.GetIncludes());
+    Shader.Dependencies.Add(MakeDependency(Desc.VirtualPath, Source));
+    IncludeHandler.AppendDependencies(Shader.Dependencies);
     Shader.Warnings = std::move(Text);
     return Shader;
 }
@@ -264,6 +300,26 @@ PResult<PCompiledShader> PShaderCompiler::Compile(const PShaderCompileDesc& Desc
         PE_LOG(LogShader, Verbose, "Compiled {} ({})", Desc.VirtualPath, Desc.EntryPoint);
     }
     return Shader;
+}
+
+PString PShaderCompiler::GetCacheKey(const PShaderCompileDesc& Desc) const
+{
+    PString Key = "DXC " + Version;
+    for (const PString& Argument : GetArguments(Desc))
+    {
+        Key += "\n" + Argument;
+    }
+    return Key;
+}
+
+PResult<PShaderDependency> PShaderCompiler::ReadDependency(PStringView VirtualPath)
+{
+    const PResult<PString> Source = ReadSource(VirtualPath);
+    if (!Source.IsOk())
+    {
+        return PError{Source.GetError()};
+    }
+    return MakeDependency(VirtualPath, Source.GetValue());
 }
 
 const PString& PShaderCompiler::GetVersion() const

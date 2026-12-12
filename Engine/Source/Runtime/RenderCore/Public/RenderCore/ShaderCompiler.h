@@ -38,13 +38,22 @@ struct PShaderCompileDesc
     bool bDebugInfo = PE_BUILD_DEBUG;
 };
 
+struct PShaderDependency
+{
+    PString VirtualPath;
+
+    // Of the bytes the compiler read.
+    uint64 Size = 0;
+    uint64 Hash = 0;
+};
+
 struct PCompiledShader
 {
     // Signed DXIL.
     PArray<uint8> Bytecode;
 
-    // Virtual paths of the shader itself, then of every included file.
-    PArray<PString> Dependencies;
+    // The shader itself, then every included file.
+    PArray<PShaderDependency> Dependencies;
 
     PString Warnings;
 };
@@ -57,6 +66,12 @@ public:
 
     // Logs errors and warnings. Thread-safe.
     PResult<PCompiledShader> Compile(const PShaderCompileDesc& Desc) const;
+
+    // The version of DXC, the virtual path and every argument Compile() passes for Desc. Thread-safe.
+    PString GetCacheKey(const PShaderCompileDesc& Desc) const;
+
+    // The size and the hash of a source file, read the way Compile() reads it.
+    static PResult<PShaderDependency> ReadDependency(PStringView VirtualPath);
 
     // The version of DXC.
     const PString& GetVersion() const;

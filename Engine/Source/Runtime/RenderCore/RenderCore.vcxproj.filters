@@ -15,6 +15,9 @@
     <ClCompile Include="Private\PipelineCache.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\ShaderCache.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\ShaderCompiler.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -26,6 +29,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\ShaderCache.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Public\RenderCore\PipelineCache.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>

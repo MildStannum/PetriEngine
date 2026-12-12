@@ -17,6 +17,7 @@ public:
     static PPath GetSavedDir();
     static PPath GetLogDir();
     static PPath GetCaptureDir();
+    static PPath GetShaderCacheDir();
     static PPath GetSettingsFile();
     static PString GetProjectName();
 

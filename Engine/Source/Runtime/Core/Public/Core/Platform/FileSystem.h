@@ -18,6 +18,9 @@ public:
     static PResult<void> WriteBytes(const PPath& Path, const void* Data, uint64 Size);
     static PResult<void> WriteText(const PPath& Path, PStringView Text);
 
+    // Writes to a temporary file next to Path, then renames it over Path. A reader never sees a half-written file.
+    static PResult<void> WriteBytesAtomic(const PPath& Path, const void* Data, uint64 Size);
+
     // False when the path is not accessible.
     static bool Exists(const PPath& Path);
     static bool IsDirectory(const PPath& Path);

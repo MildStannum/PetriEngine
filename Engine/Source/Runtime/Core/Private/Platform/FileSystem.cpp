@@ -135,6 +135,23 @@ PResult<void> PFileSystem::WriteText(const PPath& Path, PStringView Text)
     return WriteBytes(Path, Text.GetData(), Text.Length());
 }
 
+PResult<void> PFileSystem::WriteBytesAtomic(const PPath& Path, const void* Data, uint64 Size)
+{
+    const PPath TemporaryPath(Path.ToString() + ".tmp");
+    const PResult<void> Written = WriteBytes(TemporaryPath, Data, Size);
+    if (!Written.IsOk())
+    {
+        return Written;
+    }
+    if (!MoveFileExW(TemporaryPath.Storage.c_str(), Path.Storage.c_str(), MOVEFILE_REPLACE_EXISTING))
+    {
+        const DWORD Code = GetLastError();
+        Remove(TemporaryPath);
+        return MakeError("write", Path, Code);
+    }
+    return {};
+}
+
 bool PFileSystem::Exists(const PPath& Path)
 {
     std::error_code Error;

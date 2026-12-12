@@ -2,8 +2,10 @@
 
 #include "Core/Assert.h"
 #include "Core/Misc/Hash.h"
+#include "Core/Misc/Paths.h"
 #include "Core/Platform/PlatformTime.h"
 #include "RenderCore/RenderCoreLog.h"
+#include "ShaderCache.h"
 
 #include <utility>
 
@@ -15,13 +17,13 @@ uint64 HashString(const PString& Text)
 }
 
 // The names on the disk may differ in case from the names in the source.
-bool ContainsAny(const PArray<PString>& Dependencies, const PArray<PString>& VirtualPaths)
+bool ContainsAny(const PArray<PShaderDependency>& Dependencies, const PArray<PString>& VirtualPaths)
 {
-    for (const PString& Dependency : Dependencies)
+    for (const PShaderDependency& Dependency : Dependencies)
     {
         for (const PString& VirtualPath : VirtualPaths)
         {
-            if (PStringView(Dependency).EqualsIgnoreCase(VirtualPath))
+            if (PStringView(Dependency.VirtualPath).EqualsIgnoreCase(VirtualPath))
             {
                 return true;
             }
@@ -74,14 +76,18 @@ const PString& PShader::GetError() const
     return Error;
 }
 
-const PArray<PString>& PShader::GetDependencies() const
+const PArray<PShaderDependency>& PShader::GetDependencies() const
 {
     return Dependencies;
 }
 
-PShaderLibrary::PShaderLibrary(const PShaderCompiler& InCompiler) : Compiler(InCompiler)
+PShaderLibrary::PShaderLibrary(const PShaderCompiler& InCompiler)
+    : Compiler(InCompiler),
+      Cache(PUniquePtr<PShaderCache>::Make(PPaths::GetShaderCacheDir()))
 {
 }
+
+PShaderLibrary::~PShaderLibrary() = default;
 
 PShaderHandle PShaderLibrary::Load(const PShaderDesc& Desc)
 {
@@ -144,6 +150,16 @@ int32 PShaderLibrary::GetErrorCount() const
     return Count;
 }
 
+int32 PShaderLibrary::GetCompileCount() const
+{
+    return CompileCount;
+}
+
+int32 PShaderLibrary::GetCacheHitCount() const
+{
+    return CacheHitCount;
+}
+
 const PArray<PShaderHandle>& PShaderLibrary::GetShaders() const
 {
     return Handles;
@@ -152,6 +168,7 @@ const PArray<PShaderHandle>& PShaderLibrary::GetShaders() const
 void PShaderLibrary::Recompile(const PArray<PShader*>& Targets, PStringView Reason)
 {
     const double StartSeconds = PPlatformTime::GetSeconds();
+    const int32 OldCacheHitCount = CacheHitCount;
     int32 ChangedCount = 0;
     int32 FailedCount = 0;
     for (PShader* Shader : Targets)
@@ -166,23 +183,18 @@ void PShaderLibrary::Recompile(const PArray<PShader*>& Targets, PStringView Reas
     PE_LOG(
         LogShader,
         Info,
-        "Recompiled {} shaders{} in {:.1f} ms: {} changed, {} failed",
+        "Recompiled {} shaders{} in {:.1f} ms: {} from the cache, {} changed, {} failed",
         Targets.Num(),
         Reason,
         (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0,
+        CacheHitCount - OldCacheHitCount,
         ChangedCount,
         FailedCount);
 }
 
-bool PShaderLibrary::Compile(PShader& Shader) const
+bool PShaderLibrary::Compile(PShader& Shader)
 {
-    PShaderCompileDesc Desc;
-    Desc.VirtualPath = Shader.Desc.VirtualPath;
-    Desc.EntryPoint = Shader.Desc.EntryPoint;
-    Desc.Stage = Shader.Desc.Stage;
-    Desc.Defines = Shader.Desc.Defines;
-
-    PResult<PCompiledShader> Result = Compiler.Compile(Desc);
+    PResult<PCompiledShader> Result = FindOrCompile(Shader.Desc);
     if (!Result.IsOk())
     {
         Shader.Error = Result.GetError();
@@ -199,4 +211,40 @@ bool PShaderLibrary::Compile(PShader& Shader) const
     Shader.Bytecode = std::move(Compiled.Bytecode);
     ++Shader.Version;
     return true;
+}
+
+PResult<PCompiledShader> PShaderLibrary::FindOrCompile(const PShaderDesc& Desc)
+{
+    PShaderCompileDesc CompileDesc;
+    CompileDesc.VirtualPath = Desc.VirtualPath;
+    CompileDesc.EntryPoint = Desc.EntryPoint;
+    CompileDesc.Stage = Desc.Stage;
+    CompileDesc.Defines = Desc.Defines;
+
+    const PString CacheKey = Compiler.GetCacheKey(CompileDesc);
+    PResult<PCachedShader> Found = Cache->Find(CacheKey);
+    if (Found.IsOk())
+    {
+        ++CacheHitCount;
+        PCachedShader& Cached = Found.GetValue();
+        if (!Cached.Warnings.IsEmpty())
+        {
+            PE_LOG(
+                LogShader,
+                Warning,
+                "Read {} ({}) from the cache, with warnings:\n{}",
+                Desc.VirtualPath,
+                Desc.EntryPoint,
+                Cached.Warnings);
+        }
+        return PCompiledShader{std::move(Cached.Bytecode), std::move(Cached.Dependencies), std::move(Cached.Warnings)};
+    }
+
+    ++CompileCount;
+    PResult<PCompiledShader> Compiled = Compiler.Compile(CompileDesc);
+    if (Compiled.IsOk())
+    {
+        Cache->Store(CacheKey, Compiled.GetValue());
+    }
+    return Compiled;
 }

@@ -52,6 +52,11 @@ PPath PPaths::GetCaptureDir()
     return GetSavedDir() / "Captures";
 }
 
+PPath PPaths::GetShaderCacheDir()
+{
+    return GetSavedDir() / "ShaderCache";
+}
+
 PPath PPaths::GetSettingsFile()
 {
     return GetSavedDir() / "Settings.json";

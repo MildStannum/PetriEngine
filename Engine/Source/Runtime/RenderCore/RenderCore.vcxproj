@@ -27,11 +27,13 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Private\PipelineCache.cpp" />
+    <ClCompile Include="Private\ShaderCache.cpp" />
     <ClCompile Include="Private\ShaderCompiler.cpp" />
     <ClCompile Include="Private\ShaderLibrary.cpp" />
     <ClCompile Include="Private\ShaderWatcher.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\ShaderCache.h" />
     <ClInclude Include="Public\RenderCore\PipelineCache.h" />
     <ClInclude Include="Public\RenderCore\RenderCoreLog.h" />
     <ClInclude Include="Public\RenderCore\ShaderCompiler.h" />

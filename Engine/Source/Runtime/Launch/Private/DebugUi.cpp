@@ -124,6 +124,7 @@ void PDebugUi::DrawShaders(PEngine& Engine)
         FormatErrorCount(Library.GetErrorCount()).CStr(),
         Cache.GetPipelineCount(),
         FormatErrorCount(Cache.GetErrorCount()).CStr());
+    ImGui::Text("Shader compiles: %d, cache hits: %d", Library.GetCompileCount(), Library.GetCacheHitCount());
 
     if (ImGui::Button("Recompile Shaders"))
     {
