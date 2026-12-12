@@ -87,6 +87,13 @@ public:
         return Storage ? Storage->Find(Entity) : nullptr;
     }
 
+    // For code that does not know the types, such as scene files. TypeIndex is an index of PComponentRegistry.
+    void* FindComponent(PEntityHandle Entity, int32 TypeIndex);
+    const void* FindComponent(PEntityHandle Entity, int32 TypeIndex) const;
+
+    // Default-constructed.
+    void* AddComponent(PEntityHandle Entity, int32 TypeIndex);
+
     template <typename T>
     int32 GetComponentCount() const
     {

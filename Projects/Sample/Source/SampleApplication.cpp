@@ -3,6 +3,9 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
 #include "Asset/ModelData.h"
+#include "Core/Log.h"
+#include "Core/Misc/Paths.h"
+#include "Core/Platform/FileSystem.h"
 #include "Launch/Engine.h"
 #include "Launch/FrameNames.h"
 #include "RenderCore/RenderExtensions.h"
@@ -14,6 +17,7 @@
 #include "Scene/Camera.h"
 #include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneFile.h"
 
 #include <imgui.h>
 
@@ -23,6 +27,10 @@ namespace
 {
 // Used instead of the checker made by code if the project has it.
 constexpr const char* CheckerPath = "/Project/Content/Checker.png:Texture/Checker";
+
+constexpr PLogCategory LogSample{"LogSample"};
+
+constexpr const char* TriangleName = "Triangle";
 
 constexpr uint32 White = 0xFFFFFFFF;
 constexpr uint32 Black = 0xFF000000;
@@ -103,6 +111,11 @@ PTextureAssetHandle LoadChecker(PEngine& Engine)
     return Assets.CreateTexture(Info, Data);
 }
 
+PPath GetSceneFile()
+{
+    return PPaths::GetProjectContentDir() / "Sample.pscene";
+}
+
 // Every model of the project, at the origin.
 void SpawnModels(PEngine& Engine)
 {
@@ -144,8 +157,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     Scene.SetTransform(Camera, CameraTransform);
     Scene.AddComponent<PCameraComponent>(Camera);
     Engine.SetViewCamera(Camera);
-    Triangle = Scene.CreateEntity("Triangle");
-    SpawnModels(Engine);
+    LoadScene(Engine);
 
     BackgroundShader = LoadShader(Engine, "/Project/Shaders/Background.hlsl", "PixelMain", PShaderStage::Pixel);
     VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);
@@ -190,6 +202,58 @@ void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
             });
 }
 
+void PSampleApplication::LoadScene(PEngine& Engine)
+{
+    PScene& Scene = Engine.GetScene();
+    const PPath File = GetSceneFile();
+    if (!PFileSystem::Exists(File))
+    {
+        Triangle = Scene.CreateEntity(TriangleName);
+        SpawnModels(Engine);
+        return;
+    }
+
+    const PResult<PArray<PEntityHandle>> Roots = PSceneFile::Load(Scene, Engine.GetAssetRegistry(), File);
+    if (!Roots.IsOk())
+    {
+        PE_LOG(LogSample, Error, "Failed to load the scene: {}", Roots.GetError());
+        return;
+    }
+    for (const PEntityHandle Root : Roots.GetValue())
+    {
+        if (Scene.GetName(Root) == TriangleName)
+        {
+            Triangle = Root;
+            break;
+        }
+    }
+}
+
+// Without the camera, which the code makes.
+void PSampleApplication::SaveScene(PEngine& Engine)
+{
+    const PScene& Scene = Engine.GetScene();
+    PArray<PEntityHandle> Roots;
+    for (const PEntityHandle Root : Scene.GetRootEntities())
+    {
+        if (Root != Camera)
+        {
+            Roots.Add(Root);
+        }
+    }
+
+    const PPath File = GetSceneFile();
+    const PResult<void> Saved = PSceneFile::Save(Scene, Engine.GetAssetRegistry(), Roots, File);
+    if (Saved.IsOk())
+    {
+        PE_LOG(LogSample, Info, "Saved {}", File);
+    }
+    else
+    {
+        PE_LOG(LogSample, Error, "Failed to save the scene: {}", Saved.GetError());
+    }
+}
+
 void PSampleApplication::ShowUi(PEngine& Engine)
 {
     ImGui::ShowDemoWindow();
@@ -202,6 +266,10 @@ void PSampleApplication::ShowUi(PEngine& Engine)
         const PVector3 Position = Engine.GetScene().GetTransform(Camera).Translation;
         ImGui::Text(
             "Camera: (%.0f, %.0f, %.0f)  %.0f cm/s", Position.X, Position.Y, Position.Z, FreeCamera.GetMoveSpeed());
+        if (ImGui::Button("Save Scene"))
+        {
+            SaveScene(Engine);
+        }
         ImGui::TextUnformatted("한글 글자가 보입니다.");
         ImGui::InputText("Input", Input, sizeof(Input));
         const ImVec2 Min = ImGui::GetCursorScreenPos();
@@ -234,6 +302,11 @@ void PSampleApplication::AddVignettePass(PEngine& Engine, PRenderGraph& Graph)
 
 void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Context)
 {
+    if (!Triangle.IsValid())
+    {
+        return;
+    }
+
     PDevice& Device = Engine.GetDevice();
     PCommandList& List = Context.GetCommandList();
 

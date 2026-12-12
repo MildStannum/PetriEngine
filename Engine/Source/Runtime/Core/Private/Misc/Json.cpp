@@ -8,7 +8,9 @@
 #include <simdjson.h>
 #pragma warning(pop)
 
+#include <charconv>
 #include <cmath>
+#include <iterator>
 #include <string_view>
 #include <utility>
 
@@ -65,6 +67,15 @@ PJsonValue Convert(simdjson::dom::element Element)
         default:
             return PJsonValue();
     }
+}
+
+double ToShortestDecimal(float Value)
+{
+    char Text[32];
+    const std::to_chars_result Written = std::to_chars(std::begin(Text), std::end(Text), Value);
+    double Result = 0.0;
+    std::from_chars(Text, Written.ptr, Result);
+    return Result;
 }
 
 void AppendLine(simdjson::builder::string_builder& Builder, int32 Depth)
@@ -187,6 +198,10 @@ PJsonValue::PJsonValue(bool bValue) : Storage(bValue)
 }
 
 PJsonValue::PJsonValue(double Value) : Storage(Value)
+{
+}
+
+PJsonValue::PJsonValue(float Value) : Storage(ToShortestDecimal(Value))
 {
 }
 

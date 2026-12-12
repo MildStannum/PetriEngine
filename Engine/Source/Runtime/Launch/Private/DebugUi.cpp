@@ -219,9 +219,7 @@ PJsonValue ComponentToJson(PShaderBaseType Type, const uint8* Value)
     {
         float Number = 0.0f;
         std::memcpy(&Number, Value, sizeof(Number));
-        // Through the shortest text, so that 0.7 does not become 0.699999988.
-        const PResult<PJsonValue> Parsed = PJson::Parse(PString::Format("{}", Number));
-        return Parsed.IsOk() ? Parsed.GetValue() : PJsonValue(0.0);
+        return Number;
     }
     uint32 Bits = 0;
     std::memcpy(&Bits, Value, sizeof(Bits));

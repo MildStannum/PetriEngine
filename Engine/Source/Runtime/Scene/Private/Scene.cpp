@@ -120,6 +120,26 @@ PMatrix PScene::GetWorldMatrix(PEntityHandle Entity) const
     return Target.WorldMatrix;
 }
 
+void* PScene::FindComponent(PEntityHandle Entity, int32 TypeIndex)
+{
+    PE_ASSERT(IsAlive(Entity));
+    PComponentStorageBase* Storage = TypeIndex < Storages.Num() ? Storages[TypeIndex].Get() : nullptr;
+    return Storage ? Storage->FindUntyped(Entity) : nullptr;
+}
+
+const void* PScene::FindComponent(PEntityHandle Entity, int32 TypeIndex) const
+{
+    PE_ASSERT(IsAlive(Entity));
+    PComponentStorageBase* Storage = TypeIndex < Storages.Num() ? Storages[TypeIndex].Get() : nullptr;
+    return Storage ? Storage->FindUntyped(Entity) : nullptr;
+}
+
+void* PScene::AddComponent(PEntityHandle Entity, int32 TypeIndex)
+{
+    PE_ASSERT(IsAlive(Entity));
+    return FindOrAddStorage(TypeIndex).AddDefault(Entity);
+}
+
 PComponentStorageBase& PScene::FindOrAddStorage(int32 TypeIndex)
 {
     if (Storages.Num() <= TypeIndex)

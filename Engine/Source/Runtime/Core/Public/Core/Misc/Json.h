@@ -26,6 +26,8 @@ public:
     PJsonValue() = default;
     PJsonValue(bool bValue);
     PJsonValue(double Value);
+    // Holds the shortest decimal that gives the same float back, so 0.1f is written as 0.1.
+    PJsonValue(float Value);
     PJsonValue(int32 Value);
     // Exact up to 2^53. Store larger values as strings.
     PJsonValue(int64 Value);

@@ -14,6 +14,10 @@ public:
     // Returns false if the entity has no component of the type.
     virtual bool Remove(PEntityHandle Entity) = 0;
     virtual int32 Num() const = 0;
+
+    // Returns nullptr if the entity has no component of the type.
+    virtual void* FindUntyped(PEntityHandle Entity) = 0;
+    virtual void* AddDefault(PEntityHandle Entity) = 0;
 };
 
 template <typename T>
@@ -52,6 +56,16 @@ public:
     int32 Num() const override
     {
         return Values.Num();
+    }
+
+    void* FindUntyped(PEntityHandle Entity) override
+    {
+        return Find(Entity);
+    }
+
+    void* AddDefault(PEntityHandle Entity) override
+    {
+        return &Add(Entity, T());
     }
 
     T* Find(PEntityHandle Entity)

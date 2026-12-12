@@ -8,6 +8,7 @@ struct PComponentType
 {
     PName Name;
     PUniquePtr<PComponentStorageBase> (*MakeStorage)() = nullptr;
+    PArray<PComponentField> Fields;
 };
 
 PArray<PComponentType>& GetTypes()
@@ -27,6 +28,11 @@ PName PComponentRegistry::GetName(int32 InTypeIndex)
     return GetTypes()[InTypeIndex].Name;
 }
 
+const PArray<PComponentField>& PComponentRegistry::GetFields(int32 InTypeIndex)
+{
+    return GetTypes()[InTypeIndex].Fields;
+}
+
 int32 PComponentRegistry::FindTypeIndex(PName Name)
 {
     const PArray<PComponentType>& Types = GetTypes();
@@ -44,7 +50,18 @@ int32 PComponentRegistry::Add(PName Name, PMakeStorageFunction MakeStorage)
 {
     PE_ASSERT(!Name.IsNone());
     PE_ASSERT(FindTypeIndex(Name) == IndexNone);
-    return GetTypes().Add({Name, MakeStorage});
+    return GetTypes().Add({Name, MakeStorage, {}});
+}
+
+void PComponentRegistry::AddField(int32 InTypeIndex, const PComponentField& Field)
+{
+    PE_ASSERT(!Field.Name.IsNone());
+    PArray<PComponentField>& Fields = GetTypes()[InTypeIndex].Fields;
+    for (const PComponentField& Other : Fields)
+    {
+        PE_ASSERT(Other.Name != Field.Name);
+    }
+    Fields.Add(Field);
 }
 
 PUniquePtr<PComponentStorageBase> PComponentRegistry::MakeStorage(int32 InTypeIndex)

@@ -20,6 +20,8 @@ public:
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
+    void LoadScene(PEngine& Engine);
+    void SaveScene(PEngine& Engine);
     void ShowUi(PEngine& Engine);
     void AddVignettePass(PEngine& Engine, PRenderGraph& Graph);
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
@@ -30,7 +32,10 @@ private:
     PGraphicsPipelineKey TriangleKey;
     PFreeCamera FreeCamera;
     PEntityHandle Camera;
+
+    // Invalid if the scene file has no triangle.
     PEntityHandle Triangle;
+
     PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;
     bool bUploaded = false;
