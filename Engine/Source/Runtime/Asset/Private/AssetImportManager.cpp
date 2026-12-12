@@ -218,6 +218,23 @@ struct PImportRecord
     }
 };
 
+void PAssetImportManager::PCacheUsage::AddRecord(const PImportRecord& Record)
+{
+    for (const PCachedAsset& Asset : Record.Assets)
+    {
+        Files.FindOrAdd(Asset.Guid).InUse.Add(GetCacheFileName(Asset.Guid, Record.Key, Asset.Extension));
+        AddExtension(Asset.Extension);
+    }
+}
+
+void PAssetImportManager::PCacheUsage::AddExtension(const PString& Extension)
+{
+    if (!Extensions.Contains(Extension))
+    {
+        Extensions.Add(Extension);
+    }
+}
+
 PAssetImportManager::PAssetImportManager(const PPath& InCacheDirectory) : CacheDirectory(InCacheDirectory)
 {
 }
@@ -231,21 +248,21 @@ void PAssetImportManager::RegisterImporter(PUniquePtr<PAssetImporter> Importer)
 int32 PAssetImportManager::ImportDirectory(const PPath& Directory)
 {
     int32 ImportCount = 0;
-    PCurrentFiles CurrentFiles;
+    PCacheUsage Usage;
     for (const PUniquePtr<PAssetImporter>& Importer : Importers)
     {
         for (const PString& Extension : Importer->GetExtensions())
         {
             for (const PPath& SourceFile : PFileSystem::FindFiles(Directory, Extension))
             {
-                if (UpdateSource(*Importer, SourceFile, CurrentFiles))
+                if (UpdateSource(*Importer, SourceFile, Usage))
                 {
                     ++ImportCount;
                 }
             }
         }
     }
-    RemoveOldFiles(CurrentFiles);
+    RemoveOldFiles(Usage);
     return ImportCount;
 }
 
@@ -269,7 +286,7 @@ PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) c
 }
 
 bool PAssetImportManager::UpdateSource(
-    const PAssetImporter& Importer, const PPath& SourceFile, PCurrentFiles& CurrentFiles) const
+    const PAssetImporter& Importer, const PPath& SourceFile, PCacheUsage& Usage) const
 {
     const PResult<PString> SourcePath = PPaths::ToVirtualPath(SourceFile);
     if (!SourcePath.IsOk())
@@ -278,6 +295,7 @@ bool PAssetImportManager::UpdateSource(
         return false;
     }
     const PString& Path = SourcePath.GetValue();
+    PResult<PImportRecord> OldRecord = PImportRecord::Load(GetRecordFile(Path), Path);
 
     PAssetMeta Meta;
     const PPath MetaFile = PAssetMeta::GetMetaFile(SourceFile);
@@ -289,14 +307,18 @@ bool PAssetImportManager::UpdateSource(
         {
             // Replacing it would lose the GUIDs.
             PE_LOG(LogAsset, Error, "Failed to import {}: {}", Path, Loaded.GetError());
+            if (OldRecord.IsOk())
+            {
+                Usage.AddRecord(OldRecord.GetValue());
+            }
             return false;
         }
         Meta = std::move(Loaded.GetValue());
     }
 
-    PResult<PImportRecord> OldRecord = PImportRecord::Load(GetRecordFile(Path), Path);
     if (bHasMeta && OldRecord.IsOk() && IsUpToDate(Importer, Path, Meta, OldRecord.GetValue()))
     {
+        Usage.AddRecord(OldRecord.GetValue());
         return false;
     }
 
@@ -307,35 +329,30 @@ bool PAssetImportManager::UpdateSource(
     if (!Imported.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to import {}: {}", Path, Imported.GetError());
+        if (OldRecord.IsOk())
+        {
+            Usage.AddRecord(OldRecord.GetValue());
+        }
         return false;
     }
     const double Milliseconds = (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0;
     PE_LOG(LogAsset, Info, "Imported {}: {}, {:.1f} ms", Path, Imported.GetValue(), Milliseconds);
 
-    for (const PAssetMetaEntry& Entry : OldEntries)
-    {
-        CurrentFiles.Names.Add(Entry.Guid, PString());
-    }
-    for (const PCachedAsset& Asset : Record.Assets)
-    {
-        CurrentFiles.Names.Add(Asset.Guid, GetCacheFileName(Asset.Guid, Record.Key, Asset.Extension));
-    }
-    PArray<PCachedAsset> Cached = Record.Assets;
+    Usage.AddRecord(Record);
     if (OldRecord.IsOk())
     {
-        Cached.Append(OldRecord.GetValue().Assets);
+        for (const PCachedAsset& Asset : OldRecord.GetValue().Assets)
+        {
+            Usage.AddExtension(Asset.Extension);
+        }
     }
-    for (const PCachedAsset& Asset : Cached)
+    for (const PAssetMetaEntry& Entry : OldEntries)
     {
-        bool bKnown = false;
-        for (const PString& Extension : CurrentFiles.Extensions)
-        {
-            bKnown |= Extension == Asset.Extension;
-        }
-        if (!bKnown)
-        {
-            CurrentFiles.Extensions.Add(Asset.Extension);
-        }
+        Usage.Files.FindOrAdd(Entry.Guid).bImported = true;
+    }
+    for (const PAssetMetaEntry& Entry : Meta.Assets)
+    {
+        Usage.Files.FindOrAdd(Entry.Guid).bImported = true;
     }
     return true;
 }
@@ -465,9 +482,9 @@ PResult<PString> PAssetImportManager::ImportSource(
     return Summary.IsEmpty() ? PString::Format("{} assets", Assets.Num()) : Summary;
 }
 
-void PAssetImportManager::RemoveOldFiles(const PCurrentFiles& CurrentFiles) const
+void PAssetImportManager::RemoveOldFiles(const PCacheUsage& Usage) const
 {
-    for (const PString& Extension : CurrentFiles.Extensions)
+    for (const PString& Extension : Usage.Extensions)
     {
         for (const PPath& File : PFileSystem::FindFiles(CacheDirectory, Extension))
         {
@@ -477,8 +494,8 @@ void PAssetImportManager::RemoveOldFiles(const PCurrentFiles& CurrentFiles) cons
                 continue;
             }
             const PResult<PGuid> Guid = PGuid::Parse(PStringView(Name).LeftChop(Name.Length() - GuidTextLength));
-            const PString* Current = Guid.IsOk() ? CurrentFiles.Names.Find(Guid.GetValue()) : nullptr;
-            if (Current && !(*Current == Name))
+            const PGuidFiles* Files = Guid.IsOk() ? Usage.Files.Find(Guid.GetValue()) : nullptr;
+            if (Files && Files->bImported && !Files->InUse.Contains(Name))
             {
                 PFileSystem::Remove(File);
             }

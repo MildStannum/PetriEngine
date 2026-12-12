@@ -32,16 +32,29 @@ public:
     PResult<PArray<uint8>> ReadCache(const PAssetInfo& Asset) const;
 
 private:
-    // Which cache files the assets of the imported sources have now.
-    struct PCurrentFiles
+    // The cache files of a GUID. More than one source can have the same GUID, if a source was copied with its .pmeta.
+    struct PGuidFiles
     {
-        // Empty for an asset that is no longer in its source.
-        PMap<PGuid, PString> Names;
+        // Whether a source with the GUID was imported, so that there can be old files.
+        bool bImported = false;
+
+        // The names of the files that the records of the sources refer to.
+        PArray<PString> InUse;
+    };
+
+    struct PCacheUsage
+    {
+        void AddRecord(const PImportRecord& Record);
+        void AddExtension(const PString& Extension);
+
+        PMap<PGuid, PGuidFiles> Files;
+
+        // Of the files that can be old.
         PArray<PString> Extensions;
     };
 
     // Returns false if the cache was up to date or the import failed.
-    bool UpdateSource(const PAssetImporter& Importer, const PPath& SourceFile, PCurrentFiles& CurrentFiles) const;
+    bool UpdateSource(const PAssetImporter& Importer, const PPath& SourceFile, PCacheUsage& Usage) const;
 
     bool IsUpToDate(
         const PAssetImporter& Importer, const PString& SourcePath, const PAssetMeta& Meta, PImportRecord& Record) const;
@@ -55,7 +68,7 @@ private:
         PAssetMeta& Meta,
         PImportRecord& OutRecord) const;
 
-    void RemoveOldFiles(const PCurrentFiles& CurrentFiles) const;
+    void RemoveOldFiles(const PCacheUsage& Usage) const;
     PPath GetRecordFile(const PString& SourcePath) const;
 
     PPath CacheDirectory;

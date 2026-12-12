@@ -101,9 +101,10 @@ PResult<void> LoadExternalBuffers(const PPath& SourceFile, fastgltf::Asset& Asse
         {
             return PError{PString::Format("A buffer is not a local file: {}", ToView(Source->uri->string()))};
         }
-        const std::u8string Text = Source->uri->fspath().u8string();
-        const PStringView RelativePath(reinterpret_cast<const char*>(Text.data()), static_cast<int32>(Text.size()));
-        const PPath File = (SourceFile.GetParent() / PPath(RelativePath)).GetNormalized();
+
+        // fspath() throws if the text is not UTF-8.
+        const std::string RelativePath = fastgltf::decodePercents(Source->uri->path());
+        const PPath File = (SourceFile.GetParent() / PPath(ToView(RelativePath))).GetNormalized();
 
         PResult<PArray<uint8>> Read = PFileSystem::ReadBytes(File);
         if (!Read.IsOk())
