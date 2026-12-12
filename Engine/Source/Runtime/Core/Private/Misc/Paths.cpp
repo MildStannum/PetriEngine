@@ -47,6 +47,11 @@ PPath PPaths::GetLogDir()
     return GetSavedDir() / "Logs";
 }
 
+PPath PPaths::GetCaptureDir()
+{
+    return GetSavedDir() / "Captures";
+}
+
 PPath PPaths::GetSettingsFile()
 {
     return GetSavedDir() / "Settings.json";

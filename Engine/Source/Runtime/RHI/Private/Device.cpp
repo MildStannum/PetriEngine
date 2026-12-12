@@ -306,6 +306,10 @@ PDevice::PDevice(const PDeviceDesc& Desc)
     {
         EnableDebugLayer();
     }
+    if (Desc.bEnableGpuBasedValidation)
+    {
+        EnableGpuBasedValidation();
+    }
     if (Desc.bEnableDred)
     {
         EnableDred();
@@ -669,6 +673,11 @@ bool PDevice::IsDebugLayerEnabled() const
     return bDebugLayerEnabled;
 }
 
+bool PDevice::IsGpuBasedValidationEnabled() const
+{
+    return bGpuBasedValidationEnabled;
+}
+
 bool PDevice::SupportsEnhancedBarriers() const
 {
     return bEnhancedBarriers;
@@ -694,6 +703,26 @@ void PDevice::EnableDebugLayer()
     }
     Debug->EnableDebugLayer();
     bDebugLayerEnabled = true;
+}
+
+void PDevice::EnableGpuBasedValidation()
+{
+    if (!bDebugLayerEnabled)
+    {
+        PE_LOG(LogRHI, Warning, "GPU-based validation needs the debug layer");
+        return;
+    }
+
+    PComPtr<ID3D12Debug1> Debug;
+    const HRESULT Result = D3D12GetDebugInterface(IID_PPV_ARGS(Debug.GetAddressOf()));
+    if (FAILED(Result))
+    {
+        PE_LOG(LogRHI, Warning, "GPU-based validation is unavailable (0x{:08X})", static_cast<uint32>(Result));
+        return;
+    }
+    Debug->SetEnableGPUBasedValidation(TRUE);
+    bGpuBasedValidationEnabled = true;
+    PE_LOG(LogRHI, Info, "GPU-based validation: on");
 }
 
 void PDevice::EnableDred()

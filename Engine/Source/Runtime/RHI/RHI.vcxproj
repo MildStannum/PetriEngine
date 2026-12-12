@@ -22,7 +22,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\ThirdParty\RenderDoc</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -32,6 +32,7 @@
     <ClCompile Include="Private\DescriptorHeap.cpp" />
     <ClCompile Include="Private\Device.cpp" />
     <ClCompile Include="Private\Pipeline.cpp" />
+    <ClCompile Include="Private\RenderDoc.cpp" />
     <ClCompile Include="Private\RootSignature.cpp" />
     <ClCompile Include="Private\SwapChain.cpp" />
     <ClCompile Include="Private\Texture.cpp" />
@@ -50,6 +51,7 @@
     <ClInclude Include="Public\RHI\Device.h" />
     <ClInclude Include="Public\RHI\Pipeline.h" />
     <ClInclude Include="Public\RHI\PixelFormat.h" />
+    <ClInclude Include="Public\RHI\RenderDoc.h" />
     <ClInclude Include="Public\RHI\RHILog.h" />
     <ClInclude Include="Public\RHI\SwapChain.h" />
     <ClInclude Include="Public\RHI\Texture.h" />

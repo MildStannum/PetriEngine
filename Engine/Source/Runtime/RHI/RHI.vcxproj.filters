@@ -30,6 +30,9 @@
     <ClCompile Include="Private\Pipeline.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\RenderDoc.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\RootSignature.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -78,6 +81,9 @@
       <Filter>Public\RHI</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\PixelFormat.h">
+      <Filter>Public\RHI</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\RHI\RenderDoc.h">
       <Filter>Public\RHI</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\RHILog.h">

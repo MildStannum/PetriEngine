@@ -29,6 +29,9 @@ struct PDeviceDesc
 {
     bool bEnableDebugLayer = PE_BUILD_DEBUG;
 
+    // Checks resource states and descriptors on the GPU. Much slower. Needs the debug layer.
+    bool bEnableGpuBasedValidation = false;
+
     // Records which commands finished, for the log when the GPU device is removed.
     bool bEnableDred = true;
 };
@@ -126,6 +129,7 @@ public:
 
     const PString& GetAdapterName() const;
     bool IsDebugLayerEnabled() const;
+    bool IsGpuBasedValidationEnabled() const;
     bool SupportsEnhancedBarriers() const;
 
     // Warnings and errors reported by the debug layer.
@@ -150,6 +154,7 @@ private:
     };
 
     void EnableDebugLayer();
+    void EnableGpuBasedValidation();
     void EnableDred();
     void SelectAdapter();
     void RegisterDebugCallback();
@@ -193,6 +198,7 @@ private:
     std::atomic<int32> DebugMessageCount = 0;
     uint32 DebugCallbackCookie = 0;
     bool bDebugLayerEnabled = false;
+    bool bGpuBasedValidationEnabled = false;
     bool bDredEnabled = false;
     bool bEnhancedBarriers = false;
     bool bInFrame = false;

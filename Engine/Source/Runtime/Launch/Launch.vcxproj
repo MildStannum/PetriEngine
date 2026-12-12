@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{8865AB80-9265-5ED3-85B1-8E5A0B565645}</ProjectGuid>
+    <RootNamespace>Launch</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(PetriEngineDir)Engine\Source\ThirdParty\ImGui\ImGui.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\Runtime\RenderCore\Public;$(PetriEngineDir)Engine\Source\Runtime\Gui\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="Private\DebugUi.cpp" />
+    <ClCompile Include="Private\Engine.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Private\DebugUi.h" />
+    <ClInclude Include="Private\SettingKeys.h" />
+    <ClInclude Include="Public\Launch\Application.h" />
+    <ClInclude Include="Public\Launch\Engine.h" />
+    <ClInclude Include="Public\Launch\LaunchLog.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">
+      <Project>{7514FE2F-5CF4-4826-805F-839333FB1050}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\RHI\RHI.vcxproj">
+      <Project>{B0B6A651-3C9E-5AD1-B7FD-5D69B6643C0E}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\RenderCore\RenderCore.vcxproj">
+      <Project>{C0865A13-49BD-556B-9965-E05EEEB1593C}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Gui\Gui.vcxproj">
+      <Project>{8782FBAE-CE33-5BBF-9E5C-7D7F3E501C39}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\ImGui\ImGui.vcxproj">
+      <Project>{F0E41E5A-1BC8-51F8-986E-88F1EB3D33C8}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

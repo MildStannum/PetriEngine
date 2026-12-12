@@ -1,0 +1,31 @@
+#pragma once
+
+#include "Core/CoreTypes.h"
+
+class PEngine;
+
+// The "Engine" window, with the frame time and the settings of the engine.
+class PDebugUi
+{
+public:
+    // The values in the settings file.
+    PDebugUi(bool bInVSync, bool bInGpuBasedValidation, bool bInLoadRenderDoc);
+
+    // Call it between PGui::BeginFrame() and PGui::Render().
+    void Draw(PEngine& Engine, double DeltaSeconds);
+
+private:
+    static constexpr double AveragePeriod = 0.5;
+
+    void UpdateFrameTime(double DeltaSeconds);
+    void DrawCaptureButton();
+
+    // The average of the last finished period.
+    double FrameSeconds = 0.0;
+    double PeriodSeconds = 0.0;
+    int32 PeriodFrameCount = 0;
+
+    bool bVSync;
+    bool bGpuBasedValidation;
+    bool bLoadRenderDoc;
+};
