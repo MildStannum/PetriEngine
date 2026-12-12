@@ -21,6 +21,9 @@
     <ClCompile Include="Private\ShaderLibrary.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\ShaderWatcher.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Public\RenderCore\PipelineCache.h">
@@ -33,6 +36,9 @@
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
     <ClInclude Include="Public\RenderCore\ShaderLibrary.h">
+      <Filter>Public\RenderCore</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\RenderCore\ShaderWatcher.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
   </ItemGroup>

@@ -13,6 +13,22 @@ uint64 HashString(const PString& Text)
 {
     return PHash::HashBytes(Text.CStr(), static_cast<uint64>(Text.Length()));
 }
+
+// The names on the disk may differ in case from the names in the source.
+bool ContainsAny(const PArray<PString>& Dependencies, const PArray<PString>& VirtualPaths)
+{
+    for (const PString& Dependency : Dependencies)
+    {
+        for (const PString& VirtualPath : VirtualPaths)
+        {
+            if (PStringView(Dependency).EqualsIgnoreCase(VirtualPath))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 }
 
 uint64 PShaderDesc::GetHash() const
@@ -89,24 +105,28 @@ const PShader& PShaderLibrary::GetShader(PShaderHandle Handle) const
 
 void PShaderLibrary::RecompileAll()
 {
-    const double StartSeconds = PPlatformTime::GetSeconds();
-    int32 ChangedCount = 0;
+    PArray<PShader*> Targets;
     for (const PUniquePtr<PShader>& Shader : Shaders)
     {
-        if (Compile(*Shader))
+        Targets.Add(Shader.Get());
+    }
+    Recompile(Targets, "");
+}
+
+void PShaderLibrary::RecompileChanged(const PArray<PString>& VirtualPaths)
+{
+    PArray<PShader*> Targets;
+    for (const PUniquePtr<PShader>& Shader : Shaders)
+    {
+        if (!Shader->Error.IsEmpty() || ContainsAny(Shader->Dependencies, VirtualPaths))
         {
-            ++ChangedCount;
-            PE_LOG(LogShader, Info, "Changed {} ({})", Shader->Desc.VirtualPath, Shader->Desc.EntryPoint);
+            Targets.Add(Shader.Get());
         }
     }
-    PE_LOG(
-        LogShader,
-        Info,
-        "Recompiled {} shaders in {:.1f} ms: {} changed, {} failed",
-        Shaders.Num(),
-        (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0,
-        ChangedCount,
-        GetErrorCount());
+    if (!Targets.IsEmpty())
+    {
+        Recompile(Targets, PString::Format(" for {} changed file(s)", VirtualPaths.Num()));
+    }
 }
 
 int32 PShaderLibrary::GetShaderCount() const
@@ -127,6 +147,31 @@ int32 PShaderLibrary::GetErrorCount() const
 const PArray<PShaderHandle>& PShaderLibrary::GetShaders() const
 {
     return Handles;
+}
+
+void PShaderLibrary::Recompile(const PArray<PShader*>& Targets, PStringView Reason)
+{
+    const double StartSeconds = PPlatformTime::GetSeconds();
+    int32 ChangedCount = 0;
+    int32 FailedCount = 0;
+    for (PShader* Shader : Targets)
+    {
+        if (Compile(*Shader))
+        {
+            ++ChangedCount;
+            PE_LOG(LogShader, Info, "Changed {} ({})", Shader->Desc.VirtualPath, Shader->Desc.EntryPoint);
+        }
+        FailedCount += Shader->Error.IsEmpty() ? 0 : 1;
+    }
+    PE_LOG(
+        LogShader,
+        Info,
+        "Recompiled {} shaders{} in {:.1f} ms: {} changed, {} failed",
+        Targets.Num(),
+        Reason,
+        (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0,
+        ChangedCount,
+        FailedCount);
 }
 
 bool PShaderLibrary::Compile(PShader& Shader) const

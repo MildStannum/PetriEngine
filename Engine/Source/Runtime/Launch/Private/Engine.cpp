@@ -12,6 +12,7 @@
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderCompiler.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "RenderCore/ShaderWatcher.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
@@ -66,12 +67,14 @@ PEngine::PEngine(const PEngineDesc& Desc)
     ShaderCompiler = PUniquePtr<PShaderCompiler>::Make();
     ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler);
     PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
+    ShaderWatcher = PUniquePtr<PShaderWatcher>::Make(*ShaderLibrary);
     DebugUi = PUniquePtr<PDebugUi>::Make(bVSync, bGpuBasedValidation, bLoadRenderDoc);
 }
 
 PEngine::~PEngine()
 {
     DebugUi.Reset();
+    ShaderWatcher.Reset();
     PipelineCache.Reset();
     ShaderLibrary.Reset();
     ShaderCompiler.Reset();
@@ -156,6 +159,7 @@ void PEngine::RunFrames(PApplication& Application)
         LastSeconds = Seconds;
         bFirstFrame = false;
 
+        ShaderWatcher->Tick();
         Gui->BeginFrame();
         DebugUi->Draw(*this, DeltaSeconds);
         Application.Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));

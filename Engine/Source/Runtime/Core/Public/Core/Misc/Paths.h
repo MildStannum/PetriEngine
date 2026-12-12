@@ -22,4 +22,7 @@ public:
 
     // "/Engine/..." is in the Engine directory of the engine, and "/Project/..." in the project directory.
     static PResult<PPath> ToRealPath(PStringView VirtualPath);
+
+    // The reverse of ToRealPath(). Fails if the path is in neither directory.
+    static PResult<PString> ToVirtualPath(const PPath& RealPath);
 };

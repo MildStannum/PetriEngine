@@ -29,12 +29,14 @@
     <ClCompile Include="Private\PipelineCache.cpp" />
     <ClCompile Include="Private\ShaderCompiler.cpp" />
     <ClCompile Include="Private\ShaderLibrary.cpp" />
+    <ClCompile Include="Private\ShaderWatcher.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Public\RenderCore\PipelineCache.h" />
     <ClInclude Include="Public\RenderCore\RenderCoreLog.h" />
     <ClInclude Include="Public\RenderCore\ShaderCompiler.h" />
     <ClInclude Include="Public\RenderCore\ShaderLibrary.h" />
+    <ClInclude Include="Public\RenderCore\ShaderWatcher.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">

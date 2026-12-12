@@ -71,6 +71,9 @@ public:
     // Shaders that fail keep the last bytecode.
     void RecompileAll();
 
+    // Recompiles the shaders that read any of these files, and the shaders that failed the last time.
+    void RecompileChanged(const PArray<PString>& VirtualPaths);
+
     int32 GetShaderCount() const;
 
     // The number of shaders that failed to compile the last time.
@@ -80,6 +83,8 @@ public:
     const PArray<PShaderHandle>& GetShaders() const;
 
 private:
+    void Recompile(const PArray<PShader*>& Targets, PStringView Reason);
+
     // Returns whether the bytecode changed.
     bool Compile(PShader& Shader) const;
 

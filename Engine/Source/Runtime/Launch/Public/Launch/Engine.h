@@ -12,6 +12,7 @@ class PGui;
 class PPipelineCache;
 class PShaderCompiler;
 class PShaderLibrary;
+class PShaderWatcher;
 class PSwapChain;
 class PWindow;
 
@@ -58,5 +59,6 @@ private:
     PUniquePtr<PShaderCompiler> ShaderCompiler;
     PUniquePtr<PShaderLibrary> ShaderLibrary;
     PUniquePtr<PPipelineCache> PipelineCache;
+    PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;
 };

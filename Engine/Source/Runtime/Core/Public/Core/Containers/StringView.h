@@ -3,6 +3,7 @@
 #include "Core/Assert.h"
 #include "Core/CoreTypes.h"
 
+#include <algorithm>
 #include <format>
 #include <string_view>
 
@@ -38,6 +39,12 @@ public:
     bool StartsWith(PStringView Prefix) const
     {
         return View.starts_with(Prefix.View);
+    }
+
+    // Ignores the case of ASCII letters only.
+    bool EqualsIgnoreCase(PStringView Other) const
+    {
+        return std::ranges::equal(View, Other.View, {}, &ToLower, &ToLower);
     }
 
     // Everything after the first Count bytes.
@@ -77,6 +84,11 @@ public:
     friend bool operator==(PStringView Left, PStringView Right);
 
 private:
+    static char ToLower(char Character)
+    {
+        return Character >= 'A' && Character <= 'Z' ? static_cast<char>(Character - 'A' + 'a') : Character;
+    }
+
     std::string_view View;
 };
 

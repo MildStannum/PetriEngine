@@ -63,6 +63,9 @@
     <ClCompile Include="Private\Platform\FileSystem.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Platform\FileWatcher.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\HResult.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -127,6 +130,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\Hash.h">
       <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Platform\FileWatcher.h">
+      <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\Window.h">
       <Filter>Public\Core\Platform</Filter>

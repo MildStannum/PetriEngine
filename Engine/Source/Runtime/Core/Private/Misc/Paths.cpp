@@ -88,3 +88,19 @@ PResult<PPath> PPaths::ToRealPath(PStringView VirtualPath)
     }
     return Path;
 }
+
+PResult<PString> PPaths::ToVirtualPath(const PPath& RealPath)
+{
+    const PString Path = RealPath.GetNormalized().ToString();
+    const PString ProjectRoot = GetProjectDir().ToString() + "/";
+    const PString EngineRoot = (GetEngineDir() / "Engine").ToString() + "/";
+    if (PStringView(Path).StartsWith(ProjectRoot))
+    {
+        return ProjectPrefix + PString(PStringView(Path).RightChop(ProjectRoot.Length()));
+    }
+    if (PStringView(Path).StartsWith(EngineRoot))
+    {
+        return EnginePrefix + PString(PStringView(Path).RightChop(EngineRoot.Length()));
+    }
+    return PError{PString::Format("Not in the engine or the project: {}", RealPath)};
+}
