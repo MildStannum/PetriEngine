@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="include">
+      <UniqueIdentifier>{529bbbab-e80c-552a-ad31-20bdabb86d9e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="include\fastgltf">
+      <UniqueIdentifier>{100ae5ee-5ea5-5823-b31c-e12512daf6a9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="include\fastgltf\containers">
+      <UniqueIdentifier>{a54ae63e-2e2f-5a9f-aadd-43cc787d81e2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src">
+      <UniqueIdentifier>{5b157d15-c524-52d9-a3a9-ddf42318521a}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\base64.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\crc32.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\exporter.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\io.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\parser.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\uri.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\validate.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="include\fastgltf\base64.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\containers\allocator_utils.hpp">
+      <Filter>include\fastgltf\containers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\containers\box.hpp">
+      <Filter>include\fastgltf\containers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\containers\exception_guard.hpp">
+      <Filter>include\fastgltf\containers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\containers\inplace_vector.hpp">
+      <Filter>include\fastgltf\containers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\containers\optional.hpp">
+      <Filter>include\fastgltf\containers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\containers\small_vector.hpp">
+      <Filter>include\fastgltf\containers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\containers\static_vector.hpp">
+      <Filter>include\fastgltf\containers</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\core.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\crc32.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\dxmath_element_traits.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\error.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\exporter.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\glb.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\glm_element_traits.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\half_float.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\math.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\parser.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\tools.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\types.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\uri.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+    <ClInclude Include="include\fastgltf\util.hpp">
+      <Filter>include\fastgltf</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

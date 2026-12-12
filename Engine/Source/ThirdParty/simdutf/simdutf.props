@@ -1,0 +1,9 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Import this in every project that includes simdutf.h so that the macros match the library. -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SIMDUTF_FEATURE_BASE64=1;SIMDUTF_FEATURE_DETECT_ENCODING=0;SIMDUTF_FEATURE_ASCII=0;SIMDUTF_FEATURE_LATIN1=0;SIMDUTF_FEATURE_UTF8=0;SIMDUTF_FEATURE_UTF16=0;SIMDUTF_FEATURE_UTF32=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

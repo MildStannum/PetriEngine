@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{28D937F3-CB9A-570C-BB10-98C098BABAA7}</ProjectGuid>
+    <RootNamespace>fastgltf</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\simdjson\simdjson.props" />
+  <Import Project="..\simdutf\simdutf.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\base64.cpp" />
+    <ClCompile Include="src\crc32.cpp" />
+    <ClCompile Include="src\exporter.cpp" />
+    <ClCompile Include="src\io.cpp" />
+    <ClCompile Include="src\parser.cpp" />
+    <ClCompile Include="src\uri.cpp" />
+    <ClCompile Include="src\validate.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="include\fastgltf\base64.hpp" />
+    <ClInclude Include="include\fastgltf\containers\allocator_utils.hpp" />
+    <ClInclude Include="include\fastgltf\containers\box.hpp" />
+    <ClInclude Include="include\fastgltf\containers\exception_guard.hpp" />
+    <ClInclude Include="include\fastgltf\containers\inplace_vector.hpp" />
+    <ClInclude Include="include\fastgltf\containers\optional.hpp" />
+    <ClInclude Include="include\fastgltf\containers\small_vector.hpp" />
+    <ClInclude Include="include\fastgltf\containers\static_vector.hpp" />
+    <ClInclude Include="include\fastgltf\core.hpp" />
+    <ClInclude Include="include\fastgltf\crc32.hpp" />
+    <ClInclude Include="include\fastgltf\dxmath_element_traits.hpp" />
+    <ClInclude Include="include\fastgltf\error.hpp" />
+    <ClInclude Include="include\fastgltf\exporter.hpp" />
+    <ClInclude Include="include\fastgltf\glb.hpp" />
+    <ClInclude Include="include\fastgltf\glm_element_traits.hpp" />
+    <ClInclude Include="include\fastgltf\half_float.hpp" />
+    <ClInclude Include="include\fastgltf\math.hpp" />
+    <ClInclude Include="include\fastgltf\parser.hpp" />
+    <ClInclude Include="include\fastgltf\tools.hpp" />
+    <ClInclude Include="include\fastgltf\types.hpp" />
+    <ClInclude Include="include\fastgltf\uri.hpp" />
+    <ClInclude Include="include\fastgltf\util.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\simdjson\simdjson.vcxproj">
+      <Project>{8118D5C7-2E12-50B3-8317-665F170566B5}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\simdutf\simdutf.vcxproj">
+      <Project>{39943AD5-567E-5849-B79E-2A7E3C38B568}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
