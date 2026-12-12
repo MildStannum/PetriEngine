@@ -1,7 +1,8 @@
 #include "RenderCore/RenderGraphPool.h"
 
 #include "Core/Assert.h"
-#include "RHI/Device.h"
+#include "Core/Platform/PlatformTime.h"
+#include "RenderCore/RenderCoreLog.h"
 
 namespace
 {
@@ -45,6 +46,30 @@ void PRenderGraphPool::EndFrame()
             Textures.RemoveAt(Index);
         }
     }
+}
+
+void PRenderGraphPool::SetPassEnabled(PName PassName, bool bEnabled)
+{
+    for (int32 Index = 0; Index < DisabledPasses.Num(); ++Index)
+    {
+        if (DisabledPasses[Index] == PassName)
+        {
+            if (bEnabled)
+            {
+                DisabledPasses.RemoveAt(Index);
+            }
+            return;
+        }
+    }
+    if (!bEnabled)
+    {
+        DisabledPasses.Add(PassName);
+    }
+}
+
+bool PRenderGraphPool::IsPassEnabled(PName PassName) const
+{
+    return !DisabledPasses.Contains(PassName);
 }
 
 int32 PRenderGraphPool::GetTextureCount() const
@@ -99,4 +124,89 @@ bool PRenderGraphPool::MarkReported(PName PassName, PName TextureName)
     }
     ReportedErrors.Add(Reported);
     return true;
+}
+
+void PRenderGraphPool::UpdateGpuTimes()
+{
+    PArray<PPassTimestamps>& Finished = Timestamps[Device.GetFrameIndex()];
+    for (const PPassTimestamps& Pass : Finished)
+    {
+        // The frame may have no timestamps, if the last graph did not run in the one PDevice::FrameCount frames ago.
+        if (Pass.EndIndex >= Device.GetTimestampCount())
+        {
+            break;
+        }
+
+        PPassGpuTime* Time = nullptr;
+        for (PPassGpuTime& Other : GpuTimes)
+        {
+            if (Other.PassName == Pass.PassName)
+            {
+                Time = &Other;
+                break;
+            }
+        }
+        if (!Time)
+        {
+            Time = &GpuTimes.Emplace();
+            Time->PassName = Pass.PassName;
+        }
+        Time->Seconds += Device.GetTimestampSeconds(Pass.EndIndex) - Device.GetTimestampSeconds(Pass.BeginIndex);
+        Time->bInFrame = true;
+    }
+    Finished.Clear();
+
+    for (PPassGpuTime& Time : GpuTimes)
+    {
+        Time.FrameCount += Time.bInFrame ? 1 : 0;
+        Time.bInFrame = false;
+    }
+
+    const double Now = PPlatformTime::GetSeconds();
+    if (Now - GpuTimeStart < GpuTimePeriod)
+    {
+        return;
+    }
+    GpuTimeStart = Now;
+    for (int32 Index = GpuTimes.Num() - 1; Index >= 0; --Index)
+    {
+        PPassGpuTime& Time = GpuTimes[Index];
+        if (Time.FrameCount == 0)
+        {
+            GpuTimes.RemoveAt(Index);
+            continue;
+        }
+        Time.Milliseconds = static_cast<float>(Time.Seconds * 1000.0 / Time.FrameCount);
+        Time.Seconds = 0.0;
+        Time.FrameCount = 0;
+    }
+}
+
+void PRenderGraphPool::AddTimestamps(PName PassName, int32 BeginIndex, int32 EndIndex)
+{
+    if (BeginIndex != IndexNone && EndIndex != IndexNone)
+    {
+        Timestamps[Device.GetFrameIndex()].Add({PassName, BeginIndex, EndIndex});
+    }
+    else if (!bTimestampLimitReported)
+    {
+        bTimestampLimitReported = true;
+        PE_LOG(
+            LogRenderGraph,
+            Warning,
+            "Some passes have no GPU time, because a frame has at most {} timestamps",
+            PDevice::MaxTimestampCount);
+    }
+}
+
+float PRenderGraphPool::GetGpuMilliseconds(PName PassName) const
+{
+    for (const PPassGpuTime& Time : GpuTimes)
+    {
+        if (Time.PassName == PassName)
+        {
+            return Time.Milliseconds;
+        }
+    }
+    return -1.0f;
 }

@@ -130,11 +130,31 @@ const char* GetStateName(const PRenderGraphPassInfo& Pass)
     {
         return "replaced";
     }
+    if (Pass.bDisabled)
+    {
+        return "disabled";
+    }
     if (Pass.bSkipped)
     {
         return "skipped";
     }
     return Pass.bCulled ? "culled" : "";
+}
+
+float GetTotalGpuMilliseconds(const PArray<PRenderGraphPassInfo>& Passes)
+{
+    float Total = 0.0f;
+    PArray<PName> Names;
+    for (const PRenderGraphPassInfo& Pass : Passes)
+    {
+        // Passes with the same name share one time.
+        if (Pass.GpuMilliseconds >= 0.0f && !Names.Contains(Pass.Name))
+        {
+            Total += Pass.GpuMilliseconds;
+            Names.Add(Pass.Name);
+        }
+    }
+    return Total;
 }
 
 // Such as "SceneColor, SceneDepth".
@@ -289,30 +309,50 @@ void PDebugUi::DrawShaders(PEngine& Engine)
     }
 }
 
-void PDebugUi::DrawRenderGraph(const PEngine& Engine)
+void PDebugUi::DrawRenderGraph(PEngine& Engine)
 {
     if (!ImGui::CollapsingHeader("Render Graph"))
     {
         return;
     }
 
-    const PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
+    PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
     ImGui::Text("Passes: %d, Pooled textures: %d", Pool.GetPasses().Num(), Pool.GetTextureCount());
-    if (ImGui::BeginTable("Passes", 6, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    if (ImGui::BeginTable("Passes", 8, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
     {
+        ImGui::TableSetupColumn("On");
         ImGui::TableSetupColumn("Pass");
         ImGui::TableSetupColumn("Type");
+        ImGui::TableSetupColumn("GPU ms");
         ImGui::TableSetupColumn("Reads");
         ImGui::TableSetupColumn("Writes");
         ImGui::TableSetupColumn("State");
         ImGui::TableSetupColumn("Origin");
         ImGui::TableHeadersRow();
-        for (const PRenderGraphPassInfo& Pass : Pool.GetPasses())
+        for (int32 Index = 0; Index < Pool.GetPasses().Num(); ++Index)
         {
+            const PRenderGraphPassInfo& Pass = Pool.GetPasses()[Index];
+            ImGui::TableNextColumn();
+            ImGui::PushID(Index);
+            bool bEnabled = Pool.IsPassEnabled(Pass.Name);
+            if (ImGui::Checkbox("##Enabled", &bEnabled))
+            {
+                Pool.SetPassEnabled(Pass.Name, bEnabled);
+            }
+            ImGui::PopID();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(Pass.Name.ToString().CStr());
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(GetTypeName(Pass.Type));
+            ImGui::TableNextColumn();
+            if (Pass.GpuMilliseconds >= 0.0f)
+            {
+                ImGui::Text("%.3f", Pass.GpuMilliseconds);
+            }
+            else
+            {
+                ImGui::TextUnformatted("-");
+            }
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(JoinNames(Pass.Reads).CStr());
             ImGui::TableNextColumn();
@@ -324,6 +364,7 @@ void PDebugUi::DrawRenderGraph(const PEngine& Engine)
         }
         ImGui::EndTable();
     }
+    ImGui::Text("Total: %.3f ms", GetTotalGpuMilliseconds(Pool.GetPasses()));
 }
 
 void PDebugUi::DrawShaderErrors(PEngine& Engine)

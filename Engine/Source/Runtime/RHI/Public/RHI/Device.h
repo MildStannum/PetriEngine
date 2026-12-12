@@ -22,6 +22,7 @@ struct D3D12_GPU_DESCRIPTOR_HANDLE;
 struct ID3D12CommandAllocator;
 struct ID3D12DescriptorHeap;
 struct ID3D12Device10;
+struct ID3D12QueryHeap;
 struct ID3D12RootSignature;
 struct IDXGIAdapter4;
 struct IDXGIFactory7;
@@ -68,6 +69,9 @@ public:
     // 32-bit values that PCommandList::SetDrawConstants() can set.
     static constexpr int32 DrawConstantCount = 8;
 
+    // For each frame.
+    static constexpr int32 MaxTimestampCount = 256;
+
     explicit PDevice(const PDeviceDesc& Desc);
     ~PDevice();
 
@@ -82,6 +86,12 @@ public:
 
     // From 0 to FrameCount - 1.
     int32 GetFrameIndex() const;
+
+    // Of the frame recorded FrameCount frames ago. Call them between BeginFrame() and EndFrame().
+    int32 GetTimestampCount() const;
+
+    // Index is what PCommandList::WriteTimestamp() returned in that frame. Only the difference of two has a meaning.
+    double GetTimestampSeconds(int32 Index) const;
 
     // Create and destroy resources only on the thread that runs the frames.
     PTextureHandle CreateTexture(const PTextureDesc& Desc, PStringView Name);
@@ -157,6 +167,10 @@ private:
 
         PUniquePtr<PUploadAllocator> UploadAllocator;
 
+        // The CPU reads the timestamps from here after the GPU finishes the frame.
+        PComPtr<ID3D12Resource> TimestampBuffer;
+        int32 TimestampCount = 0;
+
         // Destroyed resources that the GPU may still use.
         PArray<PTexture> PendingTextures;
         PArray<PBuffer> PendingBuffers;
@@ -171,6 +185,10 @@ private:
     void RegisterDebugCallback();
     void UnregisterDebugCallback();
     void CreateFrames();
+    void CreateTimestampQueries();
+
+    // Copies the results of the frame to Timestamps. The GPU must have finished the frame.
+    void ReadTimestamps(PFrame& Frame);
 
     // Creates the views for an existing resource and adds it to the pool.
     PTextureHandle AddTexture(PComPtr<ID3D12Resource> Resource, const PTextureDesc& Desc, PStringView Name);
@@ -205,6 +223,13 @@ private:
     PHandlePool<PGraphicsPipeline> Pipelines;
     PHandlePool<PComputePipeline> ComputePipelines;
     PFrame Frames[FrameCount];
+
+    // One is enough, because each frame copies its results out before the next one starts on the GPU.
+    PComPtr<ID3D12QueryHeap> TimestampHeap;
+    uint64 TimestampFrequency = 1;
+
+    // In ticks. See GetTimestampCount().
+    PArray<uint64> Timestamps;
     int32 FrameIndex = 0;
 
     // Counts BeginFrame() calls.

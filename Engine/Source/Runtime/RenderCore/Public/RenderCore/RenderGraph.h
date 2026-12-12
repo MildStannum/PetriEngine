@@ -137,6 +137,7 @@ private:
     bool bSkipped = false;
     bool bUsed = false;
     bool bReplaced = false;
+    bool bDisabled = false;
 
     // False for a pass added by a function that replaces or follows a pass with the same name.
     bool bExtendable = true;

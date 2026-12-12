@@ -5,9 +5,9 @@
 #include "Core/CoreTypes.h"
 #include "Core/Misc/Name.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "RHI/Device.h"
 #include "RHI/Texture.h"
 
-class PDevice;
 class PPipelineCache;
 
 enum class PRenderGraphPassType : uint8
@@ -38,6 +38,12 @@ struct PRenderGraphPassInfo
     // The function of PRenderExtensions::ReplacePass() ran instead.
     bool bReplaced = false;
 
+    // Turned off with PRenderGraphPool::SetPassEnabled().
+    bool bDisabled = false;
+
+    // Average time of the passes with this name on the GPU. Negative if the pass does not run or there is none yet.
+    float GpuMilliseconds = -1.0f;
+
     // What added the pass: "hook <name>", "after <pass>" or "replaces <pass>". Empty for the frame itself.
     PString Origin;
 };
@@ -47,6 +53,9 @@ class PRenderGraphPool
 {
 public:
     static constexpr int32 UnusedFrameLimit = 8;
+
+    // Seconds between the changes of the GPU times, which are the average of the time between.
+    static constexpr double GpuTimePeriod = 0.5;
 
     // All must outlive the pool.
     PRenderGraphPool(PDevice& InDevice, PShaderLibrary& ShaderLibrary, PPipelineCache& InPipelineCache);
@@ -59,6 +68,10 @@ public:
 
     // Call once per frame after PRenderGraph::Execute(). Destroys textures no graph used for UnusedFrameLimit frames.
     void EndFrame();
+
+    // A pass that is off does not run, and the names it writes keep meaning the textures before it. Not saved.
+    void SetPassEnabled(PName PassName, bool bEnabled);
+    bool IsPassEnabled(PName PassName) const;
 
     int32 GetTextureCount() const;
 
@@ -83,6 +96,29 @@ private:
         friend bool operator==(const PReportedError&, const PReportedError&) = default;
     };
 
+    // Where a pass wrote its timestamps.
+    struct PPassTimestamps
+    {
+        PName PassName;
+        int32 BeginIndex = 0;
+        int32 EndIndex = 0;
+    };
+
+    struct PPassGpuTime
+    {
+        PName PassName;
+
+        // Average of the last period. Negative in the first one.
+        float Milliseconds = -1.0f;
+
+        // Since the period started.
+        double Seconds = 0.0;
+        int32 FrameCount = 0;
+
+        // The pass is in the frame that is being added.
+        bool bInFrame = false;
+    };
+
     // The texture may hold anything.
     PTextureHandle AcquireTexture(const PTextureDesc& Desc, PName Name);
 
@@ -92,6 +128,15 @@ private:
     // Returns true only the first time for the same names. Either may be empty.
     bool MarkReported(PName PassName, PName TextureName);
 
+    // Call once per frame before AddTimestamps(). Adds the times of the frame that the GPU finished last.
+    void UpdateGpuTimes();
+
+    // Indices are the results of PCommandList::WriteTimestamp().
+    void AddTimestamps(PName PassName, int32 BeginIndex, int32 EndIndex);
+
+    // Negative if there is none yet.
+    float GetGpuMilliseconds(PName PassName) const;
+
     PDevice& Device;
     PPipelineCache& PipelineCache;
 
@@ -100,4 +145,11 @@ private:
     PArray<PPooledTexture> Textures;
     PArray<PRenderGraphPassInfo> Passes;
     PArray<PReportedError> ReportedErrors;
+    PArray<PName> DisabledPasses;
+
+    // For each PDevice::GetFrameIndex(), because the results come PDevice::FrameCount frames later.
+    PArray<PPassTimestamps> Timestamps[PDevice::FrameCount];
+    PArray<PPassGpuTime> GpuTimes;
+    double GpuTimeStart = 0.0;
+    bool bTimestampLimitReported = false;
 };

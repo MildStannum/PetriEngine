@@ -14,6 +14,7 @@
 #include "UploadAllocator.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <utility>
 
 #pragma comment(lib, "d3d12.lib")
@@ -364,6 +365,7 @@ PDevice::PDevice(const PDeviceDesc& Desc)
         *this, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, DepthStencilDescriptorCount, false, "Depth Stencil Descriptor Heap");
     RootSignature = PRootSignature::Create(Device.Get());
     CreateFrames();
+    CreateTimestampQueries();
 }
 
 PDevice::~PDevice()
@@ -373,8 +375,10 @@ PDevice::~PDevice()
     {
         ReleasePendingResources(Frame);
         Frame.UploadAllocator.Reset();
+        Frame.TimestampBuffer.Reset();
         Frame.Allocator.Reset();
     }
+    TimestampHeap.Reset();
     Textures.ForEach(
         [](const PTexture& Texture)
         {
@@ -433,6 +437,7 @@ PCommandList& PDevice::BeginFrame()
     GraphicsQueue->WaitForFence(Frame.FenceValue);
     ReleasePendingResources(Frame);
     Frame.UploadAllocator->Reset();
+    ReadTimestamps(Frame);
 
     PE_CHECK_HR(Frame.Allocator->Reset());
     CommandList->Reset(Frame.Allocator.Get());
@@ -445,13 +450,34 @@ void PDevice::EndFrame()
     PE_ASSERT(bInFrame);
     bInFrame = false;
 
+    PFrame& Frame = Frames[FrameIndex];
+    if (Frame.TimestampCount > 0)
+    {
+        CommandList->GetNative()->ResolveQueryData(
+            TimestampHeap.Get(),
+            D3D12_QUERY_TYPE_TIMESTAMP,
+            0,
+            static_cast<uint32>(Frame.TimestampCount),
+            Frame.TimestampBuffer.Get(),
+            0);
+    }
     CommandList->Close();
-    Frames[FrameIndex].FenceValue = GraphicsQueue->Execute(*CommandList);
+    Frame.FenceValue = GraphicsQueue->Execute(*CommandList);
 }
 
 int32 PDevice::GetFrameIndex() const
 {
     return FrameIndex;
+}
+
+int32 PDevice::GetTimestampCount() const
+{
+    return Timestamps.Num();
+}
+
+double PDevice::GetTimestampSeconds(int32 Index) const
+{
+    return static_cast<double>(Timestamps[Index]) / static_cast<double>(TimestampFrequency);
 }
 
 PTextureHandle PDevice::CreateTexture(const PTextureDesc& Desc, PStringView Name)
@@ -824,10 +850,7 @@ void PDevice::SelectAdapter()
         }
         PE_LOG(LogRHI, Info, "Skipped adapter {}: {}", PWideString::ToUtf8(Desc.Description), Reason);
     }
-    PE_LOG(
-        LogRHI,
-        Fatal,
-        "No adapter supports feature level 12_0, shader model 6.6, resource binding tier 3, and enhanced barriers");
+    PE_LOG(LogRHI, Fatal, "No adapter meets the requirements. The log above has the reason for each one.");
 }
 
 void PDevice::RegisterDebugCallback()
@@ -869,6 +892,61 @@ void PDevice::CreateFrames()
         Allocator->SetName(PWideString(PString::Format("Frame {} Allocator", Index)).CStr());
         Frames[Index].UploadAllocator = PUniquePtr<PUploadAllocator>::Make(*this);
     }
+}
+
+void PDevice::CreateTimestampQueries()
+{
+    PE_CHECK_HR(GraphicsQueue->GetNative()->GetTimestampFrequency(&TimestampFrequency));
+
+    D3D12_QUERY_HEAP_DESC HeapDesc = {};
+    HeapDesc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+    HeapDesc.Count = MaxTimestampCount;
+    PE_CHECK_HR(Device->CreateQueryHeap(&HeapDesc, IID_PPV_ARGS(TimestampHeap.GetAddressOf())));
+    TimestampHeap->SetName(L"Timestamp Query Heap");
+
+    D3D12_HEAP_PROPERTIES HeapProperties = {};
+    HeapProperties.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC1 BufferDesc = {};
+    BufferDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    BufferDesc.Width = MaxTimestampCount * sizeof(uint64);
+    BufferDesc.Height = 1;
+    BufferDesc.DepthOrArraySize = 1;
+    BufferDesc.MipLevels = 1;
+    BufferDesc.SampleDesc.Count = 1;
+    BufferDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    for (int32 Index = 0; Index < FrameCount; ++Index)
+    {
+        PComPtr<ID3D12Resource>& Buffer = Frames[Index].TimestampBuffer;
+        PE_CHECK_HR(Device->CreateCommittedResource3(
+            &HeapProperties,
+            D3D12_HEAP_FLAG_NONE,
+            &BufferDesc,
+            D3D12_BARRIER_LAYOUT_UNDEFINED,
+            nullptr,
+            nullptr,
+            0,
+            nullptr,
+            IID_PPV_ARGS(Buffer.GetAddressOf())));
+        Buffer->SetName(PWideString(PString::Format("Frame {} Timestamps", Index)).CStr());
+    }
+}
+
+void PDevice::ReadTimestamps(PFrame& Frame)
+{
+    Timestamps.SetNum(Frame.TimestampCount);
+    if (Frame.TimestampCount == 0)
+    {
+        return;
+    }
+
+    const uint64 Size = static_cast<uint64>(Frame.TimestampCount) * sizeof(uint64);
+    const D3D12_RANGE ReadRange = {0, Size};
+    const D3D12_RANGE WrittenRange = {0, 0};
+    void* Data = nullptr;
+    PE_CHECK_HR(Frame.TimestampBuffer->Map(0, &ReadRange, &Data));
+    std::memcpy(Timestamps.GetData(), Data, Size);
+    Frame.TimestampBuffer->Unmap(0, &WrittenRange);
+    Frame.TimestampCount = 0;
 }
 
 PTextureHandle PDevice::AddTexture(PComPtr<ID3D12Resource> Resource, const PTextureDesc& Desc, PStringView Name)

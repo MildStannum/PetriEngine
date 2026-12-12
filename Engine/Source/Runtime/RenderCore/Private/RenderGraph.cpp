@@ -220,12 +220,18 @@ void PRenderGraph::Execute(PCommandList& CommandList)
 {
     PE_ASSERT(!bExecuted);
     bExecuted = true;
+    Pool.UpdateGpuTimes();
 
     for (const PUniquePtr<PRenderGraphPass>& Pass : Passes)
     {
         PE_ASSERT(Pass->Function);
         if (Pass->bReplaced)
         {
+            continue;
+        }
+        if (!Pool.IsPassEnabled(Pass->Name))
+        {
+            Pass->bDisabled = true;
             continue;
         }
         PE_ASSERT(!Pass->Writes.IsEmpty());
@@ -459,7 +465,7 @@ void PRenderGraph::FindUsedPasses()
     for (int32 Index = Passes.Num() - 1; Index >= 0; --Index)
     {
         PRenderGraphPass& Pass = *Passes[Index];
-        if (Pass.bSkipped || Pass.bReplaced)
+        if (Pass.bSkipped || Pass.bReplaced || Pass.bDisabled)
         {
             continue;
         }
@@ -561,6 +567,8 @@ void PRenderGraph::BindTargets(const PRenderGraphPass& Pass, PCommandList& Comma
 void PRenderGraph::RunPass(int32 PassIndex, PCommandList& CommandList)
 {
     const PRenderGraphPass& Pass = *Passes[PassIndex];
+    CommandList.BeginMarker(Pass.Name.ToString());
+    const int32 BeginIndex = CommandList.WriteTimestamp();
 
     // A texture is always written before it is read, so only writes can need a new one.
     for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
@@ -615,6 +623,10 @@ void PRenderGraph::RunPass(int32 PassIndex, PCommandList& CommandList)
         CommandList.Draw(3);
     }
 
+    const int32 EndIndex = CommandList.WriteTimestamp();
+    CommandList.EndMarker();
+    Pool.AddTimestamps(Pass.Name, BeginIndex, EndIndex);
+
     for (PGraphTexture& Texture : Textures)
     {
         if (Texture.LastPass == PassIndex)
@@ -646,7 +658,12 @@ void PRenderGraph::UpdatePassInfos()
         }
         Info.bSkipped = Pass->bSkipped;
         Info.bReplaced = Pass->bReplaced;
-        Info.bCulled = !Pass->bSkipped && !Pass->bReplaced && !Pass->bUsed;
+        Info.bDisabled = Pass->bDisabled;
+        Info.bCulled = !Pass->bSkipped && !Pass->bReplaced && !Pass->bDisabled && !Pass->bUsed;
+        if (Pass->bUsed)
+        {
+            Info.GpuMilliseconds = Pool.GetGpuMilliseconds(Pass->Name);
+        }
         if (!Pass->OriginName.IsNone())
         {
             Info.Origin = PString::Format("{} {}", Pass->OriginType, Pass->OriginName);

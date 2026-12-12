@@ -258,6 +258,34 @@ void PCommandList::DrawIndexed(int32 IndexCount, int32 InstanceCount, int32 Firs
     List->DrawIndexedInstanced(IndexCount, InstanceCount, FirstIndex, BaseVertex, 0);
 }
 
+void PCommandList::BeginMarker(PStringView Name)
+{
+    // PIX and RenderDoc read metadata 0 as UTF-16 text.
+    constexpr uint32 Utf16Metadata = 0;
+    const PWideString WideName(Name);
+    const uint32 Size = static_cast<uint32>((WideName.Length() + 1) * sizeof(wchar_t));
+    List->BeginEvent(Utf16Metadata, WideName.CStr(), Size);
+    ++MarkerDepth;
+}
+
+void PCommandList::EndMarker()
+{
+    PE_ASSERT(MarkerDepth > 0);
+    --MarkerDepth;
+    List->EndEvent();
+}
+
+int32 PCommandList::WriteTimestamp()
+{
+    int32& Count = Device.Frames[Device.FrameIndex].TimestampCount;
+    if (Count == PDevice::MaxTimestampCount)
+    {
+        return IndexNone;
+    }
+    List->EndQuery(Device.TimestampHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, static_cast<uint32>(Count));
+    return Count++;
+}
+
 ID3D12GraphicsCommandList7* PCommandList::GetNative() const
 {
     return List.Get();
@@ -270,6 +298,7 @@ void PCommandList::Reset(ID3D12CommandAllocator* Allocator)
 
 void PCommandList::Close()
 {
+    PE_ASSERT(MarkerDepth == 0);
     PE_CHECK_HR(List->Close());
 }
 

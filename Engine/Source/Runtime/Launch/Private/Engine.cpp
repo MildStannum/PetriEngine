@@ -164,7 +164,7 @@ PRenderExtensions& PEngine::GetRenderExtensions()
     return *RenderExtensions;
 }
 
-const PRenderGraphPool& PEngine::GetRenderGraphPool() const
+PRenderGraphPool& PEngine::GetRenderGraphPool()
 {
     return *RenderGraphPool;
 }
@@ -225,7 +225,9 @@ void PEngine::RenderFrame(PApplication& Application)
     RenderGraphPool->EndFrame();
 
     List.Transition(BackBuffer, PTextureState::RenderTarget);
+    List.BeginMarker("ImGui");
     Gui->Render(List, BackBuffer);
+    List.EndMarker();
     List.Transition(BackBuffer, PTextureState::Common);
     Device->EndFrame();
 }

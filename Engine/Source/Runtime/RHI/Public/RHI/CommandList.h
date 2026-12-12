@@ -78,6 +78,14 @@ public:
     void Draw(int32 VertexCount, int32 InstanceCount = 1, int32 FirstVertex = 0);
     void DrawIndexed(int32 IndexCount, int32 InstanceCount = 1, int32 FirstIndex = 0, int32 BaseVertex = 0);
 
+    // Graphics debuggers show the commands until EndMarker() under the name. Markers can nest.
+    void BeginMarker(PStringView Name);
+    void EndMarker();
+
+    // Records when the GPU reaches this point. Returns the index for PDevice::GetTimestampSeconds(), or IndexNone if
+    // the frame already has PDevice::MaxTimestampCount.
+    int32 WriteTimestamp();
+
     ID3D12GraphicsCommandList7* GetNative() const;
 
 private:
@@ -90,4 +98,7 @@ private:
 
     PDevice& Device;
     PComPtr<ID3D12GraphicsCommandList7> List;
+
+    // Markers without EndMarker() yet.
+    int32 MarkerDepth = 0;
 };

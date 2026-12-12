@@ -55,7 +55,7 @@ public:
 
     // Register hooks and passes here in PApplication::Initialize(). See Launch/FrameNames.h for the names.
     PRenderExtensions& GetRenderExtensions();
-    const PRenderGraphPool& GetRenderGraphPool() const;
+    PRenderGraphPool& GetRenderGraphPool();
 
 private:
     void RunFrames(PApplication& Application);
