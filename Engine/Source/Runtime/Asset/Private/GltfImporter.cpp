@@ -1,0 +1,569 @@
+// fastgltf does not compile cleanly with /W4. It comes first, because C4244 is reported in a standard header, which
+// sets its own warning level.
+#pragma warning(push, 0)
+#pragma warning(disable : 4244)
+#include <fastgltf/core.hpp>
+#include <fastgltf/tools.hpp>
+#pragma warning(pop)
+
+#include "Asset/GltfImporter.h"
+
+#include "Asset/AssetLog.h"
+#include "Asset/MeshData.h"
+#include "Core/Containers/Map.h"
+#include "Core/Platform/FileSystem.h"
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <span>
+#include <utility>
+#include <variant>
+
+namespace
+{
+constexpr float CentimetersPerMeter = 100.0f;
+
+constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization;
+constexpr const char* SupportedExtensionNames[] = {"KHR_mesh_quantization"};
+
+PStringView ToView(std::string_view Text)
+{
+    return PStringView(Text.data(), static_cast<int32>(Text.size()));
+}
+
+// glTF has +Z forward, +Y up and -X right. The engine has +X forward, +Z up and +Y right. This is a mirror.
+PVector3 ToEngineAxes(float X, float Y, float Z)
+{
+    return {Z, -X, Y};
+}
+
+// The JSON of a .gltf or a .glb.
+PStringView GetJsonText(const PArray<uint8>& Bytes)
+{
+    constexpr int32 LengthOffset = 12;
+    constexpr int32 JsonOffset = 20;
+    const char* Text = reinterpret_cast<const char*>(Bytes.GetData());
+    if (Bytes.Num() < JsonOffset || !PStringView(Text, Bytes.Num()).StartsWith("glTF"))
+    {
+        return PStringView(Text, Bytes.Num());
+    }
+    uint32 Length = 0;
+    std::memcpy(&Length, Bytes.GetData() + LengthOffset, sizeof(Length));
+    return PStringView(Text + JsonOffset, static_cast<int32>(std::min<int64>(Length, Bytes.Num() - JsonOffset)));
+}
+
+// fastgltf does not tell which extensions are missing.
+PString GetUnsupportedExtensions(const PArray<uint8>& Bytes)
+{
+    PString Names;
+    const PResult<PJsonValue> Json = PJson::Parse(GetJsonText(Bytes));
+    if (!Json.IsOk())
+    {
+        return Names;
+    }
+    const PJsonValue& Required = Json.GetValue()["extensionsRequired"];
+    for (int32 Index = 0; Required.IsArray() && Index < Required.Num(); ++Index)
+    {
+        const PString Name = Required[Index].GetString();
+        bool bSupported = false;
+        for (const char* Supported : SupportedExtensionNames)
+        {
+            bSupported |= Name == Supported;
+        }
+        if (!bSupported)
+        {
+            Names += Names.IsEmpty() ? "" : ", ";
+            Names += Name;
+        }
+    }
+    return Names;
+}
+
+// The bytes of the .bin files. The asset points into them.
+struct PExternalBuffers
+{
+    PArray<PArray<uint8>> Bytes;
+    PArray<PPath> Files;
+};
+
+// The LoadExternalBuffers option of fastgltf would drop the paths of the files.
+PResult<void> LoadExternalBuffers(const PPath& SourceFile, fastgltf::Asset& Asset, PExternalBuffers& OutBuffers)
+{
+    for (fastgltf::Buffer& Buffer : Asset.buffers)
+    {
+        const fastgltf::sources::URI* Source = std::get_if<fastgltf::sources::URI>(&Buffer.data);
+        if (!Source)
+        {
+            continue;
+        }
+        if (!Source->uri->isLocalPath())
+        {
+            return PError{PString::Format("A buffer is not a local file: {}", ToView(Source->uri->string()))};
+        }
+        const std::u8string Text = Source->uri->fspath().u8string();
+        const PStringView RelativePath(reinterpret_cast<const char*>(Text.data()), static_cast<int32>(Text.size()));
+        const PPath File = (SourceFile.GetParent() / PPath(RelativePath)).GetNormalized();
+
+        PResult<PArray<uint8>> Read = PFileSystem::ReadBytes(File);
+        if (!Read.IsOk())
+        {
+            return PError{Read.GetError()};
+        }
+        const PArray<uint8>& Bytes = OutBuffers.Bytes.Emplace(std::move(Read.GetValue()));
+        const size_t Size = static_cast<size_t>(Bytes.Num());
+        if (Size < Buffer.byteLength)
+        {
+            return PError{PString::Format("{} has {} bytes instead of {}", File, Size, Buffer.byteLength)};
+        }
+        if (!OutBuffers.Files.Contains(File))
+        {
+            OutBuffers.Files.Add(File);
+        }
+        const std::span<const std::byte> View(reinterpret_cast<const std::byte*>(Bytes.GetData()), Size);
+        Buffer.data = fastgltf::sources::ByteView{View};
+    }
+    return {};
+}
+
+template <typename SourceType, typename T, typename ConvertType>
+void AppendValues(
+    const fastgltf::Asset& Asset, const fastgltf::Accessor& Accessor, PArray<T>& OutItems, ConvertType Convert)
+{
+    const int32 First = OutItems.Num();
+    OutItems.SetNum(First + static_cast<int32>(Accessor.count));
+    T* Next = OutItems.GetData() + First;
+    fastgltf::iterateAccessor<SourceType>(
+        Asset,
+        Accessor,
+        [&Next, &Convert](const SourceType& Value)
+        {
+            *Next++ = Convert(Value);
+        });
+}
+
+template <typename T>
+void AppendCopies(PArray<T>& OutItems, int32 Count, const T& Value)
+{
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        OutItems.Add(Value);
+    }
+}
+
+const fastgltf::Accessor*
+FindAttribute(const fastgltf::Asset& Asset, const fastgltf::Primitive& Primitive, std::string_view Name)
+{
+    const auto Found = Primitive.findAttribute(Name);
+    return Found != Primitive.attributes.end() ? &Asset.accessors[Found->accessorIndex] : nullptr;
+}
+
+class PMeshBuilder
+{
+public:
+    PMeshBuilder(const fastgltf::Asset& InAsset, const fastgltf::Mesh& InSource, const PString& InLogName)
+        : Asset(InAsset),
+          Source(InSource),
+          LogName(InLogName)
+    {
+    }
+
+    // A mesh without triangles has no sections.
+    PResult<PMeshData> Build()
+    {
+        for (const fastgltf::Primitive& Primitive : Source.primitives)
+        {
+            if (IsUsable(Primitive))
+            {
+                bHasTangents |= FindAttribute(Asset, Primitive, "TANGENT") != nullptr;
+                bHasTexCoords |= FindAttribute(Asset, Primitive, "TEXCOORD_0") != nullptr;
+                bHasColors |= FindAttribute(Asset, Primitive, "COLOR_0") != nullptr;
+            }
+        }
+        for (size_t Index = 0; Index < Source.primitives.size(); ++Index)
+        {
+            const fastgltf::Primitive& Primitive = Source.primitives[Index];
+            if (!IsUsable(Primitive))
+            {
+                PE_LOG(LogAsset, Warning, "{}: Skipped primitive {}, which is not a triangle list", LogName, Index);
+                continue;
+            }
+            const PResult<void> Added = AddPrimitive(Primitive);
+            if (!Added.IsOk())
+            {
+                return PError{PString::Format("{}, primitive {}: {}", LogName, Index, Added.GetError())};
+            }
+        }
+        if (bComputedNormals)
+        {
+            PE_LOG(LogAsset, Warning, "{}: Computed smooth normals, because the source has none", LogName);
+        }
+        ComputeBounds();
+        return std::move(Mesh);
+    }
+
+private:
+    bool IsUsable(const fastgltf::Primitive& Primitive) const
+    {
+        return Primitive.type == fastgltf::PrimitiveType::Triangles && FindAttribute(Asset, Primitive, "POSITION");
+    }
+
+    PResult<void> AddPrimitive(const fastgltf::Primitive& Primitive)
+    {
+        const fastgltf::Accessor& Positions = *FindAttribute(Asset, Primitive, "POSITION");
+        const int32 FirstVertex = Mesh.Positions.Num();
+        if (Positions.count > static_cast<size_t>(INT32_MAX - FirstVertex))
+        {
+            return PError{"Too many vertices"};
+        }
+        for (const fastgltf::Attribute& Attribute : Primitive.attributes)
+        {
+            if (Asset.accessors[Attribute.accessorIndex].count != Positions.count)
+            {
+                return PError{PString::Format("{} and POSITION have different counts", ToView(Attribute.name))};
+            }
+        }
+
+        const int32 FirstIndex = Mesh.Indices.Num();
+        const PResult<void> Added = AddIndices(Primitive, static_cast<uint32>(Positions.count));
+        if (!Added.IsOk())
+        {
+            return Added;
+        }
+        AddVertices(Primitive, Positions);
+        if (!FindAttribute(Asset, Primitive, "NORMAL"))
+        {
+            ComputeNormals(FirstVertex, FirstIndex);
+        }
+
+        PMeshSection Section;
+        Section.MaterialSlot = GetSlotName(Primitive);
+        Section.FirstIndex = static_cast<uint32>(FirstIndex);
+        Section.IndexCount = static_cast<uint32>(Mesh.Indices.Num() - FirstIndex);
+        Mesh.Sections.Add(std::move(Section));
+        return {};
+    }
+
+    // Call it before the vertices of the primitive are added.
+    PResult<void> AddIndices(const fastgltf::Primitive& Primitive, uint32 VertexCount)
+    {
+        const fastgltf::Accessor* Accessor = nullptr;
+        if (Primitive.indicesAccessor.has_value())
+        {
+            Accessor = &Asset.accessors[*Primitive.indicesAccessor];
+            if (Accessor->type != fastgltf::AccessorType::Scalar)
+            {
+                return PError{"The indices are not scalars"};
+            }
+        }
+
+        const int32 FirstIndex = Mesh.Indices.Num();
+        const size_t Count = Accessor ? Accessor->count : VertexCount;
+        if (Count % 3 != 0 || Count > static_cast<size_t>(INT32_MAX - FirstIndex))
+        {
+            return PError{PString::Format("{} indices cannot make triangles", Count)};
+        }
+        if (Accessor)
+        {
+            AppendValues<uint32>(
+                Asset,
+                *Accessor,
+                Mesh.Indices,
+                [](uint32 Index)
+                {
+                    return Index;
+                });
+        }
+        else
+        {
+            for (uint32 Index = 0; Index < VertexCount; ++Index)
+            {
+                Mesh.Indices.Add(Index);
+            }
+        }
+
+        const uint32 FirstVertex = static_cast<uint32>(Mesh.Positions.Num());
+        for (int32 Index = FirstIndex; Index < Mesh.Indices.Num(); ++Index)
+        {
+            if (Mesh.Indices[Index] >= VertexCount)
+            {
+                return PError{PString::Format("The index {} is out of {} vertices", Mesh.Indices[Index], VertexCount)};
+            }
+            Mesh.Indices[Index] += FirstVertex;
+        }
+
+        // The mirror turned the triangles around.
+        for (int32 Index = FirstIndex; Index < Mesh.Indices.Num(); Index += 3)
+        {
+            std::swap(Mesh.Indices[Index + 1], Mesh.Indices[Index + 2]);
+        }
+        return {};
+    }
+
+    void AddVertices(const fastgltf::Primitive& Primitive, const fastgltf::Accessor& Positions)
+    {
+        using namespace fastgltf::math;
+
+        const int32 Count = static_cast<int32>(Positions.count);
+        AppendValues<fvec3>(
+            Asset,
+            Positions,
+            Mesh.Positions,
+            [](const fvec3& Value)
+            {
+                return ToEngineAxes(Value.x(), Value.y(), Value.z()) * CentimetersPerMeter;
+            });
+
+        if (const fastgltf::Accessor* Normals = FindAttribute(Asset, Primitive, "NORMAL"))
+        {
+            AppendValues<fvec3>(
+                Asset,
+                *Normals,
+                Mesh.Normals,
+                [](const fvec3& Value)
+                {
+                    return ToEngineAxes(Value.x(), Value.y(), Value.z());
+                });
+        }
+
+        if (const fastgltf::Accessor* Tangents = FindAttribute(Asset, Primitive, "TANGENT"))
+        {
+            AppendValues<fvec4>(
+                Asset,
+                *Tangents,
+                Mesh.Tangents,
+                [](const fvec4& Value)
+                {
+                    // The mirror flips the cross product that makes the bitangent.
+                    const PVector3 Direction = ToEngineAxes(Value.x(), Value.y(), Value.z());
+                    return PVector4{Direction.X, Direction.Y, Direction.Z, -Value.w()};
+                });
+        }
+        else if (bHasTangents)
+        {
+            AppendCopies(Mesh.Tangents, Count, PVector4{1.0f, 0.0f, 0.0f, 1.0f});
+        }
+
+        if (const fastgltf::Accessor* TexCoords = FindAttribute(Asset, Primitive, "TEXCOORD_0"))
+        {
+            AppendValues<fvec2>(
+                Asset,
+                *TexCoords,
+                Mesh.TexCoords,
+                [](const fvec2& Value)
+                {
+                    return PVector2{Value.x(), Value.y()};
+                });
+        }
+        else if (bHasTexCoords)
+        {
+            AppendCopies(Mesh.TexCoords, Count, PVector2());
+        }
+
+        const fastgltf::Accessor* Colors = FindAttribute(Asset, Primitive, "COLOR_0");
+        if (Colors && Colors->type == fastgltf::AccessorType::Vec3)
+        {
+            AppendValues<fvec3>(
+                Asset,
+                *Colors,
+                Mesh.Colors,
+                [](const fvec3& Value)
+                {
+                    return PLinearColor{Value.x(), Value.y(), Value.z(), 1.0f};
+                });
+        }
+        else if (Colors)
+        {
+            AppendValues<fvec4>(
+                Asset,
+                *Colors,
+                Mesh.Colors,
+                [](const fvec4& Value)
+                {
+                    return PLinearColor{Value.x(), Value.y(), Value.z(), Value.w()};
+                });
+        }
+        else if (bHasColors)
+        {
+            AppendCopies(Mesh.Colors, Count, PLinearColor{1.0f, 1.0f, 1.0f, 1.0f});
+        }
+    }
+
+    // For the vertices and triangles from these to the end.
+    void ComputeNormals(int32 FirstVertex, int32 FirstIndex)
+    {
+        bComputedNormals = true;
+        Mesh.Normals.SetNum(Mesh.Positions.Num());
+        for (int32 Index = FirstIndex; Index < Mesh.Indices.Num(); Index += 3)
+        {
+            const uint32* Triangle = &Mesh.Indices[Index];
+            const PVector3& Origin = Mesh.Positions[static_cast<int32>(Triangle[0])];
+            const PVector3 EdgeA = Mesh.Positions[static_cast<int32>(Triangle[1])] - Origin;
+            const PVector3 EdgeB = Mesh.Positions[static_cast<int32>(Triangle[2])] - Origin;
+
+            // Its length is twice the area.
+            const PVector3 Normal = PVector3::Cross(EdgeA, EdgeB);
+            for (int32 Corner = 0; Corner < 3; ++Corner)
+            {
+                Mesh.Normals[static_cast<int32>(Triangle[Corner])] += Normal;
+            }
+        }
+        for (int32 Vertex = FirstVertex; Vertex < Mesh.Normals.Num(); ++Vertex)
+        {
+            // GetNormalized() gives zero for tiny triangles.
+            PVector3& Normal = Mesh.Normals[Vertex];
+            const float Length = Normal.GetLength();
+            Normal = Length > 0.0f ? Normal / Length : PVector3::Up;
+        }
+    }
+
+    void ComputeBounds()
+    {
+        if (Mesh.Positions.IsEmpty())
+        {
+            return;
+        }
+        Mesh.BoundsMin = Mesh.Positions[0];
+        Mesh.BoundsMax = Mesh.Positions[0];
+        for (const PVector3& Position : Mesh.Positions)
+        {
+            Mesh.BoundsMin.X = std::min(Mesh.BoundsMin.X, Position.X);
+            Mesh.BoundsMin.Y = std::min(Mesh.BoundsMin.Y, Position.Y);
+            Mesh.BoundsMin.Z = std::min(Mesh.BoundsMin.Z, Position.Z);
+            Mesh.BoundsMax.X = std::max(Mesh.BoundsMax.X, Position.X);
+            Mesh.BoundsMax.Y = std::max(Mesh.BoundsMax.Y, Position.Y);
+            Mesh.BoundsMax.Z = std::max(Mesh.BoundsMax.Z, Position.Z);
+        }
+    }
+
+    PString GetSlotName(const fastgltf::Primitive& Primitive) const
+    {
+        if (!Primitive.materialIndex.has_value())
+        {
+            return "Default";
+        }
+        const size_t Index = *Primitive.materialIndex;
+        const auto& Name = Asset.materials[Index].name;
+        return Name.empty() ? PString::Format("Material_{}", Index) : PString(ToView(Name));
+    }
+
+    const fastgltf::Asset& Asset;
+    const fastgltf::Mesh& Source;
+    const PString& LogName;
+    PMeshData Mesh;
+    bool bHasTangents = false;
+    bool bHasTexCoords = false;
+    bool bHasColors = false;
+    bool bComputedNormals = false;
+};
+
+// Each name appears once.
+PArray<PString> MakeMeshNames(const fastgltf::Asset& Asset)
+{
+    PArray<PString> Names;
+    PMap<PString, int32> Used;
+    for (size_t Index = 0; Index < Asset.meshes.size(); ++Index)
+    {
+        const auto& SourceName = Asset.meshes[Index].name;
+        PString Name = SourceName.empty() ? PString::Format("Mesh_{}", Index) : PString(ToView(SourceName));
+        while (Used.Contains(Name))
+        {
+            Name += PString::Format("_{}", Index);
+        }
+        Used.Add(Name, static_cast<int32>(Index));
+        Names.Add(std::move(Name));
+    }
+    return Names;
+}
+}
+
+PName PGltfImporter::GetName() const
+{
+    return "Gltf";
+}
+
+int32 PGltfImporter::GetVersion() const
+{
+    return (Version << 16) | static_cast<int32>(PMeshData::FormatVersion);
+}
+
+PArray<PString> PGltfImporter::GetExtensions() const
+{
+    return {".glb", ".gltf"};
+}
+
+PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue&) const
+{
+    const PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(SourceFile);
+    if (!Bytes.IsOk())
+    {
+        return PError{Bytes.GetError()};
+    }
+    if (Bytes.GetValue().IsEmpty())
+    {
+        return PError{"The file is empty"};
+    }
+
+    const std::byte* Data = reinterpret_cast<const std::byte*>(Bytes.GetValue().GetData());
+    auto Getter = fastgltf::GltfDataBuffer::FromBytes(Data, static_cast<size_t>(Bytes.GetValue().Num()));
+    if (Getter.error() != fastgltf::Error::None)
+    {
+        return PError{PString(ToView(fastgltf::getErrorMessage(Getter.error())))};
+    }
+
+    // Meshes also load what they need, such as accessors and materials.
+    fastgltf::Parser Parser(SupportedExtensions);
+    auto Loaded = Parser.loadGltf(
+        Getter.get(), std::filesystem::path(), fastgltf::Options::None, fastgltf::Category::Meshes);
+    const fastgltf::Error LoadError = Loaded.error();
+    if (LoadError == fastgltf::Error::MissingExtensions || LoadError == fastgltf::Error::UnknownRequiredExtension)
+    {
+        const PString Names = GetUnsupportedExtensions(Bytes.GetValue());
+        return PError{PString::Format("It requires extensions that are not supported: {}", Names)};
+    }
+    if (LoadError != fastgltf::Error::None)
+    {
+        return PError{PString(ToView(fastgltf::getErrorMessage(LoadError)))};
+    }
+
+    fastgltf::Asset& Asset = Loaded.get();
+    PExternalBuffers Buffers;
+    const PResult<void> BuffersLoaded = LoadExternalBuffers(SourceFile, Asset, Buffers);
+    if (!BuffersLoaded.IsOk())
+    {
+        return PError{BuffersLoaded.GetError()};
+    }
+
+    // Needs the buffers, to check that the accessors are inside them.
+    const fastgltf::Error ValidateError = fastgltf::validate(Asset);
+    if (ValidateError != fastgltf::Error::None)
+    {
+        return PError{PString(ToView(fastgltf::getErrorMessage(ValidateError)))};
+    }
+
+    PImportResult Result;
+    Result.Dependencies = std::move(Buffers.Files);
+    const PArray<PString> Names = MakeMeshNames(Asset);
+    for (int32 Index = 0; Index < Names.Num(); ++Index)
+    {
+        const PString LogName = PString::Format("{}, mesh {}", SourceFile, Names[Index]);
+        const PResult<PMeshData> Mesh = PMeshBuilder(Asset, Asset.meshes[static_cast<size_t>(Index)], LogName).Build();
+        if (!Mesh.IsOk())
+        {
+            return PError{Mesh.GetError()};
+        }
+        if (Mesh.GetValue().Sections.IsEmpty())
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped, because it has no triangles", LogName);
+            continue;
+        }
+
+        PImportedAsset Imported;
+        Imported.Type = PMeshData::TypeName;
+        Imported.Name = Names[Index];
+        Imported.CacheExtension = PMeshData::CacheExtension;
+        Imported.Bytes = Mesh.GetValue().Serialize();
+        Result.Assets.Add(std::move(Imported));
+    }
+    return Result;
+}

@@ -1,0 +1,48 @@
+#pragma once
+
+#include "Core/Containers/Array.h"
+#include "Core/Containers/String.h"
+#include "Core/CoreTypes.h"
+#include "Core/Misc/Json.h"
+#include "Core/Misc/Name.h"
+#include "Core/Misc/Path.h"
+#include "Core/Result.h"
+
+struct PImportedAsset
+{
+    // No two assets of a source have the same type and name.
+    PName Type;
+    PString Name;
+
+    // The extension of the cache file, such as ".pmesh".
+    PString CacheExtension;
+
+    // The whole cache file.
+    PArray<uint8> Bytes;
+};
+
+struct PImportResult
+{
+    PArray<PImportedAsset> Assets;
+
+    // Files other than the source that were read, such as the .bin of a .gltf.
+    PArray<PPath> Dependencies;
+};
+
+// Turns a source file into assets. Has no state, so one instance imports every file.
+class PAssetImporter
+{
+public:
+    virtual ~PAssetImporter() = default;
+
+    // Goes to the .pmeta.
+    virtual PName GetName() const = 0;
+
+    // Changes when the same source would give different cache files, so it covers the versions of their formats too.
+    // Part of the cache key.
+    virtual int32 GetVersion() const = 0;
+
+    // With the dot, in lowercase.
+    virtual PArray<PString> GetExtensions() const = 0;
+    virtual PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const = 0;
+};

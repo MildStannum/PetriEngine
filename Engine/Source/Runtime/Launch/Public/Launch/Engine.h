@@ -9,6 +9,7 @@
 #include "Scene/Entity.h"
 
 class PApplication;
+class PAssetImportManager;
 class PAssetRegistry;
 class PDebugUi;
 class PDevice;
@@ -76,6 +77,7 @@ public:
 
     // Has the assets of the engine and the project from before PApplication::Initialize().
     PAssetRegistry& GetAssetRegistry();
+    PAssetImportManager& GetAssetImportManager();
 
     PScene& GetScene();
 
@@ -110,6 +112,7 @@ private:
     PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;
     PShaderHandle OutputShader;
+    PUniquePtr<PAssetImportManager> AssetImportManager;
     PUniquePtr<PAssetRegistry> AssetRegistry;
     PUniquePtr<PScene> Scene;
     PEntityHandle ViewCamera;

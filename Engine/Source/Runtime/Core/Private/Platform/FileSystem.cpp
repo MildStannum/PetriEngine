@@ -164,6 +164,21 @@ bool PFileSystem::IsDirectory(const PPath& Path)
     return std::filesystem::is_directory(Path.Storage, Error);
 }
 
+PResult<PFileInfo> PFileSystem::GetFileInfo(const PPath& Path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA Attributes = {};
+    if (!GetFileAttributesExW(Path.Storage.c_str(), GetFileExInfoStandard, &Attributes))
+    {
+        return MakeError("read", Path, GetLastError());
+    }
+
+    PFileInfo Info;
+    Info.Size = (static_cast<uint64>(Attributes.nFileSizeHigh) << 32) | Attributes.nFileSizeLow;
+    const FILETIME& Time = Attributes.ftLastWriteTime;
+    Info.ModifiedTime = static_cast<int64>((static_cast<uint64>(Time.dwHighDateTime) << 32) | Time.dwLowDateTime);
+    return Info;
+}
+
 PArray<PPath> PFileSystem::FindFiles(const PPath& Directory, PStringView Extension)
 {
     PArray<PPath> Files;

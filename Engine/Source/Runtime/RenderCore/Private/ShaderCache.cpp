@@ -1,5 +1,6 @@
 #include "ShaderCache.h"
 
+#include "Core/Misc/BinaryStream.h"
 #include "Core/Misc/Hash.h"
 #include "Core/Platform/FileSystem.h"
 #include "RenderCore/RenderCoreLog.h"
@@ -19,88 +20,7 @@ struct PCacheHeader
 };
 static_assert(sizeof(PCacheHeader) == 16);
 
-class PCacheWriter
-{
-public:
-    void Write(const void* Data, int32 Size)
-    {
-        const int32 Offset = Bytes.Num();
-        Bytes.SetNum(Offset + Size);
-        std::memcpy(Bytes.GetData() + Offset, Data, static_cast<size_t>(Size));
-    }
-
-    template <typename T>
-    void WriteValue(T Value)
-    {
-        Write(&Value, sizeof(Value));
-    }
-
-    void WriteText(PStringView Text)
-    {
-        WriteValue(static_cast<uint32>(Text.Length()));
-        Write(Text.GetData(), Text.Length());
-    }
-
-    PArray<uint8> Bytes;
-};
-
-// Every function returns false at the end of the data.
-class PCacheReader
-{
-public:
-    PCacheReader(const uint8* InData, int32 InSize) : Data(InData), Size(InSize)
-    {
-    }
-
-    template <typename T>
-    bool ReadValue(T& OutValue)
-    {
-        if (Size < static_cast<int32>(sizeof(T)))
-        {
-            return false;
-        }
-        std::memcpy(&OutValue, Data, sizeof(T));
-        Skip(sizeof(T));
-        return true;
-    }
-
-    bool ReadText(PString& OutText)
-    {
-        uint32 Length = 0;
-        if (!ReadValue(Length) || Length > static_cast<uint32>(Size))
-        {
-            return false;
-        }
-        OutText = PString(PStringView(reinterpret_cast<const char*>(Data), static_cast<int32>(Length)));
-        Skip(static_cast<int32>(Length));
-        return true;
-    }
-
-    bool ReadBytes(PArray<uint8>& OutBytes)
-    {
-        uint32 Count = 0;
-        if (!ReadValue(Count) || Count > static_cast<uint32>(Size))
-        {
-            return false;
-        }
-        OutBytes.SetNum(static_cast<int32>(Count));
-        std::memcpy(OutBytes.GetData(), Data, Count);
-        Skip(static_cast<int32>(Count));
-        return true;
-    }
-
-private:
-    void Skip(int32 Count)
-    {
-        Data += Count;
-        Size -= Count;
-    }
-
-    const uint8* Data;
-    int32 Size;
-};
-
-bool ReadDependencies(PCacheReader& Reader, PArray<PShaderDependency>& OutDependencies)
+bool ReadDependencies(PBinaryReader& Reader, PArray<PShaderDependency>& OutDependencies)
 {
     uint32 Count = 0;
     if (!Reader.ReadValue(Count))
@@ -120,7 +40,7 @@ bool ReadDependencies(PCacheReader& Reader, PArray<PShaderDependency>& OutDepend
     return true;
 }
 
-bool ReadVariable(PCacheReader& Reader, PShaderVariable& OutVariable)
+bool ReadVariable(PBinaryReader& Reader, PShaderVariable& OutVariable)
 {
     return Reader.ReadText(OutVariable.Name) && Reader.ReadText(OutVariable.TypeName) &&
            Reader.ReadValue(OutVariable.BaseType) && Reader.ReadValue(OutVariable.Rows) &&
@@ -128,7 +48,7 @@ bool ReadVariable(PCacheReader& Reader, PShaderVariable& OutVariable)
            Reader.ReadValue(OutVariable.Offset) && Reader.ReadValue(OutVariable.Size);
 }
 
-bool ReadParameters(PCacheReader& Reader, PShaderReflection& OutReflection)
+bool ReadParameters(PBinaryReader& Reader, PShaderReflection& OutReflection)
 {
     uint32 Count = 0;
     if (!Reader.ReadValue(OutReflection.ParameterSize) || !Reader.ReadValue(Count))
@@ -158,7 +78,7 @@ bool ReadParameters(PCacheReader& Reader, PShaderReflection& OutReflection)
     return true;
 }
 
-bool ReadReflection(PCacheReader& Reader, PShaderReflection& OutReflection)
+bool ReadReflection(PBinaryReader& Reader, PShaderReflection& OutReflection)
 {
     uint32 BufferCount = 0;
     if (!Reader.ReadValue(BufferCount))
@@ -188,7 +108,7 @@ bool ReadReflection(PCacheReader& Reader, PShaderReflection& OutReflection)
     return Reader.ReadValue(OutReflection.ThreadGroupSize) && ReadParameters(Reader, OutReflection);
 }
 
-void WriteVariable(PCacheWriter& Writer, const PShaderVariable& Variable)
+void WriteVariable(PBinaryWriter& Writer, const PShaderVariable& Variable)
 {
     Writer.WriteText(Variable.Name);
     Writer.WriteText(Variable.TypeName);
@@ -200,7 +120,7 @@ void WriteVariable(PCacheWriter& Writer, const PShaderVariable& Variable)
     Writer.WriteValue(Variable.Size);
 }
 
-void WriteReflection(PCacheWriter& Writer, const PShaderReflection& Reflection)
+void WriteReflection(PBinaryWriter& Writer, const PShaderReflection& Reflection)
 {
     Writer.WriteValue(static_cast<uint32>(Reflection.ConstantBuffers.Num()));
     for (const PShaderConstantBuffer& Buffer : Reflection.ConstantBuffers)
@@ -278,12 +198,12 @@ PResult<PCachedShader> PShaderCache::Find(PStringView CacheKey) const
         return ReportDamage(File);
     }
 
-    PCacheReader Reader(Body, BodySize);
+    PBinaryReader Reader(Body, BodySize);
     PString FileKey;
     PCachedShader Shader;
     if (!Reader.ReadText(FileKey) || !ReadDependencies(Reader, Shader.Dependencies) ||
         !Reader.ReadText(Shader.Warnings) || !ReadReflection(Reader, Shader.Reflection) ||
-        !Reader.ReadBytes(Shader.Bytecode))
+        !Reader.ReadArray(Shader.Bytecode))
     {
         return ReportDamage(File);
     }
@@ -304,7 +224,7 @@ PResult<PCachedShader> PShaderCache::Find(PStringView CacheKey) const
 
 void PShaderCache::Store(PStringView CacheKey, const PCompiledShader& Shader) const
 {
-    PCacheWriter Body;
+    PBinaryWriter Body;
     Body.WriteText(CacheKey);
     Body.WriteValue(static_cast<uint32>(Shader.Dependencies.Num()));
     for (const PShaderDependency& Dependency : Shader.Dependencies)
@@ -315,12 +235,11 @@ void PShaderCache::Store(PStringView CacheKey, const PCompiledShader& Shader) co
     }
     Body.WriteText(Shader.Warnings);
     WriteReflection(Body, Shader.Reflection);
-    Body.WriteValue(static_cast<uint32>(Shader.Bytecode.Num()));
-    Body.Write(Shader.Bytecode.GetData(), Shader.Bytecode.Num());
+    Body.WriteArray(Shader.Bytecode);
 
     PCacheHeader Header;
     Header.Hash = PHash::HashBytes(Body.Bytes.GetData(), static_cast<uint64>(Body.Bytes.Num()));
-    PCacheWriter File;
+    PBinaryWriter File;
     File.WriteValue(Header);
     File.Write(Body.Bytes.GetData(), Body.Bytes.Num());
 

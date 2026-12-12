@@ -1,6 +1,8 @@
 #include "Launch/Engine.h"
 
+#include "Asset/AssetImportManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/GltfImporter.h"
 #include "Core/Assert.h"
 #include "Core/Async/JobQueue.h"
 #include "Core/Misc/Paths.h"
@@ -100,6 +102,10 @@ PEngine::PEngine(const PEngineDesc& Desc)
     OutputDesc.Stage = PShaderStage::Pixel;
     OutputShader = ShaderLibrary->Load(OutputDesc);
 
+    AssetImportManager = PUniquePtr<PAssetImportManager>::Make(PPaths::GetAssetCacheDir());
+    AssetImportManager->RegisterImporter(PUniquePtr<PGltfImporter>::Make());
+    AssetImportManager->ImportDirectory(PPaths::GetEngineContentDir());
+    AssetImportManager->ImportDirectory(PPaths::GetProjectContentDir());
     AssetRegistry = PUniquePtr<PAssetRegistry>::Make();
     AssetRegistry->ScanDirectory(PPaths::GetEngineContentDir());
     AssetRegistry->ScanDirectory(PPaths::GetProjectContentDir());
@@ -112,6 +118,7 @@ PEngine::~PEngine()
 {
     Scene.Reset();
     AssetRegistry.Reset();
+    AssetImportManager.Reset();
     DebugUi.Reset();
     ShaderWatcher.Reset();
     RenderGraphPool.Reset();
@@ -224,6 +231,11 @@ const PPassFiles& PEngine::GetPassFiles() const
 PAssetRegistry& PEngine::GetAssetRegistry()
 {
     return *AssetRegistry;
+}
+
+PAssetImportManager& PEngine::GetAssetImportManager()
+{
+    return *AssetImportManager;
 }
 
 PScene& PEngine::GetScene()

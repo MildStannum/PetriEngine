@@ -1,0 +1,48 @@
+#pragma once
+
+#include "Core/Containers/Array.h"
+#include "Core/Containers/String.h"
+#include "Core/CoreTypes.h"
+#include "Core/Math/LinearColor.h"
+#include "Core/Math/Vector.h"
+#include "Core/Misc/Name.h"
+#include "Core/Result.h"
+
+struct PMeshSection
+{
+    PString MaterialSlot;
+    uint32 FirstIndex = 0;
+    uint32 IndexCount = 0;
+};
+
+// A mesh in the units and axes of the engine. What an importer makes and the cache keeps.
+struct PMeshData
+{
+    static constexpr uint32 FormatVersion = 1;
+    static constexpr const char* CacheExtension = ".pmesh";
+    inline static const PName TypeName = "Mesh";
+
+    PArray<PVector3> Positions;
+    PArray<PVector3> Normals;
+
+    // Empty, or one for each vertex. The bitangent is cross(Normal, Tangent.xyz) * Tangent.w.
+    PArray<PVector4> Tangents;
+
+    // Empty, or one for each vertex. (0, 0) is the top left of the texture.
+    PArray<PVector2> TexCoords;
+
+    // Empty, or one for each vertex.
+    PArray<PLinearColor> Colors;
+
+    // Triangle list. Clockwise triangles are front faces.
+    PArray<uint32> Indices;
+    PArray<PMeshSection> Sections;
+    PVector3 BoundsMin;
+    PVector3 BoundsMax;
+
+    // The file of the cache: a header with the type, FormatVersion and a checksum, then the arrays.
+    PArray<uint8> Serialize() const;
+
+    // Does not look at the checksum. PAssetImportManager::ReadCache() does.
+    static PResult<PMeshData> Deserialize(const PArray<uint8>& Bytes);
+};

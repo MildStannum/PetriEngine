@@ -191,6 +191,9 @@
     <ClInclude Include="Public\Core\Memory\UniquePtr.h">
       <Filter>Public\Core\Memory</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Core\Misc\BinaryStream.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Core\Misc\Guid.h">
       <Filter>Public\Core\Misc</Filter>
     </ClInclude>

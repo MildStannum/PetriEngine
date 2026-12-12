@@ -12,14 +12,35 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Private\AssetCacheFile.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\AssetImportManager.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\AssetMeta.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\AssetRegistry.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\GltfImporter.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\MeshData.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\AssetCacheFile.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\AssetImporter.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\AssetImportManager.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Asset\AssetLog.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
@@ -27,6 +48,12 @@
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\AssetRegistry.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\GltfImporter.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\MeshData.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
   </ItemGroup>

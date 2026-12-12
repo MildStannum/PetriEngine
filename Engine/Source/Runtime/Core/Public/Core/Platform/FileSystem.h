@@ -6,6 +6,16 @@
 #include "Core/Misc/Path.h"
 #include "Core/Result.h"
 
+struct PFileInfo
+{
+    uint64 Size = 0;
+
+    // An opaque value that changes when the file is written.
+    int64 ModifiedTime = 0;
+
+    friend bool operator==(const PFileInfo&, const PFileInfo&) = default;
+};
+
 class PFileSystem
 {
 public:
@@ -24,6 +34,7 @@ public:
     // False when the path is not accessible.
     static bool Exists(const PPath& Path);
     static bool IsDirectory(const PPath& Path);
+    static PResult<PFileInfo> GetFileInfo(const PPath& Path);
 
     // The files with the extension, such as ".txt", in the directory and everything below it. Ignores the case of the
     // extension. In the order of their paths, and without what cannot be accessed.

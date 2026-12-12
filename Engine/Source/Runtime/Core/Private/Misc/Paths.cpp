@@ -67,6 +67,11 @@ PPath PPaths::GetShaderCacheDir()
     return GetSavedDir() / "ShaderCache";
 }
 
+PPath PPaths::GetAssetCacheDir()
+{
+    return GetSavedDir() / "Cache/Assets";
+}
+
 PPath PPaths::GetSettingsFile()
 {
     return GetSavedDir() / "Settings.json";
