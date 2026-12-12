@@ -31,6 +31,7 @@
     <ClCompile Include="Private\Log.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
     <ClCompile Include="Private\Platform\WideString.cpp" />
+    <ClCompile Include="Private\Platform\Window.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Public\Core\Assert.h" />
@@ -42,6 +43,7 @@
     <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
+    <ClInclude Include="Public\Core\Platform\Window.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

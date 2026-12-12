@@ -39,6 +39,9 @@
     <ClCompile Include="Private\Platform\PlatformDebug.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Platform\Window.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\WideString.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -67,6 +70,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Memory\UniquePtr.h">
       <Filter>Public\Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Platform\Window.h">
+      <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h">
       <Filter>Public\Core\Platform</Filter>

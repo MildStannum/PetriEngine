@@ -1,5 +1,6 @@
 #include "Core/Log.h"
 
+#include "Core/Assert.h"
 #include "Core/Platform/PlatformDebug.h"
 
 #include <atomic>
@@ -56,6 +57,11 @@ void PLog::Write(const PLogCategory& Category, PLogLevel Level, PStringView Text
 
     if (Level == PLogLevel::Fatal)
     {
-        std::abort();
+        if (PPlatformDebug::IsDebuggerAttached())
+        {
+            PE_DEBUG_BREAK();
+        }
+        // std::abort() would open a dialog in Debug.
+        std::_Exit(1);
     }
 }

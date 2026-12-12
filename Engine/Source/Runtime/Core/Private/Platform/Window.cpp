@@ -1,0 +1,155 @@
+#include "Core/Platform/Window.h"
+
+#include "Core/Containers/WideString.h"
+#include "Core/Log.h"
+
+#include <Windows.h>
+
+class PWindow::PMessageHandler
+{
+public:
+    static LRESULT CALLBACK Handle(HWND Handle, UINT Message, WPARAM WParam, LPARAM LParam)
+    {
+        if (Message == WM_NCCREATE)
+        {
+            const CREATESTRUCTW* Create = reinterpret_cast<const CREATESTRUCTW*>(LParam);
+            SetWindowLongPtrW(Handle, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(Create->lpCreateParams));
+        }
+
+        PWindow* Window = reinterpret_cast<PWindow*>(GetWindowLongPtrW(Handle, GWLP_USERDATA));
+        if (Window)
+        {
+            switch (Message)
+            {
+                case WM_SIZE:
+                    Window->bMinimized = WParam == SIZE_MINIMIZED;
+                    if (!Window->bMinimized)
+                    {
+                        Window->Width = LOWORD(LParam);
+                        Window->Height = HIWORD(LParam);
+                    }
+                    return 0;
+                case WM_CLOSE:
+                    DestroyWindow(Handle);
+                    return 0;
+                case WM_DESTROY:
+                    Window->NativeHandle = nullptr;
+                    return 0;
+                default:
+                    break;
+            }
+        }
+        return DefWindowProcW(Handle, Message, WParam, LParam);
+    }
+};
+
+namespace
+{
+constexpr const wchar_t* WindowClassName = L"PetriWindow";
+constexpr DWORD WindowStyle = WS_OVERLAPPEDWINDOW;
+
+bool RegisterWindowClass(WNDPROC Procedure)
+{
+    // Must precede the first window, or sizes are scaled instead of physical pixels.
+    if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2))
+    {
+        PE_LOG(LogCore, Warning, "Failed to set DPI awareness (error {})", GetLastError());
+    }
+
+    WNDCLASSEXW WindowClass = {};
+    WindowClass.cbSize = sizeof(WindowClass);
+    WindowClass.lpfnWndProc = Procedure;
+    WindowClass.hInstance = GetModuleHandleW(nullptr);
+    WindowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    WindowClass.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    WindowClass.lpszClassName = WindowClassName;
+    return RegisterClassExW(&WindowClass) != 0;
+}
+}
+
+PWindow::PWindow(const PWindowDesc& Desc)
+{
+    static const bool bRegistered = RegisterWindowClass(&PMessageHandler::Handle);
+    if (!bRegistered)
+    {
+        PE_LOG(LogCore, Fatal, "Failed to register the window class (error {})", GetLastError());
+    }
+
+    const PWideString Title(Desc.Title);
+    const HWND Handle = CreateWindowExW(
+        0,
+        WindowClassName,
+        Title.CStr(),
+        WindowStyle,
+        CW_USEDEFAULT,
+        CW_USEDEFAULT,
+        CW_USEDEFAULT,
+        CW_USEDEFAULT,
+        nullptr,
+        nullptr,
+        GetModuleHandleW(nullptr),
+        this);
+    if (!Handle)
+    {
+        PE_LOG(LogCore, Fatal, "Failed to create a window (error {})", GetLastError());
+    }
+    NativeHandle = Handle;
+
+    // The border size depends on the monitor, which is known only after creation.
+    RECT Rect = {0, 0, Desc.Width, Desc.Height};
+    AdjustWindowRectExForDpi(&Rect, WindowStyle, FALSE, 0, GetDpiForWindow(Handle));
+    SetWindowPos(
+        Handle,
+        nullptr,
+        0,
+        0,
+        Rect.right - Rect.left,
+        Rect.bottom - Rect.top,
+        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    ShowWindow(Handle, SW_SHOW);
+
+    PE_LOG(LogCore, Info, "Window created: {}x{}", Width, Height);
+}
+
+PWindow::~PWindow()
+{
+    if (NativeHandle)
+    {
+        DestroyWindow(static_cast<HWND>(NativeHandle));
+    }
+}
+
+void PWindow::PumpMessages()
+{
+    MSG Message = {};
+    while (PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
+    {
+        TranslateMessage(&Message);
+        DispatchMessageW(&Message);
+    }
+}
+
+bool PWindow::IsOpen() const
+{
+    return NativeHandle != nullptr;
+}
+
+bool PWindow::IsMinimized() const
+{
+    return bMinimized;
+}
+
+int32 PWindow::GetWidth() const
+{
+    return Width;
+}
+
+int32 PWindow::GetHeight() const
+{
+    return Height;
+}
+
+void* PWindow::GetNativeHandle() const
+{
+    return NativeHandle;
+}

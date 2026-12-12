@@ -23,3 +23,8 @@ void PPlatformDebug::Output(PStringView Text)
         std::fwrite(Text.GetData(), 1, Text.Length(), stderr);
     }
 }
+
+bool PPlatformDebug::IsDebuggerAttached()
+{
+    return IsDebuggerPresent() != FALSE;
+}

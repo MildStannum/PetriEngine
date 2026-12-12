@@ -6,4 +6,5 @@ class PPlatformDebug
 {
 public:
     static void Output(PStringView Text);
+    static bool IsDebuggerAttached();
 };
