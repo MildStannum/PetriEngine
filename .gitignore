@@ -1,0 +1,47 @@
+# Build output
+Binaries/
+Intermediate/
+*.pdb
+*.ilk
+*.dmp
+
+# Engine-generated
+Saved/
+imgui.ini
+
+# Assets (except UI fonts)
+Content/
+!/Engine/Content/
+/Engine/Content/*
+!/Engine/Content/Fonts/
+
+# Local only
+/Docs/
+/Projects/
+
+# Keep all third-party sources
+!/Engine/Source/ThirdParty/**
+
+# IDE
+.vs/
+.idea/
+.vscode/
+*.vcxproj.user
+*.sln.DotSettings.user
+*.suo
+*.VC.db
+*.VC.VC.opendb
+*.aps
+
+# Graphics captures
+*.rdc
+*.wpix
+*.ngfx-capture
+
+# Blender backups
+*.blend[0-9]
+*.blend[0-9][0-9]
+
+# Windows
+Thumbs.db
+Desktop.ini
