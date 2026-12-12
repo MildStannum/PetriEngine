@@ -394,20 +394,19 @@ PString GetDebugViewMessage(const PRenderGraphPool& Pool)
         case PDebugViewResult::NotRun:
             break;
     }
+
+    // The view uses the first one with the name that was not replaced.
+    const PRenderGraphPassInfo* Source = nullptr;
     for (const PRenderGraphPassInfo& Pass : Pool.GetPasses())
     {
-        // The view uses the first one with the name.
-        if (Pass.Name == View.PassName)
+        if (Pass.Name == View.PassName && (!Source || (Source->bReplaced && !Pass.bReplaced)))
         {
-            const PString State = GetStateName(Pass);
-            if (!State.IsEmpty())
-            {
-                return PString::Format("'{}' did not run ({}).", View.PassName, State);
-            }
-            break;
+            Source = &Pass;
         }
     }
-    return "The debug view is not ready.";
+    const PString State = Source ? GetStateName(*Source) : "";
+    return State.IsEmpty() ? PString("The debug view is not ready.")
+                           : PString::Format("'{}' did not run ({}).", View.PassName, State);
 }
 
 // As large as fits in the rest of the window.

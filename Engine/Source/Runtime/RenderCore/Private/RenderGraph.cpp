@@ -251,7 +251,7 @@ void PRenderGraph::Execute(PCommandList& CommandList)
         if (Pass.Get() == DebugViewPass)
         {
             // Otherwise the name would mean the texture before the source.
-            if (DebugViewSource->bReplaced || DebugViewSource->bDisabled || DebugViewSource->bSkipped)
+            if (DebugViewSource->bDisabled || DebugViewSource->bSkipped)
             {
                 Pass->bSkipped = true;
                 continue;
@@ -333,6 +333,12 @@ void PRenderGraph::AddDebugViewPass(const PRenderGraphPass& Pass)
     const PDebugViewDesc& View = Pool.DebugView;
     if (View.PassName.IsNone() || Pass.Name != View.PassName || DebugViewPass)
     {
+        return;
+    }
+    if (Pass.bReplaced)
+    {
+        // Stays if no pass with the name runs instead.
+        DebugViewInfo.Result = PDebugViewResult::NotRun;
         return;
     }
 

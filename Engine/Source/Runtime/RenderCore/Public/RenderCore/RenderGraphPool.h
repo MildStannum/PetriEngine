@@ -97,7 +97,8 @@ struct PDebugViewInfo
 {
     PDebugViewResult Result = PDebugViewResult::Off;
 
-    // Of the texture the view shows. Only for Captured and NotRun, and not if the texture does not exist.
+    // Of the texture the view shows. Only for Captured and NotRun. Zero if the pass was replaced or the texture does
+    // not exist.
     int32 Width = 0;
     int32 Height = 0;
     PPixelFormat Format = PPixelFormat::Unknown;
