@@ -29,6 +29,9 @@ struct PAdapterFeatures
     D3D_SHADER_MODEL ShaderModel = D3D_SHADER_MODEL_5_1;
     D3D12_RESOURCE_BINDING_TIER BindingTier = D3D12_RESOURCE_BINDING_TIER_1;
     bool bEnhancedBarriers = false;
+
+    // Reads of formats such as R16G16B16A16_FLOAT through unordered access views.
+    bool bTypedUavLoads = false;
 };
 
 D3D_SHADER_MODEL GetHighestShaderModel(ID3D12Device* Device)
@@ -54,6 +57,7 @@ PAdapterFeatures GetFeatures(ID3D12Device* Device)
     if (SUCCEEDED(Device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &Options, sizeof(Options))))
     {
         Features.BindingTier = Options.ResourceBindingTier;
+        Features.bTypedUavLoads = Options.TypedUAVLoadAdditionalFormats;
     }
 
     // Fails on runtimes without enhanced barriers.
@@ -97,6 +101,10 @@ PString GetRejectReason(IDXGIAdapter4* Adapter, const DXGI_ADAPTER_DESC3& Desc)
     if (!Features.bEnhancedBarriers)
     {
         return "no enhanced barriers";
+    }
+    if (!Features.bTypedUavLoads)
+    {
+        return "no typed UAV loads of additional formats";
     }
     return PString();
 }
@@ -346,6 +354,7 @@ PDevice::PDevice(const PDeviceDesc& Desc)
     PE_LOG(LogRHI, Info, "Shader model: {}", ToString(Features.ShaderModel));
     PE_LOG(LogRHI, Info, "Resource binding tier: {}", static_cast<int32>(Features.BindingTier));
     PE_LOG(LogRHI, Info, "Enhanced barriers: {}", bEnhancedBarriers ? "yes" : "no");
+    PE_LOG(LogRHI, Info, "Typed UAV loads of additional formats: {}", Features.bTypedUavLoads ? "yes" : "no");
 
     ResourceHeap = PUniquePtr<PDescriptorHeap>::Make(
         *this, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, ResourceDescriptorCount, true, "Resource Descriptor Heap");

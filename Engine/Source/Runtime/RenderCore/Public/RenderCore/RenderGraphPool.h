@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Containers/Array.h"
+#include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Misc/Name.h"
 #include "RenderCore/ShaderLibrary.h"
@@ -33,6 +34,12 @@ struct PRenderGraphPassInfo
 
     // The pass uses a texture that does not exist or has no content, or its pipeline is not ready.
     bool bSkipped = false;
+
+    // The function of PRenderExtensions::ReplacePass() ran instead.
+    bool bReplaced = false;
+
+    // What added the pass: "hook <name>", "after <pass>" or "replaces <pass>". Empty for the frame itself.
+    PString Origin;
 };
 
 // Keeps what a PRenderGraph needs in the next frame. Not thread-safe.
@@ -82,7 +89,7 @@ private:
     // Commands recorded later may use the texture for something else.
     void ReleaseTexture(PTextureHandle Texture);
 
-    // Returns true only the first time for the same names.
+    // Returns true only the first time for the same names. Either may be empty.
     bool MarkReported(PName PassName, PName TextureName);
 
     PDevice& Device;

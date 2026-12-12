@@ -8,7 +8,7 @@
 
 class PRenderGraphContext;
 
-// Draws a textured triangle into a texture, darkens its edges and copies it to the back buffer.
+// Draws a textured triangle, and adds a post process that darkens the edges of the screen.
 class PSampleApplication : public PApplication
 {
 public:
@@ -18,13 +18,14 @@ public:
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
+    void AddVignettePass(PRenderGraph& Graph);
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
 
     PTextureHandle Checker;
     PBufferHandle Vertices;
     PBufferHandle Indices;
     PGraphicsPipelineKey TriangleKey;
+    PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;
-    PShaderHandle BlitShader;
     bool bUploaded = false;
 };

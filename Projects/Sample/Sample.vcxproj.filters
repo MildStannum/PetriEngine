@@ -9,7 +9,7 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <None Include="Shaders\Blit.hlsl">
+    <None Include="Shaders\Background.hlsl">
       <Filter>Shaders</Filter>
     </None>
     <None Include="Shaders\Triangle.hlsl">

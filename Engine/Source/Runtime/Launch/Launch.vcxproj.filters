@@ -32,6 +32,9 @@
     <ClInclude Include="Public\Launch\Engine.h">
       <Filter>Public\Launch</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Launch\FrameNames.h">
+      <Filter>Public\Launch</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Launch\LaunchLog.h">
       <Filter>Public\Launch</Filter>
     </ClInclude>

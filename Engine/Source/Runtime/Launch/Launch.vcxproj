@@ -35,6 +35,7 @@
     <ClInclude Include="Private\SettingKeys.h" />
     <ClInclude Include="Public\Launch\Application.h" />
     <ClInclude Include="Public\Launch\Engine.h" />
+    <ClInclude Include="Public\Launch\FrameNames.h" />
     <ClInclude Include="Public\Launch\LaunchLog.h" />
   </ItemGroup>
   <ItemGroup>

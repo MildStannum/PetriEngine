@@ -30,7 +30,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <None Include="Shaders\Blit.hlsl" />
+    <None Include="Shaders\Background.hlsl" />
     <None Include="Shaders\Triangle.hlsl" />
     <None Include="Shaders\Vignette.hlsl" />
   </ItemGroup>

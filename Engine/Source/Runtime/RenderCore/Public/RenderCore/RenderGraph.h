@@ -2,11 +2,13 @@
 
 #include "Core/Containers/Array.h"
 #include "Core/Containers/Map.h"
+#include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Math/LinearColor.h"
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Name.h"
 #include "Core/Templates/Function.h"
+#include "RenderCore/RenderExtensions.h"
 #include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/Pipeline.h"
@@ -81,7 +83,7 @@ class PRenderGraphPass
 {
 public:
     // Shader is the pixel shader of a fullscreen pass or the compute shader of a compute pass.
-    PRenderGraphPass(PName InName, PRenderGraphPassType InType, PShaderHandle InShader = {});
+    PRenderGraphPass(PRenderGraph& InGraph, PName InName, PRenderGraphPassType InType, PShaderHandle InShader);
 
     // The pass samples the texture.
     PRenderGraphPass& Read(PName TextureName);
@@ -95,6 +97,7 @@ public:
     // Compute passes only. The pass reads and writes the texture in place.
     PRenderGraphPass& ReadWrite(PName TextureName);
 
+    // Call it once, last, and before the next pass is added. The passes that replace or follow this one are added here.
     // Function runs inside PRenderGraph::Execute() if the pass is used.
     void Execute(PFunction<void(PRenderGraphContext&)> InFunction);
 
@@ -114,6 +117,7 @@ private:
         int32 TextureIndex = IndexNone;
     };
 
+    PRenderGraph& Graph;
     PName Name;
     PRenderGraphPassType Type;
     PShaderHandle Shader;
@@ -132,6 +136,14 @@ private:
     PComputePipelineHandle ComputePipeline;
     bool bSkipped = false;
     bool bUsed = false;
+    bool bReplaced = false;
+
+    // False for a pass added by a function that replaces or follows a pass with the same name.
+    bool bExtendable = true;
+
+    // See PRenderGraphPassInfo::Origin.
+    const char* OriginType = "";
+    PName OriginName;
 };
 
 // The passes of one frame. Issues the barriers of their textures, and gives them memory only while they are used.
@@ -139,8 +151,8 @@ private:
 class PRenderGraph
 {
 public:
-    // Pool must outlive the graph.
-    explicit PRenderGraph(PRenderGraphPool& InPool);
+    // Both must outlive the graph.
+    PRenderGraph(PRenderGraphPool& InPool, PRenderExtensions& InExtensions);
     ~PRenderGraph();
 
     PRenderGraph(const PRenderGraph&) = delete;
@@ -165,12 +177,16 @@ public:
     // Function sets the constants and calls Dispatch().
     PRenderGraphPass& AddComputePass(PName Name, PShaderHandle ComputeShader);
 
+    // Runs the functions registered for the hook, here.
+    void RunHook(PName Hook);
+
     // Runs the passes in the order they were added, without those whose result is not used.
     // Call once, between PDevice::BeginFrame() and EndFrame().
     void Execute(PCommandList& CommandList);
 
 private:
     friend class PRenderGraphContext;
+    friend class PRenderGraphPass;
 
     struct PGraphTexture
     {
@@ -189,7 +205,13 @@ private:
     };
 
     void AddTexture(PGraphTexture&& Texture);
-    PRenderGraphPass& AddPass(PUniquePtr<PRenderGraphPass> Pass);
+    PRenderGraphPass& AddPass(PName Name, PRenderGraphPassType Type, PShaderHandle Shader = {});
+
+    // Runs the functions that replace or follow the pass.
+    void RunPassExtensions(const PRenderGraphPass& Pass);
+
+    // OriginType is the first word of PRenderGraphPassInfo::Origin.
+    void RunExtension(const PRenderExtensions::PExtension& Extension, const char* OriginType);
 
     // Returns false if the pass must be skipped.
     bool CheckTextures(const PRenderGraphPass& Pass);
@@ -205,12 +227,27 @@ private:
     void RunPass(int32 PassIndex, PCommandList& CommandList);
     void UpdatePassInfos();
 
+    // Warns about extensions whose hook or pass is not in this frame.
+    void ReportUnusedExtensions();
+
     PRenderGraphPool& Pool;
     PDevice& Device;
+    PRenderExtensions& Extensions;
     PArray<PGraphTexture> Textures;
 
     // What each name means after the passes resolved so far.
     PMap<PName, int32> TextureIndices;
     PArray<PUniquePtr<PRenderGraphPass>> Passes;
+
+    // The hooks that ran.
+    PArray<PName> Hooks;
+
+    // The hooks and the passes whose functions are running now, one inside another.
+    PArray<PName> ActiveHooks;
+    PArray<PName> ActivePasses;
+
+    // Of the function that is running now.
+    const char* OriginType = "";
+    PName OriginName;
     bool bExecuted = false;
 };

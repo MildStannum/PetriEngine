@@ -34,8 +34,9 @@ public:
     {
     }
 
-    // Called every frame. Add the passes of the project here. They run after this function returns.
-    // PFrameResource::BackBuffer is already in the graph and cleared to black.
+    // Called every frame. Add the passes that draw the scene here. They run after this function returns.
+    // The textures of PSceneResource are already in the graph and cleared, so write to them with PLoadAction::Load.
+    // For post process, register hooks with PEngine::GetRenderExtensions() in Initialize().
     virtual void BuildRenderGraph(PEngine&, PRenderGraph&)
     {
     }

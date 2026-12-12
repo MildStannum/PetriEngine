@@ -9,8 +9,10 @@
 #include "DebugUi.h"
 #include "Gui/Gui.h"
 #include "Launch/Application.h"
+#include "Launch/FrameNames.h"
 #include "Launch/LaunchLog.h"
 #include "RenderCore/PipelineCache.h"
+#include "RenderCore/RenderExtensions.h"
 #include "RenderCore/RenderGraph.h"
 #include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderCompiler.h"
@@ -27,6 +29,11 @@
 namespace
 {
 bool bEngineCreated = false;
+
+struct POutputConstants
+{
+    uint32 SourceIndex;
+};
 }
 
 PEngine::PEngine(const PEngineDesc& Desc)
@@ -73,9 +80,16 @@ PEngine::PEngine(const PEngineDesc& Desc)
     ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler, *JobQueue);
     ShaderLibrary->SetAutoApply(PSettings::GetBool(PSettingKeys::AutoApplyShaders, true));
     PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
+    RenderExtensions = PUniquePtr<PRenderExtensions>::Make();
     RenderGraphPool = PUniquePtr<PRenderGraphPool>::Make(*Device, *ShaderLibrary, *PipelineCache);
     ShaderWatcher = PUniquePtr<PShaderWatcher>::Make(*ShaderLibrary);
     DebugUi = PUniquePtr<PDebugUi>::Make(bVSync, bGpuBasedValidation, bLoadRenderDoc);
+
+    PShaderDesc OutputDesc;
+    OutputDesc.VirtualPath = "/Engine/Shaders/Private/Output.hlsl";
+    OutputDesc.EntryPoint = "PixelMain";
+    OutputDesc.Stage = PShaderStage::Pixel;
+    OutputShader = ShaderLibrary->Load(OutputDesc);
 }
 
 PEngine::~PEngine()
@@ -83,6 +97,7 @@ PEngine::~PEngine()
     DebugUi.Reset();
     ShaderWatcher.Reset();
     RenderGraphPool.Reset();
+    RenderExtensions.Reset();
     PipelineCache.Reset();
     ShaderLibrary.Reset();
     JobQueue.Reset();
@@ -144,6 +159,11 @@ PPipelineCache& PEngine::GetPipelineCache()
     return *PipelineCache;
 }
 
+PRenderExtensions& PEngine::GetRenderExtensions()
+{
+    return *RenderExtensions;
+}
+
 const PRenderGraphPool& PEngine::GetRenderGraphPool() const
 {
     return *RenderGraphPool;
@@ -198,9 +218,9 @@ void PEngine::RenderFrame(PApplication& Application)
     List.Transition(BackBuffer, PTextureState::RenderTarget);
     List.ClearRenderTarget(BackBuffer, {0.0f, 0.0f, 0.0f, 1.0f});
 
-    PRenderGraph Graph(*RenderGraphPool);
+    PRenderGraph Graph(*RenderGraphPool, *RenderExtensions);
     Graph.ImportTexture(PFrameResource::BackBuffer, BackBuffer);
-    Application.BuildRenderGraph(*this, Graph);
+    BuildRenderGraph(Application, Graph);
     Graph.Execute(List);
     RenderGraphPool->EndFrame();
 
@@ -208,4 +228,41 @@ void PEngine::RenderFrame(PApplication& Application)
     Gui->Render(List, BackBuffer);
     List.Transition(BackBuffer, PTextureState::Common);
     Device->EndFrame();
+}
+
+void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
+{
+    const PGraphTextureDesc& BackBufferDesc = Graph.GetTextureDesc(PFrameResource::BackBuffer);
+    PGraphTextureDesc ColorDesc;
+    ColorDesc.Width = BackBufferDesc.Width;
+    ColorDesc.Height = BackBufferDesc.Height;
+    ColorDesc.Format = PPixelFormat::R16G16B16A16Float;
+    PGraphTextureDesc DepthDesc = ColorDesc;
+    DepthDesc.Format = PPixelFormat::D32Float;
+    Graph.CreateTexture(PSceneResource::SceneColor, ColorDesc);
+    Graph.CreateTexture(PSceneResource::SceneDepth, DepthDesc);
+
+    Graph.AddRasterPass(PFramePass::Clear)
+        .Write(PSceneResource::SceneColor, PLoadAction::Clear)
+        .Write(PSceneResource::SceneDepth, PLoadAction::Clear)
+        .Execute(
+            [](PRenderGraphContext&)
+            {
+            });
+    Application.BuildRenderGraph(*this, Graph);
+
+    // The post process of the engine will be between the two hooks.
+    Graph.RunHook(PHook::BeforePostProcess);
+    Graph.RunHook(PHook::AfterPostProcess);
+
+    Graph.AddFullscreenPass(PFramePass::Output, OutputShader)
+        .Read(PSceneResource::SceneColor)
+        .Write(PFrameResource::BackBuffer)
+        .Execute(
+            [](PRenderGraphContext& Context)
+            {
+                POutputConstants Constants;
+                Constants.SourceIndex = Context.GetIndex(PSceneResource::SceneColor);
+                Context.GetCommandList().SetDrawConstants(Constants);
+            });
 }

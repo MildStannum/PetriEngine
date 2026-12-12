@@ -14,6 +14,20 @@ bool IsDepthFormat(PPixelFormat Format)
 {
     return Format == PPixelFormat::D32Float;
 }
+
+bool SupportsUnorderedAccess(PPixelFormat Format)
+{
+    return Format != PPixelFormat::R8G8B8A8UnormSrgb && !IsDepthFormat(Format);
+}
+
+void AddName(PString& Text, PName Name)
+{
+    if (!Text.IsEmpty())
+    {
+        Text += ", ";
+    }
+    Text += Name.ToString();
+}
 }
 
 PRenderGraphContext::PRenderGraphContext(
@@ -93,8 +107,10 @@ PPixelFormat PRenderGraphContext::GetDepthFormat() const
     return Pass.DepthIndex != IndexNone ? Graph.Textures[Pass.DepthIndex].Desc.Format : PPixelFormat::Unknown;
 }
 
-PRenderGraphPass::PRenderGraphPass(PName InName, PRenderGraphPassType InType, PShaderHandle InShader)
-    : Name(InName),
+PRenderGraphPass::PRenderGraphPass(
+    PRenderGraph& InGraph, PName InName, PRenderGraphPassType InType, PShaderHandle InShader)
+    : Graph(InGraph),
+      Name(InName),
       Type(InType),
       Shader(InShader)
 {
@@ -121,10 +137,15 @@ PRenderGraphPass& PRenderGraphPass::ReadWrite(PName TextureName)
 
 void PRenderGraphPass::Execute(PFunction<void(PRenderGraphContext&)> InFunction)
 {
+    PE_ASSERT(InFunction && !Function);
     Function = std::move(InFunction);
+    Graph.RunPassExtensions(*this);
 }
 
-PRenderGraph::PRenderGraph(PRenderGraphPool& InPool) : Pool(InPool), Device(InPool.Device)
+PRenderGraph::PRenderGraph(PRenderGraphPool& InPool, PRenderExtensions& InExtensions)
+    : Pool(InPool),
+      Device(InPool.Device),
+      Extensions(InExtensions)
 {
 }
 
@@ -166,17 +187,33 @@ const PGraphTextureDesc& PRenderGraph::GetTextureDesc(PName Name) const
 
 PRenderGraphPass& PRenderGraph::AddRasterPass(PName Name)
 {
-    return AddPass(PUniquePtr<PRenderGraphPass>::Make(Name, PRenderGraphPassType::Raster));
+    return AddPass(Name, PRenderGraphPassType::Raster);
 }
 
 PRenderGraphPass& PRenderGraph::AddFullscreenPass(PName Name, PShaderHandle PixelShader)
 {
-    return AddPass(PUniquePtr<PRenderGraphPass>::Make(Name, PRenderGraphPassType::Fullscreen, PixelShader));
+    return AddPass(Name, PRenderGraphPassType::Fullscreen, PixelShader);
 }
 
 PRenderGraphPass& PRenderGraph::AddComputePass(PName Name, PShaderHandle ComputeShader)
 {
-    return AddPass(PUniquePtr<PRenderGraphPass>::Make(Name, PRenderGraphPassType::Compute, ComputeShader));
+    return AddPass(Name, PRenderGraphPassType::Compute, ComputeShader);
+}
+
+void PRenderGraph::RunHook(PName Hook)
+{
+    PE_ASSERT(!bExecuted);
+    PE_ASSERT(!ActiveHooks.Contains(Hook));
+    Hooks.Add(Hook);
+    ActiveHooks.Add(Hook);
+    for (const PRenderExtensions::PExtension& Extension : Extensions.Hooks)
+    {
+        if (Extension.Name == Hook)
+        {
+            RunExtension(Extension, "hook");
+        }
+    }
+    ActiveHooks.Pop();
 }
 
 void PRenderGraph::Execute(PCommandList& CommandList)
@@ -187,6 +224,10 @@ void PRenderGraph::Execute(PCommandList& CommandList)
     for (const PUniquePtr<PRenderGraphPass>& Pass : Passes)
     {
         PE_ASSERT(Pass->Function);
+        if (Pass->bReplaced)
+        {
+            continue;
+        }
         PE_ASSERT(!Pass->Writes.IsEmpty());
         Pass->bSkipped = !CheckTextures(*Pass) || !FindPipeline(*Pass);
         if (!Pass->bSkipped)
@@ -205,6 +246,7 @@ void PRenderGraph::Execute(PCommandList& CommandList)
         }
     }
     UpdatePassInfos();
+    ReportUnusedExtensions();
 }
 
 void PRenderGraph::AddTexture(PGraphTexture&& Texture)
@@ -224,10 +266,71 @@ void PRenderGraph::AddTexture(PGraphTexture&& Texture)
     TextureIndices.Add(Name, Textures.Add(std::move(Texture)));
 }
 
-PRenderGraphPass& PRenderGraph::AddPass(PUniquePtr<PRenderGraphPass> Pass)
+PRenderGraphPass& PRenderGraph::AddPass(PName Name, PRenderGraphPassType Type, PShaderHandle Shader)
 {
     PE_ASSERT(!bExecuted);
+    PE_ASSERT(!Name.IsNone());
+
+    PUniquePtr<PRenderGraphPass> Pass = PUniquePtr<PRenderGraphPass>::Make(*this, Name, Type, Shader);
+    Pass->OriginType = OriginType;
+    Pass->OriginName = OriginName;
+    Pass->bExtendable = !ActivePasses.Contains(Name);
+    if (Pass->bExtendable)
+    {
+        for (const PRenderExtensions::PExtension& Replacement : Extensions.Replacements)
+        {
+            Pass->bReplaced |= Replacement.Name == Name;
+        }
+    }
+
+    // A pass may have the name of the one it replaces.
+    for (const PUniquePtr<PRenderGraphPass>& Other : Passes)
+    {
+        if (Other->Name == Name && Other->bReplaced == Pass->bReplaced && Pool.MarkReported(Name, PName()))
+        {
+            PE_LOG(LogRenderGraph, Warning, "More than one pass has the name '{}'", Name);
+        }
+    }
     return *Passes.Emplace(std::move(Pass));
+}
+
+void PRenderGraph::RunPassExtensions(const PRenderGraphPass& Pass)
+{
+    if (!Pass.bExtendable)
+    {
+        return;
+    }
+
+    ActivePasses.Add(Pass.Name);
+    if (Pass.bReplaced)
+    {
+        for (const PRenderExtensions::PExtension& Replacement : Extensions.Replacements)
+        {
+            if (Replacement.Name == Pass.Name)
+            {
+                RunExtension(Replacement, "replaces");
+            }
+        }
+    }
+    for (const PRenderExtensions::PExtension& Extension : Extensions.PassesAfter)
+    {
+        if (Extension.Name == Pass.Name)
+        {
+            RunExtension(Extension, "after");
+        }
+    }
+    ActivePasses.Pop();
+}
+
+void PRenderGraph::RunExtension(const PRenderExtensions::PExtension& Extension, const char* InOriginType)
+{
+    const char* const OuterType = std::exchange(OriginType, InOriginType);
+    const PName OuterName = std::exchange(OriginName, Extension.Name);
+    ++Extensions.RunningCount;
+    Extension.Function(*this);
+    --Extensions.RunningCount;
+    OriginType = OuterType;
+    OriginName = OuterName;
 }
 
 bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
@@ -262,6 +365,11 @@ bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
     for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
     {
         Check(Write.Name, Write.bInPlace);
+        if (Pass.Type == PRenderGraphPassType::Compute && HasTexture(Write.Name) &&
+            !SupportsUnorderedAccess(GetTextureDesc(Write.Name).Format))
+        {
+            Fail(Write.Name, "has an sRGB or depth format, which compute passes cannot write to");
+        }
     }
     return bValid;
 }
@@ -351,7 +459,7 @@ void PRenderGraph::FindUsedPasses()
     for (int32 Index = Passes.Num() - 1; Index >= 0; --Index)
     {
         PRenderGraphPass& Pass = *Passes[Index];
-        if (Pass.bSkipped)
+        if (Pass.bSkipped || Pass.bReplaced)
         {
             continue;
         }
@@ -537,6 +645,64 @@ void PRenderGraph::UpdatePassInfos()
             Info.Writes.Add(Write.Name);
         }
         Info.bSkipped = Pass->bSkipped;
-        Info.bCulled = !Pass->bSkipped && !Pass->bUsed;
+        Info.bReplaced = Pass->bReplaced;
+        Info.bCulled = !Pass->bSkipped && !Pass->bReplaced && !Pass->bUsed;
+        if (!Pass->OriginName.IsNone())
+        {
+            Info.Origin = PString::Format("{} {}", Pass->OriginType, Pass->OriginName);
+        }
     }
+}
+
+void PRenderGraph::ReportUnusedExtensions()
+{
+    for (PRenderExtensions::PExtension& Extension : Extensions.Hooks)
+    {
+        if (Extension.bReported || Hooks.Contains(Extension.Name))
+        {
+            continue;
+        }
+        Extension.bReported = true;
+        PString Names;
+        for (const PName Hook : Hooks)
+        {
+            AddName(Names, Hook);
+        }
+        PE_LOG(LogRenderGraph, Warning, "AddHook: there is no hook '{}'. The hooks are: {}", Extension.Name, Names);
+    }
+
+    const auto CheckPasses = [&](PArray<PRenderExtensions::PExtension>& PassExtensions, const char* FunctionName)
+    {
+        for (PRenderExtensions::PExtension& Extension : PassExtensions)
+        {
+            if (Extension.bReported)
+            {
+                continue;
+            }
+            bool bFound = false;
+            for (const PUniquePtr<PRenderGraphPass>& Pass : Passes)
+            {
+                bFound |= Pass->Name == Extension.Name;
+            }
+            if (bFound)
+            {
+                continue;
+            }
+            Extension.bReported = true;
+            PString Names;
+            for (const PUniquePtr<PRenderGraphPass>& Pass : Passes)
+            {
+                AddName(Names, Pass->Name);
+            }
+            PE_LOG(
+                LogRenderGraph,
+                Warning,
+                "{}: there is no pass '{}'. The passes are: {}",
+                FunctionName,
+                Extension.Name,
+                Names);
+        }
+    };
+    CheckPasses(Extensions.PassesAfter, "AddPassAfter");
+    CheckPasses(Extensions.Replacements, "ReplacePass");
 }

@@ -1,6 +1,8 @@
 #include "SampleApplication.h"
 
 #include "Launch/Engine.h"
+#include "Launch/FrameNames.h"
+#include "RenderCore/RenderExtensions.h"
 #include "RenderCore/RenderGraph.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/CommandList.h"
@@ -44,14 +46,6 @@ constexpr uint16 IndexData[] = {0, 1, 2};
 // Matches numthreads in Vignette.hlsl.
 constexpr int32 VignetteGroupSize = 8;
 
-constexpr PLinearColor BackgroundColor = {0.1f, 0.2f, 0.4f, 1.0f};
-
-struct PSampleResource
-{
-    inline static const PName SceneColor = "SceneColor";
-    inline static const PName SceneDepth = "SceneDepth";
-};
-
 struct PTriangleConstants
 {
     uint32 VertexBufferIndex;
@@ -61,11 +55,6 @@ struct PTriangleConstants
 struct PVignetteConstants
 {
     uint32 ColorIndex;
-};
-
-struct PBlitConstants
-{
-    uint32 SourceIndex;
 };
 
 PShaderHandle LoadShader(PEngine& Engine, const char* VirtualPath, const char* EntryPoint, PShaderStage Stage)
@@ -122,8 +111,14 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
     TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
 
+    BackgroundShader = LoadShader(Engine, "/Project/Shaders/Background.hlsl", "PixelMain", PShaderStage::Pixel);
     VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);
-    BlitShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "PixelMain", PShaderStage::Pixel);
+    Engine.GetRenderExtensions().AddHook(
+        PHook::BeforePostProcess,
+        [this](PRenderGraph& Graph)
+        {
+            AddVignettePass(Graph);
+        });
 
     return {};
 }
@@ -143,49 +138,37 @@ void PSampleApplication::Update(PEngine&, float)
 
 void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
-    const PGraphTextureDesc& BackBufferDesc = Graph.GetTextureDesc(PFrameResource::BackBuffer);
-    PGraphTextureDesc ColorDesc;
-    ColorDesc.Width = BackBufferDesc.Width;
-    ColorDesc.Height = BackBufferDesc.Height;
-    ColorDesc.Format = PPixelFormat::R16G16B16A16Float;
-    ColorDesc.ClearColor = BackgroundColor;
-    Graph.CreateTexture(PSampleResource::SceneColor, ColorDesc);
-
-    PGraphTextureDesc DepthDesc = ColorDesc;
-    DepthDesc.Format = PPixelFormat::D32Float;
-    Graph.CreateTexture(PSampleResource::SceneDepth, DepthDesc);
-
+    Graph.AddFullscreenPass("Background", BackgroundShader)
+        .Write(PSceneResource::SceneColor)
+        .Execute(
+            [](PRenderGraphContext&)
+            {
+            });
     Graph.AddRasterPass("Triangle")
-        .Write(PSampleResource::SceneColor, PLoadAction::Clear)
-        .Write(PSampleResource::SceneDepth, PLoadAction::Clear)
+        .Write(PSceneResource::SceneColor)
+        .Write(PSceneResource::SceneDepth)
         .Execute(
             [this, &Engine](PRenderGraphContext& Context)
             {
                 DrawTriangle(Engine, Context);
             });
+}
+
+void PSampleApplication::AddVignettePass(PRenderGraph& Graph)
+{
     Graph.AddComputePass("Vignette", VignetteShader)
-        .ReadWrite(PSampleResource::SceneColor)
+        .ReadWrite(PSceneResource::SceneColor)
         .Execute(
             [](PRenderGraphContext& Context)
             {
                 PVignetteConstants Constants;
-                Constants.ColorIndex = Context.GetIndex(PSampleResource::SceneColor);
-                const PGraphTextureDesc& Desc = Context.GetDesc(PSampleResource::SceneColor);
+                Constants.ColorIndex = Context.GetIndex(PSceneResource::SceneColor);
+                const PGraphTextureDesc& Desc = Context.GetDesc(PSceneResource::SceneColor);
                 PCommandList& List = Context.GetCommandList();
                 List.SetDrawConstants(Constants);
                 List.Dispatch(
                     (Desc.Width + VignetteGroupSize - 1) / VignetteGroupSize,
                     (Desc.Height + VignetteGroupSize - 1) / VignetteGroupSize);
-            });
-    Graph.AddFullscreenPass("Blit", BlitShader)
-        .Read(PSampleResource::SceneColor)
-        .Write(PFrameResource::BackBuffer)
-        .Execute(
-            [](PRenderGraphContext& Context)
-            {
-                PBlitConstants Constants;
-                Constants.SourceIndex = Context.GetIndex(PSampleResource::SceneColor);
-                Context.GetCommandList().SetDrawConstants(Constants);
             });
 }
 

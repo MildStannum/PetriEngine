@@ -4,6 +4,7 @@
 #include "Core/CoreTypes.h"
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Path.h"
+#include "RenderCore/ShaderLibrary.h"
 
 class PApplication;
 class PDebugUi;
@@ -11,9 +12,10 @@ class PDevice;
 class PGui;
 class PJobQueue;
 class PPipelineCache;
+class PRenderExtensions;
+class PRenderGraph;
 class PRenderGraphPool;
 class PShaderCompiler;
-class PShaderLibrary;
 class PShaderWatcher;
 class PSwapChain;
 class PWindow;
@@ -50,11 +52,15 @@ public:
     PJobQueue& GetJobQueue();
     PShaderLibrary& GetShaderLibrary();
     PPipelineCache& GetPipelineCache();
+
+    // Register hooks and passes here in PApplication::Initialize(). See Launch/FrameNames.h for the names.
+    PRenderExtensions& GetRenderExtensions();
     const PRenderGraphPool& GetRenderGraphPool() const;
 
 private:
     void RunFrames(PApplication& Application);
     void RenderFrame(PApplication& Application);
+    void BuildRenderGraph(PApplication& Application, PRenderGraph& Graph);
 
     PUniquePtr<PWindow> Window;
     PUniquePtr<PDevice> Device;
@@ -64,7 +70,9 @@ private:
     PUniquePtr<PJobQueue> JobQueue;
     PUniquePtr<PShaderLibrary> ShaderLibrary;
     PUniquePtr<PPipelineCache> PipelineCache;
+    PUniquePtr<PRenderExtensions> RenderExtensions;
     PUniquePtr<PRenderGraphPool> RenderGraphPool;
     PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;
+    PShaderHandle OutputShader;
 };

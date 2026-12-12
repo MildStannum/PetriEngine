@@ -124,6 +124,19 @@ const char* GetTypeName(PRenderGraphPassType Type)
     return "";
 }
 
+const char* GetStateName(const PRenderGraphPassInfo& Pass)
+{
+    if (Pass.bReplaced)
+    {
+        return "replaced";
+    }
+    if (Pass.bSkipped)
+    {
+        return "skipped";
+    }
+    return Pass.bCulled ? "culled" : "";
+}
+
 // Such as "SceneColor, SceneDepth".
 PString JoinNames(const PArray<PName>& Names)
 {
@@ -285,13 +298,14 @@ void PDebugUi::DrawRenderGraph(const PEngine& Engine)
 
     const PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
     ImGui::Text("Passes: %d, Pooled textures: %d", Pool.GetPasses().Num(), Pool.GetTextureCount());
-    if (ImGui::BeginTable("Passes", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    if (ImGui::BeginTable("Passes", 6, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
     {
         ImGui::TableSetupColumn("Pass");
         ImGui::TableSetupColumn("Type");
         ImGui::TableSetupColumn("Reads");
         ImGui::TableSetupColumn("Writes");
         ImGui::TableSetupColumn("State");
+        ImGui::TableSetupColumn("Origin");
         ImGui::TableHeadersRow();
         for (const PRenderGraphPassInfo& Pass : Pool.GetPasses())
         {
@@ -304,7 +318,9 @@ void PDebugUi::DrawRenderGraph(const PEngine& Engine)
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(JoinNames(Pass.Writes).CStr());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(Pass.bSkipped ? "skipped" : Pass.bCulled ? "culled" : "");
+            ImGui::TextUnformatted(GetStateName(Pass));
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Pass.Origin.CStr());
         }
         ImGui::EndTable();
     }
