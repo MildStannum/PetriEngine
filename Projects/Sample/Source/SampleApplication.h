@@ -3,8 +3,9 @@
 #include "Launch/Application.h"
 #include "RenderCore/PipelineCache.h"
 #include "RHI/Buffer.h"
+#include "RHI/Texture.h"
 
-class PDevice;
+class PRenderGraphContext;
 
 // Draws a textured triangle into a texture and copies it to the back buffer.
 class PSampleApplication : public PApplication
@@ -12,15 +13,13 @@ class PSampleApplication : public PApplication
 public:
     PResult<void> Initialize(PEngine& Engine) override;
     void Shutdown(PEngine& Engine) override;
-    void OnResize(PEngine& Engine, int32 Width, int32 Height) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
-    void Render(PEngine& Engine, PCommandList& List, PTextureHandle BackBuffer) override;
+    void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
-    void CreateSceneTextures(PDevice& Device, int32 Width, int32 Height);
+    void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
+    void Blit(PEngine& Engine, PRenderGraphContext& Context);
 
-    PTextureHandle SceneColor;
-    PTextureHandle SceneDepth;
     PTextureHandle Checker;
     PBufferHandle Vertices;
     PBufferHandle Indices;

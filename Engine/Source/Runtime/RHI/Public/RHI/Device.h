@@ -89,6 +89,9 @@ public:
     // The handle becomes invalid at once. The memory is released when the GPU finishes the current frame.
     void DestroyTexture(PTextureHandle Handle);
 
+    // Changes the name graphics debuggers show.
+    void RenameTexture(PTextureHandle Handle, PStringView Name);
+
     // The result is valid until the next texture is created.
     PTexture& GetTexture(PTextureHandle Handle);
 

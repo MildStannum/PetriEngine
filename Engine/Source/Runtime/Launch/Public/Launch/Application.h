@@ -2,10 +2,9 @@
 
 #include "Core/CoreTypes.h"
 #include "Core/Result.h"
-#include "RHI/Texture.h"
 
-class PCommandList;
 class PEngine;
+class PRenderGraph;
 
 // The part of the program that a project provides. PEngine::Run() calls it.
 class PApplication
@@ -29,15 +28,15 @@ public:
     {
     }
 
-    // Called every frame before Render(). ImGui functions can be called here.
+    // Called every frame before BuildRenderGraph(). ImGui functions can be called here.
     // DeltaSeconds is 0 in the first frame and at most PEngine::MaxDeltaSeconds.
     virtual void Update(PEngine&, float /*DeltaSeconds*/)
     {
     }
 
-    // Called every frame with an open command list. BackBuffer is cleared to black and in the RenderTarget state,
-    // and must be in the same state at the end.
-    virtual void Render(PEngine&, PCommandList&, PTextureHandle /*BackBuffer*/)
+    // Called every frame. Add the passes of the project here. They run after this function returns.
+    // PFrameResource::BackBuffer is already in the graph and cleared to black.
+    virtual void BuildRenderGraph(PEngine&, PRenderGraph&)
     {
     }
 };

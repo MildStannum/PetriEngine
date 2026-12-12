@@ -63,6 +63,9 @@
     <ClCompile Include="Private\Misc\Json.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Misc\Name.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Misc\Path.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
@@ -159,6 +162,9 @@
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\Json.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Misc\Name.h">
       <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\Path.h">

@@ -11,6 +11,7 @@ class PDevice;
 class PGui;
 class PJobQueue;
 class PPipelineCache;
+class PRenderGraphPool;
 class PShaderCompiler;
 class PShaderLibrary;
 class PShaderWatcher;
@@ -49,6 +50,7 @@ public:
     PJobQueue& GetJobQueue();
     PShaderLibrary& GetShaderLibrary();
     PPipelineCache& GetPipelineCache();
+    const PRenderGraphPool& GetRenderGraphPool() const;
 
 private:
     void RunFrames(PApplication& Application);
@@ -56,6 +58,7 @@ private:
 
     PUniquePtr<PWindow> Window;
     PUniquePtr<PDevice> Device;
+    PUniquePtr<PRenderGraphPool> RenderGraphPool;
     PUniquePtr<PSwapChain> SwapChain;
     PUniquePtr<PGui> Gui;
     PUniquePtr<PShaderCompiler> ShaderCompiler;

@@ -11,6 +11,8 @@
 #include "Launch/Application.h"
 #include "Launch/LaunchLog.h"
 #include "RenderCore/PipelineCache.h"
+#include "RenderCore/RenderGraph.h"
+#include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderCompiler.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderWatcher.h"
@@ -56,6 +58,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     PDeviceDesc DeviceDesc;
     DeviceDesc.bEnableGpuBasedValidation = bGpuBasedValidation;
     Device = PUniquePtr<PDevice>::Make(DeviceDesc);
+    RenderGraphPool = PUniquePtr<PRenderGraphPool>::Make(*Device);
 
     PSwapChainDesc SwapChainDesc;
     SwapChainDesc.WindowHandle = Window->GetNativeHandle();
@@ -85,6 +88,7 @@ PEngine::~PEngine()
     ShaderCompiler.Reset();
     Gui.Reset();
     SwapChain.Reset();
+    RenderGraphPool.Reset();
     PE_LOG(LogLaunch, Info, "Debug layer messages: {}", Device->GetDebugMessageCount());
     Device.Reset();
     Window.Reset();
@@ -140,6 +144,11 @@ PPipelineCache& PEngine::GetPipelineCache()
     return *PipelineCache;
 }
 
+const PRenderGraphPool& PEngine::GetRenderGraphPool() const
+{
+    return *RenderGraphPool;
+}
+
 void PEngine::RunFrames(PApplication& Application)
 {
     double LastSeconds = 0.0;
@@ -189,8 +198,13 @@ void PEngine::RenderFrame(PApplication& Application)
     List.Transition(BackBuffer, PTextureState::RenderTarget);
     List.ClearRenderTarget(BackBuffer, {0.0f, 0.0f, 0.0f, 1.0f});
 
-    Application.Render(*this, List, BackBuffer);
+    PRenderGraph Graph(*RenderGraphPool);
+    Graph.ImportTexture(PFrameResource::BackBuffer, BackBuffer);
+    Application.BuildRenderGraph(*this, Graph);
+    Graph.Execute(List);
+    RenderGraphPool->EndFrame();
 
+    List.Transition(BackBuffer, PTextureState::RenderTarget);
     Gui->Render(List, BackBuffer);
     List.Transition(BackBuffer, PTextureState::Common);
     Device->EndFrame();

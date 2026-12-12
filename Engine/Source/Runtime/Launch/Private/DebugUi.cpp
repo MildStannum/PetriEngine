@@ -4,6 +4,7 @@
 #include "Core/Misc/Settings.h"
 #include "Launch/Engine.h"
 #include "RenderCore/PipelineCache.h"
+#include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
@@ -108,6 +109,17 @@ void DrawShader(const PShader& Shader)
     }
     ImGui::TreePop();
 }
+
+// Such as "SceneColor, SceneDepth".
+PString JoinNames(const PArray<PName>& Names)
+{
+    PString Text;
+    for (const PName Name : Names)
+    {
+        Text += PString::Format("{}{}", Text.IsEmpty() ? "" : ", ", Name);
+    }
+    return Text;
+}
 }
 
 PDebugUi::PDebugUi(bool bInVSync, bool bInGpuBasedValidation, bool bInLoadRenderDoc)
@@ -172,6 +184,7 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
 
         DrawCaptureButton();
         DrawShaders(Engine);
+        DrawRenderGraph(Engine);
     }
     ImGui::End();
 }
@@ -246,6 +259,37 @@ void PDebugUi::DrawShaders(PEngine& Engine)
             DrawShader(Library.GetShader(Handle));
             ImGui::PopID();
         }
+    }
+}
+
+void PDebugUi::DrawRenderGraph(const PEngine& Engine)
+{
+    if (!ImGui::CollapsingHeader("Render Graph"))
+    {
+        return;
+    }
+
+    const PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
+    ImGui::Text("Passes: %d, Pooled textures: %d", Pool.GetPasses().Num(), Pool.GetTextureCount());
+    if (ImGui::BeginTable("Passes", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    {
+        ImGui::TableSetupColumn("Pass");
+        ImGui::TableSetupColumn("Reads");
+        ImGui::TableSetupColumn("Writes");
+        ImGui::TableSetupColumn("State");
+        ImGui::TableHeadersRow();
+        for (const PRenderGraphPassInfo& Pass : Pool.GetPasses())
+        {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Pass.Name.ToString().CStr());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(JoinNames(Pass.Reads).CStr());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(JoinNames(Pass.Writes).CStr());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Pass.bSkipped ? "skipped" : Pass.bCulled ? "culled" : "");
+        }
+        ImGui::EndTable();
     }
 }
 

@@ -23,6 +23,7 @@ private:
     void UpdateFrameTime(double DeltaSeconds);
     void DrawCaptureButton();
     void DrawShaders(PEngine& Engine);
+    void DrawRenderGraph(const PEngine& Engine);
 
     // The average of the last finished period.
     double FrameSeconds = 0.0;

@@ -1,10 +1,10 @@
 #include "SampleApplication.h"
 
 #include "Launch/Engine.h"
+#include "RenderCore/RenderGraph.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
-#include "RHI/SwapChain.h"
 
 #include <imgui.h>
 
@@ -41,6 +41,12 @@ constexpr float Transform[] = {
 
 constexpr uint16 IndexData[] = {0, 1, 2};
 constexpr PLinearColor BackgroundColor = {0.1f, 0.2f, 0.4f, 1.0f};
+
+struct PSampleResource
+{
+    inline static const PName SceneColor = "SceneColor";
+    inline static const PName SceneDepth = "SceneDepth";
+};
 
 struct PTriangleConstants
 {
@@ -86,7 +92,6 @@ void ShowUi()
 PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 {
     PDevice& Device = Engine.GetDevice();
-    CreateSceneTextures(Device, Engine.GetSwapChain().GetWidth(), Engine.GetSwapChain().GetHeight());
 
     PTextureDesc CheckerDesc;
     CheckerDesc.Width = 4;
@@ -107,12 +112,9 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
     TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
-    TriangleKey.ColorFormat = PPixelFormat::R16G16B16A16Float;
-    TriangleKey.DepthFormat = PPixelFormat::D32Float;
 
     BlitKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "VertexMain", PShaderStage::Vertex);
     BlitKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "PixelMain", PShaderStage::Pixel);
-    BlitKey.ColorFormat = PPixelFormat::R8G8B8A8UnormSrgb;
     BlitKey.CullMode = PCullMode::None;
 
     return {};
@@ -121,19 +123,9 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 void PSampleApplication::Shutdown(PEngine& Engine)
 {
     PDevice& Device = Engine.GetDevice();
-    Device.DestroyTexture(SceneColor);
-    Device.DestroyTexture(SceneDepth);
     Device.DestroyTexture(Checker);
     Device.DestroyBuffer(Vertices);
     Device.DestroyBuffer(Indices);
-}
-
-void PSampleApplication::OnResize(PEngine& Engine, int32 Width, int32 Height)
-{
-    PDevice& Device = Engine.GetDevice();
-    Device.DestroyTexture(SceneColor);
-    Device.DestroyTexture(SceneDepth);
-    CreateSceneTextures(Device, Width, Height);
 }
 
 void PSampleApplication::Update(PEngine&, float)
@@ -141,9 +133,42 @@ void PSampleApplication::Update(PEngine&, float)
     ShowUi();
 }
 
-void PSampleApplication::Render(PEngine& Engine, PCommandList& List, PTextureHandle BackBuffer)
+void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
+{
+    const PGraphTextureDesc& BackBufferDesc = Graph.GetTextureDesc(PFrameResource::BackBuffer);
+    PGraphTextureDesc ColorDesc;
+    ColorDesc.Width = BackBufferDesc.Width;
+    ColorDesc.Height = BackBufferDesc.Height;
+    ColorDesc.Format = PPixelFormat::R16G16B16A16Float;
+    ColorDesc.ClearColor = BackgroundColor;
+    Graph.CreateTexture(PSampleResource::SceneColor, ColorDesc);
+
+    PGraphTextureDesc DepthDesc = ColorDesc;
+    DepthDesc.Format = PPixelFormat::D32Float;
+    Graph.CreateTexture(PSampleResource::SceneDepth, DepthDesc);
+
+    Graph.AddRasterPass("Triangle")
+        .Write(PSampleResource::SceneColor, PLoadAction::Clear)
+        .Write(PSampleResource::SceneDepth, PLoadAction::Clear)
+        .Execute(
+            [this, &Engine](PRenderGraphContext& Context)
+            {
+                DrawTriangle(Engine, Context);
+            });
+    Graph.AddRasterPass("Blit")
+        .Read(PSampleResource::SceneColor)
+        .Write(PFrameResource::BackBuffer)
+        .Execute(
+            [this, &Engine](PRenderGraphContext& Context)
+            {
+                Blit(Engine, Context);
+            });
+}
+
+void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Context)
 {
     PDevice& Device = Engine.GetDevice();
+    PCommandList& List = Context.GetCommandList();
 
     if (!bUploaded)
     {
@@ -154,55 +179,43 @@ void PSampleApplication::Render(PEngine& Engine, PCommandList& List, PTextureHan
         bUploaded = true;
     }
 
+    TriangleKey.ColorFormat = Context.GetColorFormat();
+    TriangleKey.DepthFormat = Context.GetDepthFormat();
+    const PPipelineHandle Pipeline = Engine.GetPipelineCache().GetPipeline(TriangleKey);
+
+    // Invalid until the shaders compile for the first time.
+    if (!Pipeline.IsValid())
+    {
+        return;
+    }
+
     const PUploadAllocation FrameConstants = Device.AllocateUpload(sizeof(Transform), PDevice::ConstantBufferAlignment);
     std::memcpy(FrameConstants.Data, Transform, sizeof(Transform));
+    PTriangleConstants Constants;
+    Constants.VertexBufferIndex = Device.GetBuffer(Vertices).GetShaderResourceIndex();
+    Constants.TextureIndex = Device.GetTexture(Checker).GetShaderResourceIndex();
 
-    List.Transition(SceneColor, PTextureState::RenderTarget);
-    List.Transition(SceneDepth, PTextureState::DepthWrite);
-    List.ClearRenderTarget(SceneColor, BackgroundColor);
-    List.ClearDepth(SceneDepth, 0.0f);
-    List.SetRenderTargets(SceneColor, SceneDepth);
-
-    PTriangleConstants TriangleConstants;
-    TriangleConstants.VertexBufferIndex = Device.GetBuffer(Vertices).GetShaderResourceIndex();
-    TriangleConstants.TextureIndex = Device.GetTexture(Checker).GetShaderResourceIndex();
-    // Invalid until the shaders compile for the first time.
-    const PPipelineHandle TrianglePipeline = Engine.GetPipelineCache().GetPipeline(TriangleKey);
-    if (TrianglePipeline.IsValid())
-    {
-        List.SetPipeline(TrianglePipeline);
-        List.SetFrameConstants(FrameConstants.GpuAddress);
-        List.SetDrawConstants(TriangleConstants);
-        List.SetIndexBuffer(Indices);
-        List.DrawIndexed(3);
-    }
-
-    List.Transition(SceneColor, PTextureState::ShaderResource);
-    List.SetRenderTargets(BackBuffer);
-
-    PBlitConstants BlitConstants;
-    BlitConstants.SourceIndex = Device.GetTexture(SceneColor).GetShaderResourceIndex();
-    const PPipelineHandle BlitPipeline = Engine.GetPipelineCache().GetPipeline(BlitKey);
-    if (BlitPipeline.IsValid())
-    {
-        List.SetPipeline(BlitPipeline);
-        List.SetDrawConstants(BlitConstants);
-        List.Draw(3);
-    }
+    List.SetPipeline(Pipeline);
+    List.SetFrameConstants(FrameConstants.GpuAddress);
+    List.SetDrawConstants(Constants);
+    List.SetIndexBuffer(Indices);
+    List.DrawIndexed(3);
 }
 
-void PSampleApplication::CreateSceneTextures(PDevice& Device, int32 Width, int32 Height)
+void PSampleApplication::Blit(PEngine& Engine, PRenderGraphContext& Context)
 {
-    PTextureDesc ColorDesc;
-    ColorDesc.Width = Width;
-    ColorDesc.Height = Height;
-    ColorDesc.Format = PPixelFormat::R16G16B16A16Float;
-    ColorDesc.Usage = PTextureUsage::RenderTarget | PTextureUsage::ShaderResource;
-    ColorDesc.ClearColor = BackgroundColor;
-    SceneColor = Device.CreateTexture(ColorDesc, "SceneColor");
+    BlitKey.ColorFormat = Context.GetColorFormat();
+    const PPipelineHandle Pipeline = Engine.GetPipelineCache().GetPipeline(BlitKey);
+    if (!Pipeline.IsValid())
+    {
+        return;
+    }
 
-    PTextureDesc DepthDesc = ColorDesc;
-    DepthDesc.Format = PPixelFormat::D32Float;
-    DepthDesc.Usage = PTextureUsage::DepthStencil | PTextureUsage::ShaderResource;
-    SceneDepth = Device.CreateTexture(DepthDesc, "SceneDepth");
+    PBlitConstants Constants;
+    Constants.SourceIndex = Context.GetIndex(PSampleResource::SceneColor);
+
+    PCommandList& List = Context.GetCommandList();
+    List.SetPipeline(Pipeline);
+    List.SetDrawConstants(Constants);
+    List.Draw(3);
 }

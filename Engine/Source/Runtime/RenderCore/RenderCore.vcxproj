@@ -27,6 +27,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Private\PipelineCache.cpp" />
+    <ClCompile Include="Private\RenderGraph.cpp" />
+    <ClCompile Include="Private\RenderGraphPool.cpp" />
     <ClCompile Include="Private\ShaderCache.cpp" />
     <ClCompile Include="Private\ShaderCompiler.cpp" />
     <ClCompile Include="Private\ShaderLibrary.cpp" />
@@ -36,6 +38,8 @@
     <ClInclude Include="Private\ShaderCache.h" />
     <ClInclude Include="Public\RenderCore\PipelineCache.h" />
     <ClInclude Include="Public\RenderCore\RenderCoreLog.h" />
+    <ClInclude Include="Public\RenderCore\RenderGraph.h" />
+    <ClInclude Include="Public\RenderCore\RenderGraphPool.h" />
     <ClInclude Include="Public\RenderCore\ShaderCompiler.h" />
     <ClInclude Include="Public\RenderCore\ShaderLibrary.h" />
     <ClInclude Include="Public\RenderCore\ShaderReflection.h" />

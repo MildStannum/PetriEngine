@@ -503,6 +503,17 @@ void PDevice::DestroyTexture(PTextureHandle Handle)
     Textures.Remove(Handle);
 }
 
+void PDevice::RenameTexture(PTextureHandle Handle, PStringView Name)
+{
+    PE_ASSERT(!Name.IsEmpty());
+    PTexture& Texture = Textures.Get(Handle);
+    if (Texture.Name != Name)
+    {
+        Texture.Name = PString(Name);
+        Texture.Resource->SetName(PWideString(Name).CStr());
+    }
+}
+
 PTexture& PDevice::GetTexture(PTextureHandle Handle)
 {
     return Textures.Get(Handle);
