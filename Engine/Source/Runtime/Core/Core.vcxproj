@@ -29,12 +29,17 @@
     <ClCompile Include="Private\Assert.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Log.cpp" />
+    <ClCompile Include="Private\Misc\Path.cpp" />
+    <ClCompile Include="Private\Misc\Paths.cpp" />
+    <ClCompile Include="Private\Platform\FileSystem.cpp" />
     <ClCompile Include="Private\Platform\HResult.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
+    <ClCompile Include="Private\Platform\SystemMessage.cpp" />
     <ClCompile Include="Private\Platform\WideString.cpp" />
     <ClCompile Include="Private\Platform\Window.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\Platform\SystemMessage.h" />
     <ClInclude Include="Public\Core\Assert.h" />
     <ClInclude Include="Public\Core\Containers\Array.h" />
     <ClInclude Include="Public\Core\Containers\Handle.h" />
@@ -47,9 +52,13 @@
     <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Math\LinearColor.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
+    <ClInclude Include="Public\Core\Misc\Path.h" />
+    <ClInclude Include="Public\Core\Misc\Paths.h" />
+    <ClInclude Include="Public\Core\Platform\FileSystem.h" />
     <ClInclude Include="Public\Core\Platform\HResult.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
     <ClInclude Include="Public\Core\Platform\Window.h" />
+    <ClInclude Include="Public\Core\Result.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

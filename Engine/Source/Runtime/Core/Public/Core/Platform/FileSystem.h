@@ -1,0 +1,30 @@
+#pragma once
+
+#include "Core/Containers/Array.h"
+#include "Core/Containers/String.h"
+#include "Core/CoreTypes.h"
+#include "Core/Misc/Path.h"
+#include "Core/Result.h"
+
+class PFileSystem
+{
+public:
+    static PResult<PArray<uint8>> ReadBytes(const PPath& Path);
+
+    // Expects UTF-8 and drops the BOM. Line breaks are kept as they are.
+    static PResult<PString> ReadText(const PPath& Path);
+
+    // These replace an existing file and create missing parent directories.
+    static PResult<void> WriteBytes(const PPath& Path, const void* Data, uint64 Size);
+    static PResult<void> WriteText(const PPath& Path, PStringView Text);
+
+    // False when the path is not accessible.
+    static bool Exists(const PPath& Path);
+    static bool IsDirectory(const PPath& Path);
+
+    // Succeeds when the directory already exists.
+    static PResult<void> CreateDirectories(const PPath& Path);
+
+    // Removes a file or an empty directory. Succeeds when there is none.
+    static PResult<void> Remove(const PPath& Path);
+};

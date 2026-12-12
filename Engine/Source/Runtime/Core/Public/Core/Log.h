@@ -2,6 +2,9 @@
 
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Result.h"
+
+class PPath;
 
 enum class PLogLevel : uint8
 {
@@ -25,6 +28,9 @@ class PLog
 public:
     static void SetMinLevel(PLogLevel Level);
     static bool IsEnabled(PLogLevel Level);
+
+    // Also writes the lines that follow to a new file, replacing an existing one. Call it at most once.
+    static PResult<void> OpenFile(const PPath& Path);
 
     // Fatal terminates the process after writing.
     static void Write(const PLogCategory& Category, PLogLevel Level, PStringView Text);

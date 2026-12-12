@@ -7,6 +7,9 @@
     <Filter Include="Private\Containers">
       <UniqueIdentifier>{07419024-3d07-4db2-9109-dcd4c1f1bb44}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Private\Misc">
+      <UniqueIdentifier>{d2089954-e342-5b13-8876-388e16e85722}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Private\Platform">
       <UniqueIdentifier>{7e184f37-cb10-442b-a37c-c1405122dcd5}</UniqueIdentifier>
     </Filter>
@@ -25,6 +28,9 @@
     <Filter Include="Public\Core\Memory">
       <UniqueIdentifier>{f768a8b9-7fcb-4387-bcd4-e64a718e2a0b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Public\Core\Misc">
+      <UniqueIdentifier>{619becb1-d52f-5b50-a8fd-93edcad92f23}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Public\Core\Platform">
       <UniqueIdentifier>{1511c076-28db-46ab-9596-4b71cbabf676}</UniqueIdentifier>
     </Filter>
@@ -39,6 +45,15 @@
     <ClCompile Include="Private\Log.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Misc\Path.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\Misc\Paths.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\Platform\FileSystem.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\HResult.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -48,11 +63,17 @@
     <ClCompile Include="Private\Platform\Window.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Platform\SystemMessage.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\WideString.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\Platform\SystemMessage.h">
+      <Filter>Private\Platform</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Core\Assert.h">
       <Filter>Public\Core</Filter>
     </ClInclude>
@@ -92,11 +113,23 @@
     <ClInclude Include="Public\Core\Platform\Window.h">
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Core\Misc\Path.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Misc\Paths.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Platform\FileSystem.h">
+      <Filter>Public\Core\Platform</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Core\Platform\HResult.h">
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h">
       <Filter>Public\Core\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Result.h">
+      <Filter>Public\Core</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
