@@ -109,12 +109,25 @@ void PCommandList::SetRenderTargets(PTextureHandle Color, PTextureHandle Depth)
         List->OMSetRenderTargets(1, &ColorView, FALSE, nullptr);
     }
 
-    const PTextureDesc& Desc = ColorTarget.GetDesc();
-    const D3D12_VIEWPORT Viewport = {
-        0.0f, 0.0f, static_cast<float>(Desc.Width), static_cast<float>(Desc.Height), 0.0f, 1.0f};
-    const D3D12_RECT Scissor = {0, 0, Desc.Width, Desc.Height};
-    List->RSSetViewports(1, &Viewport);
-    List->RSSetScissorRects(1, &Scissor);
+    SetViewport(ColorTarget.Desc.Width, ColorTarget.Desc.Height);
+}
+
+void PCommandList::SetRawRenderTarget(PTextureHandle Color)
+{
+    const PTexture& Target = Device.GetTexture(Color);
+    PE_ASSERT(Target.State == PTextureState::RenderTarget);
+    PE_ASSERT(Target.RawRenderTargetIndex != PDevice::InvalidDescriptorIndex);
+    const D3D12_CPU_DESCRIPTOR_HANDLE View = Device.RenderTargetHeap->GetCpuHandle(Target.RawRenderTargetIndex);
+    List->OMSetRenderTargets(1, &View, FALSE, nullptr);
+    SetViewport(Target.Desc.Width, Target.Desc.Height);
+}
+
+void PCommandList::ResetBindings()
+{
+    // A root signature that indexes the heap directly must be set after the heap.
+    ID3D12DescriptorHeap* const Heap = Device.ResourceHeap->GetNative();
+    List->SetDescriptorHeaps(1, &Heap);
+    List->SetGraphicsRootSignature(Device.RootSignature.Get());
 }
 
 void PCommandList::UploadBuffer(PBufferHandle Buffer, uint64 Offset, const void* Data, uint64 Size)
@@ -226,6 +239,14 @@ void PCommandList::Reset(ID3D12CommandAllocator* Allocator)
 void PCommandList::Close()
 {
     PE_CHECK_HR(List->Close());
+}
+
+void PCommandList::SetViewport(int32 Width, int32 Height)
+{
+    const D3D12_VIEWPORT Viewport = {0.0f, 0.0f, static_cast<float>(Width), static_cast<float>(Height), 0.0f, 1.0f};
+    const D3D12_RECT Scissor = {0, 0, Width, Height};
+    List->RSSetViewports(1, &Viewport);
+    List->RSSetScissorRects(1, &Scissor);
 }
 
 void PCommandList::SetDrawConstantValues(const void* Values, uint32 Count)

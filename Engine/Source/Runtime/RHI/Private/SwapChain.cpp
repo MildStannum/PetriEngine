@@ -11,9 +11,10 @@
 
 namespace
 {
-// The flip model rejects sRGB buffers, so only the view is sRGB.
+// The flip model rejects sRGB buffers, so only the main view is sRGB.
 constexpr DXGI_FORMAT BackBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 constexpr PPixelFormat BackBufferViewFormat = PPixelFormat::R8G8B8A8UnormSrgb;
+constexpr PPixelFormat BackBufferRawViewFormat = PPixelFormat::R8G8B8A8Unorm;
 
 bool IsTearingSupported(IDXGIFactory7* Factory)
 {
@@ -133,6 +134,7 @@ void PSwapChain::AddBackBuffers()
         PComPtr<ID3D12Resource> Resource;
         PE_CHECK_HR(SwapChain->GetBuffer(Index, IID_PPV_ARGS(Resource.GetAddressOf())));
         BackBuffers[Index] = Device.AddTexture(std::move(Resource), Desc, PString::Format("BackBuffer {}", Index));
+        Device.AddRawRenderTargetView(BackBuffers[Index], BackBufferRawViewFormat);
     }
 }
 

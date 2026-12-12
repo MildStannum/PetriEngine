@@ -11,6 +11,9 @@ struct PWindowDesc
     int32 Height = 720;
 };
 
+// Returns true if it handled the message. The window then skips its own handling.
+using PWindowMessageHook = bool (*)(void* UserData, void* NativeHandle, uint32 Message, uint64 WParam, int64 LParam);
+
 class PWindow
 {
 public:
@@ -33,13 +36,22 @@ public:
     int32 GetWidth() const;
     int32 GetHeight() const;
 
+    // 1.0 at 96 DPI.
+    float GetDpiScale() const;
+
     // HWND.
     void* GetNativeHandle() const;
+
+    // Sees every message before the window. Replaces the previous hook, and nullptr removes it.
+    void SetMessageHook(PWindowMessageHook Hook, void* UserData);
 
 private:
     class PMessageHandler;
 
     void* NativeHandle = nullptr;
+    PWindowMessageHook MessageHook = nullptr;
+    void* MessageHookUserData = nullptr;
+    float DpiScale = 1.0f;
     int32 Width = 0;
     int32 Height = 0;
     bool bMinimized = false;

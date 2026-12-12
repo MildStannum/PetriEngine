@@ -417,11 +417,7 @@ PCommandList& PDevice::BeginFrame()
 
     PE_CHECK_HR(Frame.Allocator->Reset());
     CommandList->Reset(Frame.Allocator.Get());
-
-    // A root signature that indexes the heap directly must be set after the heap.
-    ID3D12DescriptorHeap* const Heap = ResourceHeap->GetNative();
-    CommandList->GetNative()->SetDescriptorHeaps(1, &Heap);
-    CommandList->GetNative()->SetGraphicsRootSignature(RootSignature.Get());
+    CommandList->ResetBindings();
     return *CommandList;
 }
 
@@ -609,6 +605,26 @@ PUploadAllocation PDevice::AllocateUpload(uint64 Size, uint64 Alignment)
 ID3D12DescriptorHeap* PDevice::GetResourceDescriptorHeap() const
 {
     return ResourceHeap->GetNative();
+}
+
+uint32 PDevice::AllocateResourceDescriptor()
+{
+    return ResourceHeap->Allocate();
+}
+
+void PDevice::FreeResourceDescriptor(uint32 Index)
+{
+    ResourceHeap->Free(Index);
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE PDevice::GetResourceDescriptorCpuHandle(uint32 Index) const
+{
+    return ResourceHeap->GetCpuHandle(Index);
+}
+
+D3D12_GPU_DESCRIPTOR_HANDLE PDevice::GetResourceDescriptorGpuHandle(uint32 Index) const
+{
+    return ResourceHeap->GetGpuHandle(Index);
 }
 
 void PDevice::ReportDeviceRemoved()
@@ -808,6 +824,19 @@ PTextureHandle PDevice::AddTexture(PComPtr<ID3D12Resource> Resource, const PText
     return Textures.Add(std::move(Texture));
 }
 
+void PDevice::AddRawRenderTargetView(PTextureHandle Handle, PPixelFormat Format)
+{
+    PTexture& Texture = Textures.Get(Handle);
+    PE_ASSERT(Texture.RawRenderTargetIndex == InvalidDescriptorIndex);
+
+    D3D12_RENDER_TARGET_VIEW_DESC ViewDesc = {};
+    ViewDesc.Format = PD3D12Convert::ToFormat(Format);
+    ViewDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+    Texture.RawRenderTargetIndex = RenderTargetHeap->Allocate();
+    Device->CreateRenderTargetView(
+        Texture.GetNative(), &ViewDesc, RenderTargetHeap->GetCpuHandle(Texture.RawRenderTargetIndex));
+}
+
 void PDevice::DestroyTextureNow(PTextureHandle Handle)
 {
     FreeDescriptors(Textures.Get(Handle));
@@ -819,6 +848,7 @@ void PDevice::FreeDescriptors(const PTexture& Texture)
     FreeDescriptor(*ResourceHeap, Texture.ShaderResourceIndex);
     FreeDescriptor(*ResourceHeap, Texture.UnorderedAccessIndex);
     FreeDescriptor(*RenderTargetHeap, Texture.RenderTargetIndex);
+    FreeDescriptor(*RenderTargetHeap, Texture.RawRenderTargetIndex);
     FreeDescriptor(*DepthStencilHeap, Texture.DepthStencilIndex);
 }
 

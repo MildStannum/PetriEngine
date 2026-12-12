@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Private">
+      <UniqueIdentifier>{01665731-1be5-5417-b417-21f1b176a6fd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public">
+      <UniqueIdentifier>{4315a5be-8f94-5f92-9ace-cb18e5a89c8a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public\Gui">
+      <UniqueIdentifier>{7dee9a52-a17b-55cd-a582-b5d58336b085}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Private\Gui.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Public\Gui\Gui.h">
+      <Filter>Public\Gui</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Gui\GuiLog.h">
+      <Filter>Public\Gui</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Gui\ImGuiConfig.h">
+      <Filter>Public\Gui</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

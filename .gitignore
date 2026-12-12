@@ -17,7 +17,8 @@ Content/
 
 # Local only
 /Docs/
-/Projects/
+/Projects/*
+!/Projects/Sample/
 
 # Keep all third-party sources
 !/Engine/Source/ThirdParty/**

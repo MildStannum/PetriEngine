@@ -16,6 +16,8 @@ class PCommandList;
 class PCommandQueue;
 class PDescriptorHeap;
 class PUploadAllocator;
+struct D3D12_CPU_DESCRIPTOR_HANDLE;
+struct D3D12_GPU_DESCRIPTOR_HANDLE;
 struct ID3D12CommandAllocator;
 struct ID3D12DescriptorHeap;
 struct ID3D12Device10;
@@ -107,6 +109,14 @@ public:
     // The only heap that shaders can see.
     ID3D12DescriptorHeap* GetResourceDescriptorHeap() const;
 
+    // A slot in the resource descriptor heap for a view that the RHI does not create.
+    uint32 AllocateResourceDescriptor();
+
+    // The GPU must have finished every command that uses the slot.
+    void FreeResourceDescriptor(uint32 Index);
+    D3D12_CPU_DESCRIPTOR_HANDLE GetResourceDescriptorCpuHandle(uint32 Index) const;
+    D3D12_GPU_DESCRIPTOR_HANDLE GetResourceDescriptorGpuHandle(uint32 Index) const;
+
     // Logs the reason and the DRED records, then terminates the process.
     [[noreturn]] void ReportDeviceRemoved();
 
@@ -148,6 +158,9 @@ private:
 
     // Creates the views for an existing resource and adds it to the pool.
     PTextureHandle AddTexture(PComPtr<ID3D12Resource> Resource, const PTextureDesc& Desc, PStringView Name);
+
+    // Creates the view for PCommandList::SetRawRenderTarget().
+    void AddRawRenderTargetView(PTextureHandle Handle, PPixelFormat Format);
 
     // For textures the GPU no longer uses.
     void DestroyTextureNow(PTextureHandle Handle);

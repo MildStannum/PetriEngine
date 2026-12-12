@@ -1,0 +1,156 @@
+#include "Gui/Gui.h"
+
+#include "Core/Misc/Paths.h"
+#include "Core/Platform/FileSystem.h"
+#include "Core/Platform/Window.h"
+#include "Gui/GuiLog.h"
+#include "RHI/CommandList.h"
+#include "RHI/CommandQueue.h"
+#include "RHI/Device.h"
+
+#include <backends/imgui_impl_dx12.h>
+#include <backends/imgui_impl_win32.h>
+#include <d3d12.h>
+#include <imgui.h>
+#include <Windows.h>
+
+#include <utility>
+
+// The backend header leaves this declaration to its users.
+// NOLINTNEXTLINE(readability-identifier-naming)
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
+namespace
+{
+bool OnWindowMessage(void*, void* NativeHandle, uint32 Message, uint64 WParam, int64 LParam)
+{
+    return ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(NativeHandle), Message, WParam, LParam) != 0;
+}
+
+void AllocateDescriptor(
+    ImGui_ImplDX12_InitInfo* Info, D3D12_CPU_DESCRIPTOR_HANDLE* CpuHandle, D3D12_GPU_DESCRIPTOR_HANDLE* GpuHandle)
+{
+    PDevice& Device = *static_cast<PDevice*>(Info->UserData);
+    const uint32 Index = Device.AllocateResourceDescriptor();
+    *CpuHandle = Device.GetResourceDescriptorCpuHandle(Index);
+    *GpuHandle = Device.GetResourceDescriptorGpuHandle(Index);
+}
+
+// The backend calls it only after the frames in flight stopped using the texture.
+void FreeDescriptor(ImGui_ImplDX12_InitInfo* Info, D3D12_CPU_DESCRIPTOR_HANDLE CpuHandle, D3D12_GPU_DESCRIPTOR_HANDLE)
+{
+    PDevice& Device = *static_cast<PDevice*>(Info->UserData);
+    const SIZE_T Offset = CpuHandle.ptr - Device.GetResourceDescriptorCpuHandle(0).ptr;
+    const uint32 Stride = Device.GetNative()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    Device.FreeResourceDescriptor(static_cast<uint32>(Offset / Stride));
+}
+}
+
+PGui::PGui(PWindow& InWindow, PDevice& InDevice) : Window(InWindow), Device(InDevice)
+{
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+
+    const PPath SavedDir = PPaths::GetSavedDir();
+    const PResult<void> Created = PFileSystem::CreateDirectories(SavedDir);
+    if (!Created.IsOk())
+    {
+        PE_LOG(LogGui, Warning, "The layout will not be saved: {}", Created.GetError());
+    }
+    LayoutFile = (SavedDir / "ImGui.ini").ToString();
+
+    ImGuiIO& Io = ImGui::GetIO();
+    Io.IniFilename = LayoutFile.CStr();
+    Io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+
+    ApplyDpiScale();
+    LoadFonts();
+
+    PE_VERIFY(ImGui_ImplWin32_Init(Window.GetNativeHandle()));
+
+    ImGui_ImplDX12_InitInfo Info;
+    Info.Device = Device.GetNative();
+    Info.CommandQueue = Device.GetGraphicsQueue().GetNative();
+    Info.NumFramesInFlight = PDevice::FrameCount;
+    Info.RTVFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+    Info.DSVFormat = DXGI_FORMAT_UNKNOWN;
+    Info.UserData = &Device;
+    Info.SrvDescriptorHeap = Device.GetResourceDescriptorHeap();
+    Info.SrvDescriptorAllocFn = &AllocateDescriptor;
+    Info.SrvDescriptorFreeFn = &FreeDescriptor;
+    PE_VERIFY(ImGui_ImplDX12_Init(&Info));
+
+    Window.SetMessageHook(&OnWindowMessage, nullptr);
+}
+
+PGui::~PGui()
+{
+    Window.SetMessageHook(nullptr, nullptr);
+    Device.GetGraphicsQueue().WaitIdle();
+    ImGui_ImplDX12_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+}
+
+void PGui::BeginFrame()
+{
+    if (DpiScale != Window.GetDpiScale())
+    {
+        ApplyDpiScale();
+    }
+    ImGui_ImplDX12_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+}
+
+void PGui::Render(PCommandList& CommandList, PTextureHandle Target)
+{
+    ImGui::Render();
+    CommandList.SetRawRenderTarget(Target);
+    ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), CommandList.GetNative());
+    CommandList.ResetBindings();
+}
+
+void PGui::LoadFonts()
+{
+    const PPath FontDir = PPaths::GetEngineDir() / "Engine/Content/Fonts";
+    if (!AddFont(FontDir / "Inter-Regular.ttf", false))
+    {
+        ImGui::GetIO().Fonts->AddFontDefault();
+    }
+    AddFont(FontDir / "NotoSansKR-Regular.otf", true);
+}
+
+bool PGui::AddFont(const PPath& Path, bool bMerge)
+{
+    PResult<PArray<uint8>> File = PFileSystem::ReadBytes(Path);
+    if (!File.IsOk())
+    {
+        PE_LOG(LogGui, Warning, "Failed to load a font: {}", File.GetError());
+        return false;
+    }
+    FontFiles.Add(std::move(File.GetValue()));
+    PArray<uint8>& Data = FontFiles.Last();
+
+    ImFontConfig Config;
+    Config.FontDataOwnedByAtlas = false;
+    Config.MergeMode = bMerge;
+    if (!ImGui::GetIO().Fonts->AddFontFromMemoryTTF(Data.GetData(), Data.Num(), 0.0f, &Config))
+    {
+        PE_LOG(LogGui, Warning, "Not a valid font: {}", Path);
+        return false;
+    }
+    return true;
+}
+
+void PGui::ApplyDpiScale()
+{
+    DpiScale = Window.GetDpiScale();
+
+    // Start from the default style, because scaling a scaled style would accumulate.
+    ImGuiStyle Style;
+    Style.FontSizeBase = FontSize;
+    Style.FontScaleDpi = DpiScale;
+    Style.ScaleAllSizes(DpiScale);
+    ImGui::GetStyle() = Style;
+}

@@ -36,6 +36,14 @@ public:
     // Also sets the viewport and the scissor rectangle to the size of Color.
     void SetRenderTargets(PTextureHandle Color, PTextureHandle Depth = PTextureHandle());
 
+    // Writes values as they are, without the sRGB conversion of the format. For UI colors that are already sRGB.
+    // Only back buffers support it. Also sets the viewport and the scissor rectangle.
+    void SetRawRenderTarget(PTextureHandle Color);
+
+    // Sets the descriptor heap and the global root signature again, after code outside the RHI changed them.
+    // Frame constants, view constants and the pipeline must be set again after the call.
+    void ResetBindings();
+
     // Copies Data, so it may be freed right after the call. Upload before the commands of this frame use the buffer.
     void UploadBuffer(PBufferHandle Buffer, uint64 Offset, const void* Data, uint64 Size);
 
@@ -71,6 +79,7 @@ private:
 
     void Reset(ID3D12CommandAllocator* Allocator);
     void Close();
+    void SetViewport(int32 Width, int32 Height);
     void SetDrawConstantValues(const void* Values, uint32 Count);
 
     PDevice& Device;

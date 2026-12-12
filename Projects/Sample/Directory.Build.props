@@ -1,0 +1,14 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PetriEngineDir>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildThisFileDirectory)', 'PetriEngine.sln'))\</PetriEngineDir>
+    <PetriOutputRoot>$(MSBuildThisFileDirectory)</PetriOutputRoot>
+  </PropertyGroup>
+
+  <Import Project="$(PetriEngineDir)Directory.Build.props" />
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>PE_PROJECT_DIR="$(MSBuildThisFileDirectory.Replace('\', '/'))";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

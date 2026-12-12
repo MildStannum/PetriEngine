@@ -5,6 +5,14 @@
 
 #include <Windows.h>
 
+namespace
+{
+float ToDpiScale(uint32 Dpi)
+{
+    return static_cast<float>(Dpi) / USER_DEFAULT_SCREEN_DPI;
+}
+}
+
 class PWindow::PMessageHandler
 {
 public:
@@ -19,6 +27,13 @@ public:
         PWindow* Window = reinterpret_cast<PWindow*>(GetWindowLongPtrW(Handle, GWLP_USERDATA));
         if (Window)
         {
+            if (Window->MessageHook &&
+                Window->MessageHook(Window->MessageHookUserData, Handle, Message, WParam, LParam))
+            {
+                // WM_SETCURSOR needs TRUE to keep the cursor of the hook.
+                return TRUE;
+            }
+
             switch (Message)
             {
                 case WM_SIZE:
@@ -31,6 +46,7 @@ public:
                     return 0;
                 case WM_DPICHANGED:
                 {
+                    Window->DpiScale = ToDpiScale(LOWORD(WParam));
                     const RECT* Suggested = reinterpret_cast<const RECT*>(LParam);
                     SetWindowPos(
                         Handle,
@@ -107,6 +123,7 @@ PWindow::PWindow(const PWindowDesc& Desc)
         PE_LOG(LogCore, Fatal, "Failed to create a window (error {})", GetLastError());
     }
     NativeHandle = Handle;
+    DpiScale = ToDpiScale(GetDpiForWindow(Handle));
 
     // The border size depends on the monitor, which is known only after creation.
     RECT Rect = {0, 0, Desc.Width, Desc.Height};
@@ -167,7 +184,18 @@ int32 PWindow::GetHeight() const
     return Height;
 }
 
+float PWindow::GetDpiScale() const
+{
+    return DpiScale;
+}
+
 void* PWindow::GetNativeHandle() const
 {
     return NativeHandle;
+}
+
+void PWindow::SetMessageHook(PWindowMessageHook Hook, void* UserData)
+{
+    MessageHook = Hook;
+    MessageHookUserData = UserData;
 }

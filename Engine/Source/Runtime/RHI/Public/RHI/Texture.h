@@ -71,6 +71,9 @@ private:
     uint32 ShaderResourceIndex;
     uint32 UnorderedAccessIndex;
     uint32 RenderTargetIndex;
+
+    // Only for back buffers.
+    uint32 RawRenderTargetIndex;
     uint32 DepthStencilIndex;
 };
 

@@ -1,0 +1,48 @@
+#pragma once
+
+#include "Core/Containers/Array.h"
+#include "Core/Containers/String.h"
+#include "Core/CoreTypes.h"
+#include "RHI/Texture.h"
+
+class PCommandList;
+class PDevice;
+class PPath;
+class PWindow;
+
+// Connects ImGui to the window and the device. Destroy it before both.
+class PGui
+{
+public:
+    // In pixels at 100% DPI scale.
+    static constexpr float FontSize = 16.0f;
+
+    PGui(PWindow& Window, PDevice& Device);
+    ~PGui();
+
+    PGui(const PGui&) = delete;
+    PGui& operator=(const PGui&) = delete;
+
+    // ImGui functions can be called from here until Render(), on the thread that runs the frames.
+    // Skip both calls while the window is minimized.
+    void BeginFrame();
+
+    // Every BeginFrame() needs this call. Target is a back buffer in the RenderTarget state.
+    // Resets the bindings of the command list, see PCommandList::ResetBindings().
+    void Render(PCommandList& CommandList, PTextureHandle Target);
+
+private:
+    void LoadFonts();
+
+    // Merged fonts only add the glyphs that the fonts before them lack.
+    bool AddFont(const PPath& Path, bool bMerge);
+    void ApplyDpiScale();
+
+    PWindow& Window;
+    PDevice& Device;
+
+    // ImGui keeps pointers to these.
+    PString LayoutFile;
+    PArray<PArray<uint8>> FontFiles;
+    float DpiScale = 0.0f;
+};

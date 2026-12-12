@@ -12,6 +12,7 @@ PTexture::PTexture(PComPtr<ID3D12Resource> InResource, const PTextureDesc& InDes
       ShaderResourceIndex(PDevice::InvalidDescriptorIndex),
       UnorderedAccessIndex(PDevice::InvalidDescriptorIndex),
       RenderTargetIndex(PDevice::InvalidDescriptorIndex),
+      RawRenderTargetIndex(PDevice::InvalidDescriptorIndex),
       DepthStencilIndex(PDevice::InvalidDescriptorIndex)
 {
 }
