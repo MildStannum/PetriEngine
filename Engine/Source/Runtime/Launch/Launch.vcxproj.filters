@@ -18,6 +18,9 @@
     <ClCompile Include="Private\Engine.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\FreeCamera.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\DebugUi.h">
@@ -33,6 +36,9 @@
       <Filter>Public\Launch</Filter>
     </ClInclude>
     <ClInclude Include="Public\Launch\FrameNames.h">
+      <Filter>Public\Launch</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Launch\FreeCamera.h">
       <Filter>Public\Launch</Filter>
     </ClInclude>
     <ClInclude Include="Public\Launch\LaunchLog.h">

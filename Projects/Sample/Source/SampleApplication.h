@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Launch/Application.h"
+#include "Launch/FreeCamera.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/Buffer.h"
@@ -19,6 +20,7 @@ public:
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
+    void ShowUi(PEngine& Engine);
     void AddVignettePass(PEngine& Engine, PRenderGraph& Graph);
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
 
@@ -26,6 +28,8 @@ private:
     PBufferHandle Vertices;
     PBufferHandle Indices;
     PGraphicsPipelineKey TriangleKey;
+    PFreeCamera FreeCamera;
+    PEntityHandle Camera;
     PEntityHandle Triangle;
     PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;

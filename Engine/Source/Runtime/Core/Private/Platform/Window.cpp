@@ -5,17 +5,132 @@
 
 #include <Windows.h>
 
+#include <hidusage.h>
+
 namespace
 {
 float ToDpiScale(uint32 Dpi)
 {
     return static_cast<float>(Dpi) / USER_DEFAULT_SCREEN_DPI;
 }
+
+PKey OffsetKey(PKey First, WPARAM Offset)
+{
+    return static_cast<PKey>(static_cast<WPARAM>(First) + Offset);
+}
+
+PKey ToKey(WPARAM VirtualKey)
+{
+    if (VirtualKey >= 'A' && VirtualKey <= 'Z')
+    {
+        return OffsetKey(PKey::A, VirtualKey - 'A');
+    }
+    if (VirtualKey >= '0' && VirtualKey <= '9')
+    {
+        return OffsetKey(PKey::Num0, VirtualKey - '0');
+    }
+    if (VirtualKey >= VK_F1 && VirtualKey <= VK_F12)
+    {
+        return OffsetKey(PKey::F1, VirtualKey - VK_F1);
+    }
+    switch (VirtualKey)
+    {
+        case VK_LEFT:
+            return PKey::Left;
+        case VK_RIGHT:
+            return PKey::Right;
+        case VK_UP:
+            return PKey::Up;
+        case VK_DOWN:
+            return PKey::Down;
+        case VK_SPACE:
+            return PKey::Space;
+        case VK_RETURN:
+            return PKey::Enter;
+        case VK_ESCAPE:
+            return PKey::Escape;
+        case VK_TAB:
+            return PKey::Tab;
+        case VK_BACK:
+            return PKey::Backspace;
+        case VK_DELETE:
+            return PKey::Delete;
+        case VK_SHIFT:
+            return PKey::Shift;
+        case VK_CONTROL:
+            return PKey::Control;
+        case VK_MENU:
+            return PKey::Alt;
+        default:
+            return PKey::Unknown;
+    }
+}
 }
 
 class PWindow::PMessageHandler
 {
 public:
+    static void UpdateInput(PWindow& Window, HWND Handle, UINT Message, WPARAM WParam, LPARAM LParam)
+    {
+        PInput& Input = Window.Input;
+        switch (Message)
+        {
+            case WM_KEYDOWN:
+            case WM_SYSKEYDOWN:
+            {
+                WPARAM VirtualKey = WParam;
+                if (VirtualKey == VK_PROCESSKEY)
+                {
+                    // The IME hides the key while it composes, for example in Hangul mode.
+                    VirtualKey = MapVirtualKeyW(LOBYTE(HIWORD(LParam)), MAPVK_VSC_TO_VK);
+                }
+                Input.SetKeyDown(ToKey(VirtualKey), true);
+                break;
+            }
+            case WM_KEYUP:
+            case WM_SYSKEYUP:
+                Input.SetKeyDown(ToKey(WParam), false);
+                break;
+            case WM_LBUTTONDOWN:
+                SetMouseButtonDown(Input, Handle, PMouseButton::Left, true);
+                break;
+            case WM_LBUTTONUP:
+                SetMouseButtonDown(Input, Handle, PMouseButton::Left, false);
+                break;
+            case WM_RBUTTONDOWN:
+                SetMouseButtonDown(Input, Handle, PMouseButton::Right, true);
+                break;
+            case WM_RBUTTONUP:
+                SetMouseButtonDown(Input, Handle, PMouseButton::Right, false);
+                break;
+            case WM_MBUTTONDOWN:
+                SetMouseButtonDown(Input, Handle, PMouseButton::Middle, true);
+                break;
+            case WM_MBUTTONUP:
+                SetMouseButtonDown(Input, Handle, PMouseButton::Middle, false);
+                break;
+            case WM_MOUSEMOVE:
+                // Negative to the left of and above the client area.
+                Input.MousePosition = {
+                    static_cast<float>(static_cast<int16>(LOWORD(LParam))),
+                    static_cast<float>(static_cast<int16>(HIWORD(LParam)))};
+                break;
+            case WM_MOUSEWHEEL:
+                Input.WheelDelta += static_cast<float>(GET_WHEEL_DELTA_WPARAM(WParam)) / WHEEL_DELTA;
+                break;
+            case WM_INPUT:
+                AddMouseDelta(Input, reinterpret_cast<HRAWINPUT>(LParam));
+                break;
+            case WM_KILLFOCUS:
+                // The messages that release them go to another window.
+                Input.ReleaseAll();
+                Window.SetMouseCaptured(false);
+                break;
+            default:
+                break;
+        }
+    }
+
     static LRESULT CALLBACK Handle(HWND Handle, UINT Message, WPARAM WParam, LPARAM LParam)
     {
         if (Message == WM_NCCREATE)
@@ -27,8 +142,10 @@ public:
         PWindow* Window = reinterpret_cast<PWindow*>(GetWindowLongPtrW(Handle, GWLP_USERDATA));
         if (Window)
         {
-            if (Window->MessageHook &&
-                Window->MessageHook(Window->MessageHookUserData, Handle, Message, WParam, LParam))
+            const bool bHandled = Window->MessageHook &&
+                                  Window->MessageHook(Window->MessageHookUserData, Handle, Message, WParam, LParam);
+            UpdateInput(*Window, Handle, Message, WParam, LParam);
+            if (bHandled)
             {
                 // WM_SETCURSOR needs TRUE to keep the cursor of the hook.
                 return TRUE;
@@ -76,6 +193,37 @@ public:
             }
         }
         return DefWindowProcW(Handle, Message, WParam, LParam);
+    }
+
+private:
+    static void SetMouseButtonDown(PInput& Input, HWND Handle, PMouseButton Button, bool bDown)
+    {
+        Input.SetMouseButtonDown(Button, bDown);
+
+        // Otherwise a release outside the window goes to another window.
+        if (bDown)
+        {
+            SetCapture(Handle);
+        }
+        else if (!Input.IsAnyMouseButtonDown() && GetCapture() == Handle)
+        {
+            ReleaseCapture();
+        }
+    }
+
+    static void AddMouseDelta(PInput& Input, HRAWINPUT Handle)
+    {
+        RAWINPUT Data = {};
+        UINT Size = sizeof(Data);
+        if (GetRawInputData(Handle, RID_INPUT, &Data, &Size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1))
+        {
+            return;
+        }
+        if (Data.header.dwType == RIM_TYPEMOUSE && !(Data.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
+        {
+            Input.MouseDelta.X += static_cast<float>(Data.data.mouse.lLastX);
+            Input.MouseDelta.Y += static_cast<float>(Data.data.mouse.lLastY);
+        }
     }
 };
 
@@ -143,6 +291,16 @@ PWindow::PWindow(const PWindowDesc& Desc)
         Rect.right - Rect.left,
         Rect.bottom - Rect.top,
         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+    // Keeps the normal mouse messages.
+    RAWINPUTDEVICE Mouse = {};
+    Mouse.usUsagePage = HID_USAGE_PAGE_GENERIC;
+    Mouse.usUsage = HID_USAGE_GENERIC_MOUSE;
+    Mouse.hwndTarget = Handle;
+    if (!RegisterRawInputDevices(&Mouse, 1, sizeof(Mouse)))
+    {
+        PE_LOG(LogCore, Warning, "Failed to register raw mouse input (error {})", GetLastError());
+    }
     ShowWindow(Handle, SW_SHOW);
 
     PE_LOG(LogCore, Info, "Window created: {}x{}", Width, Height);
@@ -158,6 +316,7 @@ PWindow::~PWindow()
 
 void PWindow::PumpMessages()
 {
+    Input.BeginFrame();
     MSG Message = {};
     while (PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
     {
@@ -194,6 +353,38 @@ int32 PWindow::GetHeight() const
 float PWindow::GetDpiScale() const
 {
     return DpiScale;
+}
+
+const PInput& PWindow::GetInput() const
+{
+    return Input;
+}
+
+void PWindow::SetMouseCaptured(bool bCaptured)
+{
+    if (bMouseCaptured == bCaptured)
+    {
+        return;
+    }
+    bMouseCaptured = bCaptured;
+
+    // The count of ShowCursor() hides the cursor whatever shape the message hook sets.
+    ShowCursor(!bCaptured);
+    POINT Position = {};
+    if (bCaptured && GetCursorPos(&Position))
+    {
+        const RECT Pixel = {Position.x, Position.y, Position.x + 1, Position.y + 1};
+        ClipCursor(&Pixel);
+    }
+    else
+    {
+        ClipCursor(nullptr);
+    }
+}
+
+bool PWindow::IsMouseCaptured() const
+{
+    return bMouseCaptured;
 }
 
 void* PWindow::GetNativeHandle() const

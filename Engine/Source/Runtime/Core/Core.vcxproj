@@ -44,6 +44,7 @@
     <ClCompile Include="Private\Platform\FileSystem.cpp" />
     <ClCompile Include="Private\Platform\FileWatcher.cpp" />
     <ClCompile Include="Private\Platform\HResult.cpp" />
+    <ClCompile Include="Private\Platform\Input.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
     <ClCompile Include="Private\Platform\PlatformThread.cpp" />
     <ClCompile Include="Private\Platform\PlatformTime.cpp" />
@@ -83,6 +84,7 @@
     <ClInclude Include="Public\Core\Platform\FileSystem.h" />
     <ClInclude Include="Public\Core\Platform\FileWatcher.h" />
     <ClInclude Include="Public\Core\Platform\HResult.h" />
+    <ClInclude Include="Public\Core\Platform\Input.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
     <ClInclude Include="Public\Core\Platform\PlatformThread.h" />
     <ClInclude Include="Public\Core\Platform\PlatformTime.h" />

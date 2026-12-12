@@ -148,6 +148,23 @@ PDevice& PEngine::GetDevice()
     return *Device;
 }
 
+const PInput& PEngine::GetInput() const
+{
+    return Window->GetInput();
+}
+
+void PEngine::SetMouseCaptured(bool bCaptured)
+{
+    Window->SetMouseCaptured(bCaptured);
+    Gui->SetInputEnabled(!bCaptured);
+    bGuiInputDisabled = bCaptured;
+}
+
+bool PEngine::IsMouseCaptured() const
+{
+    return Window->IsMouseCaptured();
+}
+
 PSwapChain& PEngine::GetSwapChain()
 {
     return *SwapChain;
@@ -253,6 +270,11 @@ void PEngine::RunFrames(PApplication& Application)
         if (PassFiles->Tick(Seconds - StartSeconds, std::min<double>(DeltaSeconds, MaxDeltaSeconds)))
         {
             RenderGraphPool->ForgetReportedErrors();
+        }
+        if (bGuiInputDisabled && !Window->IsMouseCaptured())
+        {
+            // The window lost focus.
+            SetMouseCaptured(false);
         }
         Gui->BeginFrame();
         DebugUi->Draw(*this, DeltaSeconds);

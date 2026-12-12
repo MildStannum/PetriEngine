@@ -25,6 +25,11 @@ public:
         return std::sqrt(Value);
     }
 
+    static float Pow(float Base, float Exponent)
+    {
+        return std::pow(Base, Exponent);
+    }
+
     static float Sin(float Radians)
     {
         return std::sin(Radians);

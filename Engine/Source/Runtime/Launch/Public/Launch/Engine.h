@@ -12,6 +12,7 @@ class PApplication;
 class PDebugUi;
 class PDevice;
 class PGui;
+class PInput;
 class PJobQueue;
 class PPassFiles;
 class PPipelineCache;
@@ -52,6 +53,13 @@ public:
 
     PWindow& GetWindow();
     PDevice& GetDevice();
+    const PInput& GetInput() const;
+
+    // Captures the mouse of the window and disables the input of ImGui, or undoes both.
+    // Undone when the window loses focus.
+    void SetMouseCaptured(bool bCaptured);
+    bool IsMouseCaptured() const;
+
     PSwapChain& GetSwapChain();
     PGui& GetGui();
     const PShaderCompiler& GetShaderCompiler() const;
@@ -101,4 +109,5 @@ private:
     PUniquePtr<PScene> Scene;
     PEntityHandle ViewCamera;
     PViewConstants ViewConstants;
+    bool bGuiInputDisabled = false;
 };

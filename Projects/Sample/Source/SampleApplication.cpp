@@ -61,26 +61,6 @@ PShaderHandle LoadShader(PEngine& Engine, const char* VirtualPath, const char* E
     Desc.Stage = Stage;
     return Engine.GetShaderLibrary().Load(Desc);
 }
-
-void ShowUi()
-{
-    ImGui::ShowDemoWindow();
-
-    static char Input[256] = "";
-    if (ImGui::Begin("Gui Check"))
-    {
-        const ImGuiIO& Io = ImGui::GetIO();
-        ImGui::Text("%.2f ms (%.0f FPS)", 1000.0f / Io.Framerate, Io.Framerate);
-        ImGui::TextUnformatted("한글 글자가 보입니다.");
-        ImGui::InputText("Input", Input, sizeof(Input));
-        const ImVec2 Min = ImGui::GetCursorScreenPos();
-        const ImVec2 Size(128.0f, 64.0f);
-        ImGui::GetWindowDrawList()->AddRectFilled(
-            Min, ImVec2(Min.x + Size.x, Min.y + Size.y), IM_COL32(128, 128, 128, 255));
-        ImGui::Dummy(Size);
-    }
-    ImGui::End();
-}
 }
 
 PResult<void> PSampleApplication::Initialize(PEngine& Engine)
@@ -108,7 +88,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
 
     PScene& Scene = Engine.GetScene();
-    const PEntityHandle Camera = Scene.CreateEntity("Camera");
+    Camera = Scene.CreateEntity("Camera");
     PTransform CameraTransform;
     CameraTransform.Translation = {-300.0f, 0.0f, 0.0f};
     Scene.SetTransform(Camera, CameraTransform);
@@ -136,9 +116,10 @@ void PSampleApplication::Shutdown(PEngine& Engine)
     Device.DestroyBuffer(Indices);
 }
 
-void PSampleApplication::Update(PEngine&, float)
+void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
 {
-    ShowUi();
+    FreeCamera.Update(Engine, Camera, DeltaSeconds);
+    ShowUi(Engine);
 }
 
 void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
@@ -157,6 +138,29 @@ void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
             {
                 DrawTriangle(Engine, Context);
             });
+}
+
+void PSampleApplication::ShowUi(PEngine& Engine)
+{
+    ImGui::ShowDemoWindow();
+
+    static char Input[256] = "";
+    if (ImGui::Begin("Gui Check"))
+    {
+        const ImGuiIO& Io = ImGui::GetIO();
+        ImGui::Text("%.2f ms (%.0f FPS)", 1000.0f / Io.Framerate, Io.Framerate);
+        const PVector3 Position = Engine.GetScene().GetTransform(Camera).Translation;
+        ImGui::Text(
+            "Camera: (%.0f, %.0f, %.0f)  %.0f cm/s", Position.X, Position.Y, Position.Z, FreeCamera.GetMoveSpeed());
+        ImGui::TextUnformatted("한글 글자가 보입니다.");
+        ImGui::InputText("Input", Input, sizeof(Input));
+        const ImVec2 Min = ImGui::GetCursorScreenPos();
+        const ImVec2 Size(128.0f, 64.0f);
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            Min, ImVec2(Min.x + Size.x, Min.y + Size.y), IM_COL32(128, 128, 128, 255));
+        ImGui::Dummy(Size);
+    }
+    ImGui::End();
 }
 
 void PSampleApplication::AddVignettePass(PEngine& Engine, PRenderGraph& Graph)

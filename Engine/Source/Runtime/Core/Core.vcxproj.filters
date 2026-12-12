@@ -108,6 +108,9 @@
     <ClCompile Include="Private\Platform\PlatformTime.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Platform\Input.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\Window.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -189,6 +192,9 @@
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\PlatformThread.h">
+      <Filter>Public\Core\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Platform\Input.h">
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\Window.h">

@@ -111,6 +111,31 @@ void PGui::Render(PCommandList& CommandList, PTextureHandle Target)
     CommandList.ResetBindings();
 }
 
+bool PGui::WantsMouse() const
+{
+    return ImGui::GetIO().WantCaptureMouse;
+}
+
+bool PGui::WantsKeyboard() const
+{
+    return ImGui::GetIO().WantCaptureKeyboard;
+}
+
+void PGui::SetInputEnabled(bool bEnabled)
+{
+    constexpr ImGuiConfigFlags NoInput = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoKeyboard;
+    ImGuiIO& Io = ImGui::GetIO();
+    if (bEnabled)
+    {
+        Io.ConfigFlags &= ~NoInput;
+    }
+    else
+    {
+        Io.ConfigFlags |= NoInput;
+        ImGui::SetWindowFocus(nullptr);
+    }
+}
+
 uint64 PGui::GetTextureId(PTextureHandle Texture) const
 {
     return Device.GetResourceDescriptorGpuHandle(Device.GetTexture(Texture).GetShaderResourceIndex()).ptr;

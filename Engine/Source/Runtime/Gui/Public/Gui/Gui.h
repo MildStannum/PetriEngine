@@ -34,6 +34,14 @@ public:
     // Resets the bindings of the command list, see PCommandList::ResetBindings().
     void Render(PCommandList& CommandList, PTextureHandle Target);
 
+    // True while ImGui uses the mouse (the cursor is over an ImGui window or a widget is being dragged)
+    // or the keyboard (a text field has focus).
+    bool WantsMouse() const;
+    bool WantsKeyboard() const;
+
+    // While disabled, ImGui ignores the mouse and the keyboard, and the focused text field loses focus.
+    void SetInputEnabled(bool bEnabled);
+
     // For ImGui::Image(). The texture must be in the ShaderResource state when Render() is called.
     uint64 GetTextureId(PTextureHandle Texture) const;
 

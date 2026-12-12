@@ -2,6 +2,7 @@
 
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Platform/Input.h"
 
 // Width and Height are the client area in physical pixels.
 struct PWindowDesc
@@ -23,7 +24,7 @@ public:
     PWindow(const PWindow&) = delete;
     PWindow& operator=(const PWindow&) = delete;
 
-    // Handles every pending message without waiting.
+    // Handles every pending message without waiting. Starts a new frame of GetInput().
     void PumpMessages();
 
     // Sleeps until a message arrives.
@@ -38,6 +39,14 @@ public:
 
     // 1.0 at 96 DPI.
     float GetDpiScale() const;
+
+    // Includes the input that the message hook handled.
+    const PInput& GetInput() const;
+
+    // Hides the cursor and keeps it where it is. Releasing shows it at the same place.
+    // Released when the window loses focus.
+    void SetMouseCaptured(bool bCaptured);
+    bool IsMouseCaptured() const;
 
     // HWND.
     void* GetNativeHandle() const;
@@ -55,4 +64,6 @@ private:
     int32 Width = 0;
     int32 Height = 0;
     bool bMinimized = false;
+    bool bMouseCaptured = false;
+    PInput Input;
 };
