@@ -29,6 +29,19 @@ public:
                         Window->Height = HIWORD(LParam);
                     }
                     return 0;
+                case WM_DPICHANGED:
+                {
+                    const RECT* Suggested = reinterpret_cast<const RECT*>(LParam);
+                    SetWindowPos(
+                        Handle,
+                        nullptr,
+                        Suggested->left,
+                        Suggested->top,
+                        Suggested->right - Suggested->left,
+                        Suggested->bottom - Suggested->top,
+                        SWP_NOZORDER | SWP_NOACTIVATE);
+                    return 0;
+                }
                 case WM_CLOSE:
                     DestroyWindow(Handle);
                     return 0;
@@ -127,6 +140,11 @@ void PWindow::PumpMessages()
         TranslateMessage(&Message);
         DispatchMessageW(&Message);
     }
+}
+
+void PWindow::WaitForMessage()
+{
+    WaitMessage();
 }
 
 bool PWindow::IsOpen() const

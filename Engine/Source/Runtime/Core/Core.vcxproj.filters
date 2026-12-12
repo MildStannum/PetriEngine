@@ -19,6 +19,9 @@
     <Filter Include="Public\Core\Containers">
       <UniqueIdentifier>{eeffbff4-a446-443e-a1f3-d3beb3c1fe7e}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Public\Core\Math">
+      <UniqueIdentifier>{979f15a8-2ee2-5e8f-95dd-359780b6cb7c}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Public\Core\Memory">
       <UniqueIdentifier>{f768a8b9-7fcb-4387-bcd4-e64a718e2a0b}</UniqueIdentifier>
     </Filter>
@@ -70,6 +73,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Log.h">
       <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Math\LinearColor.h">
+      <Filter>Public\Core\Math</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Memory\UniquePtr.h">
       <Filter>Public\Core\Memory</Filter>

@@ -26,13 +26,19 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Private\CommandList.cpp" />
+    <ClCompile Include="Private\CommandQueue.cpp" />
     <ClCompile Include="Private\Device.cpp" />
+    <ClCompile Include="Private\SwapChain.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\D3D12Common.h" />
+    <ClInclude Include="Public\RHI\CommandList.h" />
+    <ClInclude Include="Public\RHI\CommandQueue.h" />
     <ClInclude Include="Public\RHI\ComPtr.h" />
     <ClInclude Include="Public\RHI\Device.h" />
     <ClInclude Include="Public\RHI\RHILog.h" />
+    <ClInclude Include="Public\RHI\SwapChain.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.vcxproj">

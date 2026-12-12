@@ -42,6 +42,7 @@
     <ClInclude Include="Public\Core\Containers\WideString.h" />
     <ClInclude Include="Public\Core\CoreTypes.h" />
     <ClInclude Include="Public\Core\Log.h" />
+    <ClInclude Include="Public\Core\Math\LinearColor.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
     <ClInclude Include="Public\Core\Platform\HResult.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />

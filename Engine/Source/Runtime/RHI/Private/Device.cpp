@@ -5,7 +5,11 @@
 #include "Core/Platform/HResult.h"
 #include "Core/Platform/PlatformDebug.h"
 #include "D3D12Common.h"
+#include "RHI/CommandList.h"
+#include "RHI/CommandQueue.h"
 #include "RHI/RHILog.h"
+
+#include <cstdlib>
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -85,6 +89,10 @@ PString GetRejectReason(IDXGIAdapter4* Adapter, const DXGI_ADAPTER_DESC3& Desc)
     {
         return PString::Format("resource binding tier {} is below 3", static_cast<int32>(Features.BindingTier));
     }
+    if (!Features.bEnhancedBarriers)
+    {
+        return "no enhanced barriers";
+    }
     return PString();
 }
 
@@ -108,6 +116,139 @@ void CALLBACK OnDebugMessage(
     {
         // The offending call is on the stack.
         PE_DEBUG_BREAK();
+    }
+}
+
+// Indexed by D3D12_AUTO_BREADCRUMB_OP.
+constexpr const char* BreadcrumbNames[] = {
+    "SetMarker",
+    "BeginEvent",
+    "EndEvent",
+    "DrawInstanced",
+    "DrawIndexedInstanced",
+    "ExecuteIndirect",
+    "Dispatch",
+    "CopyBufferRegion",
+    "CopyTextureRegion",
+    "CopyResource",
+    "CopyTiles",
+    "ResolveSubresource",
+    "ClearRenderTargetView",
+    "ClearUnorderedAccessView",
+    "ClearDepthStencilView",
+    "ResourceBarrier",
+    "ExecuteBundle",
+    "Present",
+    "ResolveQueryData",
+    "BeginSubmission",
+    "EndSubmission",
+    "DecodeFrame",
+    "ProcessFrames",
+    "AtomicCopyBufferUint",
+    "AtomicCopyBufferUint64",
+    "ResolveSubresourceRegion",
+    "WriteBufferImmediate",
+    "DecodeFrame1",
+    "SetProtectedResourceSession",
+    "DecodeFrame2",
+    "ProcessFrames1",
+    "BuildRaytracingAccelerationStructure",
+    "EmitRaytracingAccelerationStructurePostbuildInfo",
+    "CopyRaytracingAccelerationStructure",
+    "DispatchRays",
+    "InitializeMetaCommand",
+    "ExecuteMetaCommand",
+    "EstimateMotion",
+    "ResolveMotionVectorHeap",
+    "SetPipelineState1",
+    "InitializeExtensionCommand",
+    "ExecuteExtensionCommand",
+    "DispatchMesh",
+    "EncodeFrame",
+    "ResolveEncoderOutputMetadata",
+    "Barrier",
+    "BeginCommandList",
+    "DispatchGraph",
+    "SetProgram",
+};
+
+PString GetBreadcrumbName(D3D12_AUTO_BREADCRUMB_OP Operation)
+{
+    if (Operation < ARRAYSIZE(BreadcrumbNames))
+    {
+        return BreadcrumbNames[Operation];
+    }
+    return PString::Format("operation {}", static_cast<int32>(Operation));
+}
+
+// DRED stores whichever form the object was named with.
+PString GetDredName(const wchar_t* WideName, const char* Name)
+{
+    if (WideName)
+    {
+        return PWideString::ToUtf8(WideName);
+    }
+    return Name ? Name : "unnamed";
+}
+
+void LogBreadcrumbs(ID3D12DeviceRemovedExtendedData* Dred)
+{
+    D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT Output = {};
+    const HRESULT Result = Dred->GetAutoBreadcrumbsOutput(&Output);
+    if (FAILED(Result))
+    {
+        PE_LOG(LogRHI, Error, "DRED: breadcrumbs are unavailable (0x{:08X})", static_cast<uint32>(Result));
+        return;
+    }
+
+    if (!Output.pHeadAutoBreadcrumbNode)
+    {
+        PE_LOG(LogRHI, Error, "DRED: no breadcrumbs were recorded");
+    }
+    for (const D3D12_AUTO_BREADCRUMB_NODE* Node = Output.pHeadAutoBreadcrumbNode; Node; Node = Node->pNext)
+    {
+        const uint32 Count = Node->BreadcrumbCount;
+        const uint32 Completed = Node->pLastBreadcrumbValue ? *Node->pLastBreadcrumbValue : 0;
+        const PString Last = Completed > 0 && Completed <= Count
+                                 ? GetBreadcrumbName(Node->pCommandHistory[Completed - 1])
+                                 : "none";
+        const PString Next = Completed < Count ? GetBreadcrumbName(Node->pCommandHistory[Completed]) : "none";
+        PE_LOG(
+            LogRHI,
+            Error,
+            "DRED: list '{}' on queue '{}' completed {} of {} (last: {}, next: {})",
+            GetDredName(Node->pCommandListDebugNameW, Node->pCommandListDebugNameA),
+            GetDredName(Node->pCommandQueueDebugNameW, Node->pCommandQueueDebugNameA),
+            Completed,
+            Count,
+            Last,
+            Next);
+    }
+}
+
+void LogPageFault(ID3D12DeviceRemovedExtendedData* Dred)
+{
+    D3D12_DRED_PAGE_FAULT_OUTPUT Output = {};
+    const HRESULT Result = Dred->GetPageFaultAllocationOutput(&Output);
+    if (FAILED(Result))
+    {
+        PE_LOG(LogRHI, Error, "DRED: page fault data is unavailable (0x{:08X})", static_cast<uint32>(Result));
+        return;
+    }
+
+    if (Output.PageFaultVA == 0)
+    {
+        PE_LOG(LogRHI, Error, "DRED: no page fault");
+        return;
+    }
+    PE_LOG(LogRHI, Error, "DRED: page fault address 0x{:016X}", Output.PageFaultVA);
+    for (const D3D12_DRED_ALLOCATION_NODE* Node = Output.pHeadExistingAllocationNode; Node; Node = Node->pNext)
+    {
+        PE_LOG(LogRHI, Error, "DRED: existing resource '{}'", GetDredName(Node->ObjectNameW, Node->ObjectNameA));
+    }
+    for (const D3D12_DRED_ALLOCATION_NODE* Node = Output.pHeadRecentFreedAllocationNode; Node; Node = Node->pNext)
+    {
+        PE_LOG(LogRHI, Error, "DRED: recently freed resource '{}'", GetDredName(Node->ObjectNameW, Node->ObjectNameA));
     }
 }
 
@@ -152,6 +293,10 @@ PDevice::PDevice(const PDeviceDesc& Desc)
     {
         EnableDebugLayer();
     }
+    if (Desc.bEnableDred)
+    {
+        EnableDred();
+    }
 
     PE_CHECK_HR(
         CreateDXGIFactory2(bDebugLayerEnabled ? DXGI_CREATE_FACTORY_DEBUG : 0, IID_PPV_ARGS(Factory.GetAddressOf())));
@@ -184,10 +329,20 @@ PDevice::PDevice(const PDeviceDesc& Desc)
     PE_LOG(LogRHI, Info, "Shader model: {}", ToString(Features.ShaderModel));
     PE_LOG(LogRHI, Info, "Resource binding tier: {}", static_cast<int32>(Features.BindingTier));
     PE_LOG(LogRHI, Info, "Enhanced barriers: {}", bEnhancedBarriers ? "yes" : "no");
+
+    CreateFrames();
 }
 
 PDevice::~PDevice()
 {
+    GraphicsQueue->WaitIdle();
+    for (PFrame& Frame : Frames)
+    {
+        Frame.Allocator.Reset();
+    }
+    CommandList.Reset();
+    GraphicsQueue.Reset();
+
     UnregisterDebugCallback();
     Device.Reset();
     Adapter.Reset();
@@ -197,6 +352,56 @@ PDevice::~PDevice()
     {
         LogLiveObjects();
     }
+}
+
+PCommandQueue& PDevice::GetGraphicsQueue()
+{
+    return *GraphicsQueue;
+}
+
+PCommandList& PDevice::BeginFrame()
+{
+    PE_ASSERT(!bInFrame);
+    bInFrame = true;
+
+    FrameIndex = (FrameIndex + 1) % FrameCount;
+    PFrame& Frame = Frames[FrameIndex];
+    GraphicsQueue->WaitForFence(Frame.FenceValue);
+
+    PE_CHECK_HR(Frame.Allocator->Reset());
+    CommandList->Reset(Frame.Allocator.Get());
+    return *CommandList;
+}
+
+void PDevice::EndFrame()
+{
+    PE_ASSERT(bInFrame);
+    bInFrame = false;
+
+    CommandList->Close();
+    Frames[FrameIndex].FenceValue = GraphicsQueue->Execute(*CommandList);
+}
+
+int32 PDevice::GetFrameIndex() const
+{
+    return FrameIndex;
+}
+
+void PDevice::ReportDeviceRemoved()
+{
+    const HRESULT Reason = Device->GetDeviceRemovedReason();
+    PE_LOG(LogRHI, Error, "Device removed (0x{:08X})", static_cast<uint32>(Reason));
+
+    PComPtr<ID3D12DeviceRemovedExtendedData> Dred;
+    if (bDredEnabled && SUCCEEDED(Device->QueryInterface(IID_PPV_ARGS(Dred.GetAddressOf()))))
+    {
+        LogBreadcrumbs(Dred.Get());
+        LogPageFault(Dred.Get());
+    }
+
+    PE_LOG(LogRHI, Fatal, "The GPU device was removed");
+    // Unreachable, but the compiler does not know that Fatal exits.
+    std::abort();
 }
 
 ID3D12Device10* PDevice::GetNative() const
@@ -251,6 +456,20 @@ void PDevice::EnableDebugLayer()
     bDebugLayerEnabled = true;
 }
 
+void PDevice::EnableDred()
+{
+    PComPtr<ID3D12DeviceRemovedExtendedDataSettings> Settings;
+    const HRESULT Result = D3D12GetDebugInterface(IID_PPV_ARGS(Settings.GetAddressOf()));
+    if (FAILED(Result))
+    {
+        PE_LOG(LogRHI, Warning, "DRED is unavailable (0x{:08X})", static_cast<uint32>(Result));
+        return;
+    }
+    Settings->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+    Settings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+    bDredEnabled = true;
+}
+
 void PDevice::SelectAdapter()
 {
     for (uint32 Index = 0;; ++Index)
@@ -274,7 +493,10 @@ void PDevice::SelectAdapter()
         }
         PE_LOG(LogRHI, Info, "Skipped adapter {}: {}", PWideString::ToUtf8(Desc.Description), Reason);
     }
-    PE_LOG(LogRHI, Fatal, "No adapter supports feature level 12_0, shader model 6.6, and resource binding tier 3");
+    PE_LOG(
+        LogRHI,
+        Fatal,
+        "No adapter supports feature level 12_0, shader model 6.6, resource binding tier 3, and enhanced barriers");
 }
 
 void PDevice::RegisterDebugCallback()
@@ -301,5 +523,18 @@ void PDevice::UnregisterDebugCallback()
     if (DebugCallbackCookie != 0 && SUCCEEDED(Device->QueryInterface(IID_PPV_ARGS(InfoQueue.GetAddressOf()))))
     {
         InfoQueue->UnregisterMessageCallback(DebugCallbackCookie);
+    }
+}
+
+void PDevice::CreateFrames()
+{
+    GraphicsQueue = PUniquePtr<PCommandQueue>::Make(*this, "Graphics Queue");
+    CommandList = PUniquePtr<PCommandList>::Make(*this, "Frame Command List");
+    for (int32 Index = 0; Index < FrameCount; ++Index)
+    {
+        PComPtr<ID3D12CommandAllocator>& Allocator = Frames[Index].Allocator;
+        PE_CHECK_HR(
+            Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(Allocator.GetAddressOf())));
+        Allocator->SetName(PWideString(PString::Format("Frame {} Allocator", Index)).CStr());
     }
 }

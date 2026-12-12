@@ -23,6 +23,9 @@ public:
     // Handles every pending message without waiting.
     void PumpMessages();
 
+    // Sleeps until a message arrives.
+    void WaitForMessage();
+
     bool IsOpen() const;
     bool IsMinimized() const;
 
