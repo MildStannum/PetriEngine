@@ -85,6 +85,21 @@ uint64 ComputeKey(const PAssetImporter& Importer, const PJsonValue& Settings, co
     return Key;
 }
 
+// Returns false if nothing was missing.
+bool AddMissingSettings(PJsonValue& Settings, const PJsonValue& Defaults)
+{
+    bool bChanged = false;
+    for (const PJsonMember& Default : Defaults.GetMembers())
+    {
+        if (!Settings.Contains(Default.Key))
+        {
+            Settings.Set(Default.Key, Default.Value);
+            bChanged = true;
+        }
+    }
+    return bChanged;
+}
+
 // Keeps the entries of assets that are still in the source, and their GUIDs. Returns false if nothing changed.
 bool UpdateEntries(PAssetMeta& Meta, const PArray<PImportedAsset>& Assets)
 {
@@ -288,14 +303,14 @@ bool PAssetImportManager::UpdateSource(
     const double StartSeconds = PPlatformTime::GetSeconds();
     const PArray<PAssetMetaEntry> OldEntries = Meta.Assets;
     PImportRecord Record;
-    const PResult<void> Imported = ImportSource(Importer, SourceFile, Path, Meta, Record);
+    const PResult<PString> Imported = ImportSource(Importer, SourceFile, Path, Meta, Record);
     if (!Imported.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to import {}: {}", Path, Imported.GetError());
         return false;
     }
     const double Milliseconds = (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0;
-    PE_LOG(LogAsset, Info, "Imported {}: {} assets, {:.1f} ms", Path, Record.Assets.Num(), Milliseconds);
+    PE_LOG(LogAsset, Info, "Imported {}: {}, {:.1f} ms", Path, Imported.GetValue(), Milliseconds);
 
     for (const PAssetMetaEntry& Entry : OldEntries)
     {
@@ -385,7 +400,7 @@ bool PAssetImportManager::IsUpToDate(
     return true;
 }
 
-PResult<void> PAssetImportManager::ImportSource(
+PResult<PString> PAssetImportManager::ImportSource(
     const PAssetImporter& Importer,
     const PPath& SourceFile,
     const PString& SourcePath,
@@ -399,6 +414,7 @@ PResult<void> PAssetImportManager::ImportSource(
     }
     OutRecord.Files.Add(std::move(Source.GetValue()));
 
+    const bool bSettingsChanged = AddMissingSettings(Meta.Settings, Importer.MakeDefaultSettings(SourceFile));
     const PResult<PImportResult> Result = Importer.Import(SourceFile, Meta.Settings);
     if (!Result.IsOk())
     {
@@ -425,22 +441,28 @@ PResult<void> PAssetImportManager::ImportSource(
             File, Asset.Bytes.GetData(), static_cast<uint64>(Asset.Bytes.Num()));
         if (!Written.IsOk())
         {
-            return Written;
+            return PError{Written.GetError()};
         }
         OutRecord.Assets.Add(PCachedAsset{Guid, Asset.CacheExtension});
     }
 
     const PPath MetaFile = PAssetMeta::GetMetaFile(SourceFile);
-    if (bEntriesChanged || !(Meta.Importer == Importer.GetName()) || !PFileSystem::Exists(MetaFile))
+    if (bEntriesChanged || bSettingsChanged || !(Meta.Importer == Importer.GetName()) || !PFileSystem::Exists(MetaFile))
     {
         Meta.Importer = Importer.GetName();
         const PResult<void> Saved = Meta.Save(MetaFile);
         if (!Saved.IsOk())
         {
-            return Saved;
+            return PError{Saved.GetError()};
         }
     }
-    return OutRecord.Save(GetRecordFile(SourcePath));
+    const PResult<void> Saved = OutRecord.Save(GetRecordFile(SourcePath));
+    if (!Saved.IsOk())
+    {
+        return PError{Saved.GetError()};
+    }
+    const PString& Summary = Result.GetValue().Summary;
+    return Summary.IsEmpty() ? PString::Format("{} assets", Assets.Num()) : Summary;
 }
 
 void PAssetImportManager::RemoveOldFiles(const PCurrentFiles& CurrentFiles) const

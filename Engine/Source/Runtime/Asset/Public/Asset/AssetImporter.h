@@ -27,6 +27,9 @@ struct PImportResult
 
     // Files other than the source that were read, such as the .bin of a .gltf.
     PArray<PPath> Dependencies;
+
+    // What was made, for the log. Empty shows the number of assets.
+    PString Summary;
 };
 
 // Turns a source file into assets. Has no state, so one instance imports every file.
@@ -44,5 +47,12 @@ public:
 
     // With the dot, in lowercase.
     virtual PArray<PString> GetExtensions() const = 0;
+
+    // The keys that are missing in the Settings of the .pmeta are filled from this before importing.
+    virtual PJsonValue MakeDefaultSettings(const PPath&) const
+    {
+        return PJsonValue::MakeObject();
+    }
+
     virtual PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const = 0;
 };

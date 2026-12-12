@@ -22,7 +22,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\ThirdParty\fastgltf\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\ThirdParty\DirectXTex;$(PetriEngineDir)Engine\Source\ThirdParty\fastgltf\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -32,9 +32,13 @@
     <ClCompile Include="Private\AssetRegistry.cpp" />
     <ClCompile Include="Private\GltfImporter.cpp" />
     <ClCompile Include="Private\MeshData.cpp" />
+    <ClCompile Include="Private\TextureConvert.cpp" />
+    <ClCompile Include="Private\TextureData.cpp" />
+    <ClCompile Include="Private\TextureImporter.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\AssetCacheFile.h" />
+    <ClInclude Include="Private\TextureConvert.h" />
     <ClInclude Include="Public\Asset\AssetImporter.h" />
     <ClInclude Include="Public\Asset\AssetImportManager.h" />
     <ClInclude Include="Public\Asset\AssetLog.h" />
@@ -42,10 +46,18 @@
     <ClInclude Include="Public\Asset\AssetRegistry.h" />
     <ClInclude Include="Public\Asset\GltfImporter.h" />
     <ClInclude Include="Public\Asset\MeshData.h" />
+    <ClInclude Include="Public\Asset\TextureData.h" />
+    <ClInclude Include="Public\Asset\TextureImporter.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">
       <Project>{7514FE2F-5CF4-4826-805F-839333FB1050}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\RHI\RHI.vcxproj">
+      <Project>{B0B6A651-3C9E-5AD1-B7FD-5D69B6643C0E}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\DirectXTex\DirectXTex.vcxproj">
+      <Project>{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}</Project>
     </ProjectReference>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\fastgltf\fastgltf.vcxproj">
       <Project>{28D937F3-CB9A-570C-BB10-98C098BABAA7}</Project>

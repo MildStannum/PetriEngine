@@ -26,6 +26,10 @@ public:
     // Thread-safe, also inside a job. Jobs start in the order they were added.
     void Add(PFunction<void()> Job);
 
+    // Calls Function(Index) for every index from 0 to Count - 1, on the threads of the queue and on the calling thread,
+    // and returns when all calls have returned. Can be called inside a job.
+    void ParallelFor(int32 Count, const PFunction<void(int32)>& Function);
+
     int32 GetThreadCount() const;
 
     // The logical cores minus one, between 1 and MaxThreadCount.

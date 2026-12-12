@@ -30,9 +30,21 @@
     <ClCompile Include="Private\MeshData.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\TextureConvert.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\TextureData.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\TextureImporter.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\AssetCacheFile.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\TextureConvert.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\AssetImporter.h">
@@ -54,6 +66,12 @@
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\MeshData.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\TextureData.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\TextureImporter.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
   </ItemGroup>

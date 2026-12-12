@@ -46,8 +46,9 @@ private:
     bool IsUpToDate(
         const PAssetImporter& Importer, const PString& SourcePath, const PAssetMeta& Meta, PImportRecord& Record) const;
 
-    // Writes the cache files, the .pmeta and the record. Changes nothing if the importer fails.
-    PResult<void> ImportSource(
+    // Writes the cache files, the .pmeta and the record. Changes no files if the importer fails. Returns what was made,
+    // for the log.
+    PResult<PString> ImportSource(
         const PAssetImporter& Importer,
         const PPath& SourceFile,
         const PString& SourcePath,

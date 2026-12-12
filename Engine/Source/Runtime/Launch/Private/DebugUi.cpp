@@ -357,26 +357,6 @@ void DrawWrites(PRenderGraphPool& Pool, const PRenderGraphPassInfo& Pass)
     }
 }
 
-const char* GetFormatName(PPixelFormat Format)
-{
-    switch (Format)
-    {
-        case PPixelFormat::Unknown:
-            return "Unknown";
-        case PPixelFormat::R8G8B8A8Unorm:
-            return "R8G8B8A8Unorm";
-        case PPixelFormat::R8G8B8A8UnormSrgb:
-            return "R8G8B8A8UnormSrgb";
-        case PPixelFormat::R16G16B16A16Float:
-            return "R16G16B16A16Float";
-        case PPixelFormat::R32Float:
-            return "R32Float";
-        case PPixelFormat::D32Float:
-            return "D32Float";
-    }
-    return "";
-}
-
 // Why the debug view has no picture. Empty if it has one or is off.
 PString GetDebugViewMessage(const PRenderGraphPool& Pool)
 {
@@ -716,7 +696,8 @@ void PDebugUi::DrawDebugView(PEngine& Engine)
         PString Title = PString::Format("{}: {}", View.PassName, View.TextureName);
         if (Info.Width > 0)
         {
-            Title += PString::Format(" ({} x {}, {})", Info.Width, Info.Height, GetFormatName(Info.Format));
+            Title += PString::Format(
+                " ({} x {}, {})", Info.Width, Info.Height, PPixelFormatInfo::Get(Info.Format).Name);
         }
         ImGui::TextUnformatted(Title.CStr());
 

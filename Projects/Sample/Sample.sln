@@ -22,6 +22,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImGui", "..\..\Engine\Sourc
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "simdjson", "..\..\Engine\Source\ThirdParty\simdjson\simdjson.vcxproj", "{8118D5C7-2E12-50B3-8317-665F170566B5}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "DirectXTex", "..\..\Engine\Source\ThirdParty\DirectXTex\DirectXTex.vcxproj", "{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "fastgltf", "..\..\Engine\Source\ThirdParty\fastgltf\fastgltf.vcxproj", "{28D937F3-CB9A-570C-BB10-98C098BABAA7}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "simdutf", "..\..\Engine\Source\ThirdParty\simdutf\simdutf.vcxproj", "{39943AD5-567E-5849-B79E-2A7E3C38B568}"
@@ -72,6 +74,10 @@ Global
 		{8118D5C7-2E12-50B3-8317-665F170566B5}.Debug|x64.Build.0 = Debug|x64
 		{8118D5C7-2E12-50B3-8317-665F170566B5}.Release|x64.ActiveCfg = Release|x64
 		{8118D5C7-2E12-50B3-8317-665F170566B5}.Release|x64.Build.0 = Release|x64
+		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Debug|x64.ActiveCfg = Debug|x64
+		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Debug|x64.Build.0 = Debug|x64
+		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Release|x64.ActiveCfg = Release|x64
+		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Release|x64.Build.0 = Release|x64
 		{28D937F3-CB9A-570C-BB10-98C098BABAA7}.Debug|x64.ActiveCfg = Debug|x64
 		{28D937F3-CB9A-570C-BB10-98C098BABAA7}.Debug|x64.Build.0 = Debug|x64
 		{28D937F3-CB9A-570C-BB10-98C098BABAA7}.Release|x64.ActiveCfg = Release|x64

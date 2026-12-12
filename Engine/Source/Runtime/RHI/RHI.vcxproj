@@ -33,6 +33,7 @@
     <ClCompile Include="Private\Device.cpp" />
     <ClCompile Include="Private\MemoryHeap.cpp" />
     <ClCompile Include="Private\Pipeline.cpp" />
+    <ClCompile Include="Private\PixelFormat.cpp" />
     <ClCompile Include="Private\RenderDoc.cpp" />
     <ClCompile Include="Private\RootSignature.cpp" />
     <ClCompile Include="Private\SwapChain.cpp" />

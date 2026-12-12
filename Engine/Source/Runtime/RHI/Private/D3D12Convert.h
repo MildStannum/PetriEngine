@@ -31,6 +31,14 @@ public:
                 return DXGI_FORMAT_R32_FLOAT;
             case PPixelFormat::D32Float:
                 return DXGI_FORMAT_D32_FLOAT;
+            case PPixelFormat::BC5Unorm:
+                return DXGI_FORMAT_BC5_UNORM;
+            case PPixelFormat::BC6HUf16:
+                return DXGI_FORMAT_BC6H_UF16;
+            case PPixelFormat::BC7Unorm:
+                return DXGI_FORMAT_BC7_UNORM;
+            case PPixelFormat::BC7UnormSrgb:
+                return DXGI_FORMAT_BC7_UNORM_SRGB;
         }
         return DXGI_FORMAT_UNKNOWN;
     }
