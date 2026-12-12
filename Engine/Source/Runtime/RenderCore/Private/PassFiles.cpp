@@ -441,10 +441,15 @@ PString PPassFiles::FindBindings(const PShaderReflection& Reflection, PFilePass&
     for (const PShaderConstantBuffer& Buffer : Reflection.ConstantBuffers)
     {
         constexpr uint32 MaxSize = PDevice::DrawConstantCount * sizeof(uint32);
+        // The graph binds the view constants.
+        if (Buffer.Register == 2)
+        {
+            continue;
+        }
         if (Buffer.Register != 0)
         {
             return PString::Format(
-                "The shader uses the constant buffer '{}' in b{}, but pass files only set b0",
+                "The shader uses the constant buffer '{}' in b{}, but only b0 and b2 are set",
                 Buffer.Name,
                 Buffer.Register);
         }

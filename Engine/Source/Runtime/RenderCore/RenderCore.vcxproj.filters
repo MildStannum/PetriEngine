@@ -80,5 +80,8 @@
     <ClInclude Include="Public\RenderCore\ShaderWatcher.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
+    <ClInclude Include="Public\RenderCore\ViewConstants.h">
+      <Filter>Public\RenderCore</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

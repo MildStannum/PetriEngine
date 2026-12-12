@@ -50,6 +50,7 @@
     <ClInclude Include="Public\RenderCore\ShaderParameters.h" />
     <ClInclude Include="Public\RenderCore\ShaderReflection.h" />
     <ClInclude Include="Public\RenderCore\ShaderWatcher.h" />
+    <ClInclude Include="Public\RenderCore\ViewConstants.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">

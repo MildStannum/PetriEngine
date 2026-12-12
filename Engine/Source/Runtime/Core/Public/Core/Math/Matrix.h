@@ -20,6 +20,14 @@ struct PMatrix
     static PMatrix MakeRotation(const PQuaternion& Rotation);
     static PMatrix MakeScale(const PVector3& Scale);
 
+    // World space to view space, from the world matrix of the camera. View space is X right, Y up, Z forward.
+    // The scale of WorldMatrix is ignored.
+    static PMatrix MakeView(const PMatrix& WorldMatrix);
+
+    // View space to clip space. Reverse-Z without a far plane: depth is NearPlane / Z, 1 at the near plane.
+    // AspectRatio is width / height.
+    static PMatrix MakePerspective(float VerticalFov, float AspectRatio, float NearPlane);
+
     // A * B applies A first and then B.
     friend PMatrix operator*(const PMatrix& A, const PMatrix& B);
 

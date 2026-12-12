@@ -18,8 +18,14 @@
     <ClCompile Include="Private\Scene.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\SceneComponents.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Public\Scene\Camera.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Scene\ComponentRegistry.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>
@@ -30,6 +36,9 @@
       <Filter>Public\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Public\Scene\Scene.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Scene\SceneComponents.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>
   </ItemGroup>

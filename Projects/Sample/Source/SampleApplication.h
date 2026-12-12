@@ -5,10 +5,11 @@
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/Buffer.h"
 #include "RHI/Texture.h"
+#include "Scene/Entity.h"
 
 class PRenderGraphContext;
 
-// Draws a textured triangle, and adds a post process that darkens the edges of the screen.
+// Draws a textured triangle in the scene, and adds a post process that darkens the edges of the screen.
 class PSampleApplication : public PApplication
 {
 public:
@@ -25,6 +26,7 @@ private:
     PBufferHandle Vertices;
     PBufferHandle Indices;
     PGraphicsPipelineKey TriangleKey;
+    PEntityHandle Triangle;
     PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;
     bool bUploaded = false;

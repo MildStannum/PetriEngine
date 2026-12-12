@@ -32,7 +32,8 @@ struct PPassFileInfo
 };
 
 // Adds the passes that the .ppass files of the project describe to the hooks they name. The shader of a pass gets the
-// values it declares in the constant buffer b0, such as SceneColorIndex and Time. Not thread-safe.
+// values it declares in the constant buffer b0, such as SceneColorIndex and Time, and can read the view constants.
+// Not thread-safe.
 class PPassFiles
 {
 public:

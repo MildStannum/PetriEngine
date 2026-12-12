@@ -5,6 +5,8 @@
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Path.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "RenderCore/ViewConstants.h"
+#include "Scene/Entity.h"
 
 class PApplication;
 class PDebugUi;
@@ -16,6 +18,7 @@ class PPipelineCache;
 class PRenderExtensions;
 class PRenderGraph;
 class PRenderGraphPool;
+class PScene;
 class PShaderCompiler;
 class PShaderParameters;
 class PShaderWatcher;
@@ -62,10 +65,23 @@ public:
     PRenderGraphPool& GetRenderGraphPool();
     const PPassFiles& GetPassFiles() const;
 
+    PScene& GetScene();
+
+    // The camera that the frame is drawn from. An invalid handle, a destroyed entity or an entity without
+    // PCameraComponent gives identity matrices.
+    void SetViewCamera(PEntityHandle Entity);
+    PEntityHandle GetViewCamera() const;
+
+    // Of the last frame that was drawn.
+    const PViewConstants& GetViewConstants() const;
+
 private:
     void RunFrames(PApplication& Application);
     void RenderFrame(PApplication& Application);
     void BuildRenderGraph(PApplication& Application, PRenderGraph& Graph);
+
+    // Width and Height are of the scene textures.
+    void UpdateViewConstants(int32 Width, int32 Height);
 
     PUniquePtr<PWindow> Window;
     PUniquePtr<PDevice> Device;
@@ -82,4 +98,7 @@ private:
     PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;
     PShaderHandle OutputShader;
+    PUniquePtr<PScene> Scene;
+    PEntityHandle ViewCamera;
+    PViewConstants ViewConstants;
 };

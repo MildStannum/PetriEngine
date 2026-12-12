@@ -1,5 +1,6 @@
 #include "Core/Math/Matrix.h"
 
+#include "Core/Assert.h"
 #include "Core/CoreTypes.h"
 #include "Math/Simd.h"
 
@@ -16,6 +17,42 @@ PMatrix PMatrix::MakeRotation(const PQuaternion& Rotation)
 PMatrix PMatrix::MakeScale(const PVector3& Scale)
 {
     return PSimd::ToMatrix(DirectX::XMMatrixScalingFromVector(PSimd::Load(Scale)));
+}
+
+PMatrix PMatrix::MakeView(const PMatrix& WorldMatrix)
+{
+    const PVector3 Forward = WorldMatrix.TransformDirection(PVector3::Forward).GetNormalized();
+    const PVector3 Right = WorldMatrix.TransformDirection(PVector3::Right).GetNormalized();
+    const PVector3 Up = WorldMatrix.TransformDirection(PVector3::Up).GetNormalized();
+    const PVector3 Position = WorldMatrix.GetTranslation();
+
+    // The axes are perpendicular, so the inverse of the rotation is its transpose.
+    PMatrix Result;
+    const PVector3 Axes[] = {Right, Up, Forward};
+    for (int32 Column = 0; Column < 3; ++Column)
+    {
+        const PVector3& Axis = Axes[Column];
+        Result.M[0][Column] = Axis.X;
+        Result.M[1][Column] = Axis.Y;
+        Result.M[2][Column] = Axis.Z;
+        Result.M[3][Column] = -PVector3::Dot(Position, Axis);
+    }
+    return Result;
+}
+
+PMatrix PMatrix::MakePerspective(float VerticalFov, float AspectRatio, float NearPlane)
+{
+    PE_ASSERT(VerticalFov > 0.0f && VerticalFov < PMath::Pi);
+    PE_ASSERT(AspectRatio > 0.0f && NearPlane > 0.0f);
+    const float Scale = 1.0f / PMath::Tan(VerticalFov / 2.0f);
+    PMatrix Result;
+    Result.M[0][0] = Scale / AspectRatio;
+    Result.M[1][1] = Scale;
+    Result.M[2][2] = 0.0f;
+    Result.M[2][3] = 1.0f;
+    Result.M[3][2] = NearPlane;
+    Result.M[3][3] = 0.0f;
+    return Result;
 }
 
 PMatrix operator*(const PMatrix& A, const PMatrix& B)

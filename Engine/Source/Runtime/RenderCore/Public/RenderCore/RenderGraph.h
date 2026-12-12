@@ -178,6 +178,10 @@ public:
     // Function sets the constants and calls Dispatch().
     PRenderGraphPass& AddComputePass(PName Name, PShaderHandle ComputeShader);
 
+    // The address of a PViewConstants in upload memory of this frame. Bound before the first pass.
+    // Without a call, b2 is not bound.
+    void SetViewConstants(uint64 GpuAddress);
+
     // Runs the functions registered for the hook, here.
     void RunHook(PName Hook);
 
@@ -259,5 +263,6 @@ private:
     // Of the function that is running now.
     const char* OriginType = "";
     PName OriginName;
+    uint64 ViewConstantsAddress = 0;
     bool bExecuted = false;
 };

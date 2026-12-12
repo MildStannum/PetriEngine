@@ -24,9 +24,13 @@
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
 #include "RHI/SwapChain.h"
+#include "Scene/Camera.h"
+#include "Scene/Scene.h"
+#include "Scene/SceneComponents.h"
 #include "SettingKeys.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace
 {
@@ -94,10 +98,14 @@ PEngine::PEngine(const PEngineDesc& Desc)
     OutputDesc.EntryPoint = "PixelMain";
     OutputDesc.Stage = PShaderStage::Pixel;
     OutputShader = ShaderLibrary->Load(OutputDesc);
+
+    PSceneComponents::Register();
+    Scene = PUniquePtr<PScene>::Make();
 }
 
 PEngine::~PEngine()
 {
+    Scene.Reset();
     DebugUi.Reset();
     ShaderWatcher.Reset();
     RenderGraphPool.Reset();
@@ -190,6 +198,26 @@ const PPassFiles& PEngine::GetPassFiles() const
     return *PassFiles;
 }
 
+PScene& PEngine::GetScene()
+{
+    return *Scene;
+}
+
+void PEngine::SetViewCamera(PEntityHandle Entity)
+{
+    ViewCamera = Entity;
+}
+
+PEntityHandle PEngine::GetViewCamera() const
+{
+    return ViewCamera;
+}
+
+const PViewConstants& PEngine::GetViewConstants() const
+{
+    return ViewConstants;
+}
+
 void PEngine::RunFrames(PApplication& Application)
 {
     const double StartSeconds = PPlatformTime::GetSeconds();
@@ -276,6 +304,11 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
     Graph.CreateTexture(PSceneResource::SceneColor, ColorDesc);
     Graph.CreateTexture(PSceneResource::SceneDepth, DepthDesc);
 
+    UpdateViewConstants(ColorDesc.Width, ColorDesc.Height);
+    const PUploadAllocation Upload = Device->AllocateUpload(sizeof(ViewConstants), PDevice::ConstantBufferAlignment);
+    std::memcpy(Upload.Data, &ViewConstants, sizeof(ViewConstants));
+    Graph.SetViewConstants(Upload.GpuAddress);
+
     Graph.AddRasterPass(PFramePass::Clear)
         .Write(PSceneResource::SceneColor, PLoadAction::Clear)
         .Write(PSceneResource::SceneDepth, PLoadAction::Clear)
@@ -299,4 +332,30 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
                 Constants.SourceIndex = Context.GetIndex(PSceneResource::SceneColor);
                 Context.GetCommandList().SetDrawConstants(Constants);
             });
+}
+
+void PEngine::UpdateViewConstants(int32 Width, int32 Height)
+{
+    ViewConstants = PViewConstants();
+    ViewConstants.ViewSize = {static_cast<float>(Width), static_cast<float>(Height)};
+    ViewConstants.InverseViewSize = PVector2::One / ViewConstants.ViewSize;
+
+    const PCameraComponent* Camera = nullptr;
+    if (Scene->IsAlive(ViewCamera))
+    {
+        Camera = Scene->FindComponent<PCameraComponent>(ViewCamera);
+    }
+    if (!Camera)
+    {
+        return;
+    }
+
+    const PMatrix CameraToWorld = Scene->GetWorldMatrix(ViewCamera);
+    const float AspectRatio = ViewConstants.ViewSize.X / ViewConstants.ViewSize.Y;
+    ViewConstants.WorldToView = PMatrix::MakeView(CameraToWorld);
+    ViewConstants.ViewToClip = PMatrix::MakePerspective(Camera->VerticalFov, AspectRatio, Camera->NearPlane);
+    ViewConstants.WorldToClip = ViewConstants.WorldToView * ViewConstants.ViewToClip;
+    ViewConstants.ClipToWorld = ViewConstants.WorldToClip.GetInverse();
+    ViewConstants.CameraPosition = CameraToWorld.GetTranslation();
+    ViewConstants.NearPlane = Camera->NearPlane;
 }

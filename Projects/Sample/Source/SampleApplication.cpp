@@ -8,6 +8,8 @@
 #include "RenderCore/ShaderParameters.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
+#include "Scene/Camera.h"
+#include "Scene/Scene.h"
 
 #include <imgui.h>
 
@@ -26,19 +28,11 @@ constexpr uint32 CheckerPixels[] = {
     Black, White, Black, White,
 };
 
-// Position in clip space and color of each vertex, clockwise.
+// Position in cm and color of each vertex, clockwise when seen along the forward axis.
 constexpr float VertexData[] = {
-     0.0f,  0.5f, 0.5f, 1.0f, 0.2f, 0.2f,
-     0.5f, -0.5f, 0.5f, 0.2f, 1.0f, 0.2f,
-    -0.5f, -0.5f, 0.5f, 0.2f, 0.2f, 1.0f,
-};
-
-// Row vectors, so the last row holds the translation.
-constexpr float Transform[] = {
-    1.0f,  0.0f, 0.0f, 0.0f,
-    0.0f,  1.0f, 0.0f, 0.0f,
-    0.0f,  0.0f, 1.0f, 0.0f,
-    0.25f, 0.0f, 0.0f, 1.0f,
+    0.0f,   0.0f,  50.0f, 1.0f, 0.2f, 0.2f,
+    0.0f,  50.0f, -50.0f, 0.2f, 1.0f, 0.2f,
+    0.0f, -50.0f, -50.0f, 0.2f, 0.2f, 1.0f,
 };
 // clang-format on
 
@@ -112,6 +106,15 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
     TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
+
+    PScene& Scene = Engine.GetScene();
+    const PEntityHandle Camera = Scene.CreateEntity("Camera");
+    PTransform CameraTransform;
+    CameraTransform.Translation = {-300.0f, 0.0f, 0.0f};
+    Scene.SetTransform(Camera, CameraTransform);
+    Scene.AddComponent<PCameraComponent>(Camera);
+    Engine.SetViewCamera(Camera);
+    Triangle = Scene.CreateEntity("Triangle");
 
     BackgroundShader = LoadShader(Engine, "/Project/Shaders/Background.hlsl", "PixelMain", PShaderStage::Pixel);
     VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);
@@ -199,8 +202,9 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
         return;
     }
 
-    const PUploadAllocation FrameConstants = Device.AllocateUpload(sizeof(Transform), PDevice::ConstantBufferAlignment);
-    std::memcpy(FrameConstants.Data, Transform, sizeof(Transform));
+    const PMatrix ObjectToWorld = Engine.GetScene().GetWorldMatrix(Triangle);
+    const PUploadAllocation FrameConstants = Device.AllocateUpload(sizeof(PMatrix), PDevice::ConstantBufferAlignment);
+    std::memcpy(FrameConstants.Data, &ObjectToWorld, sizeof(PMatrix));
     PTriangleConstants Constants;
     Constants.VertexBufferIndex = Device.GetBuffer(Vertices).GetShaderResourceIndex();
     Constants.TextureIndex = Device.GetTexture(Checker).GetShaderResourceIndex();
