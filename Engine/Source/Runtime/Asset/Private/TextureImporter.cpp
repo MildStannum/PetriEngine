@@ -30,6 +30,9 @@ constexpr int32 BlockSize = 4;
 // Of one job.
 constexpr int32 BlockRowsPerChunk = 4;
 
+// The default mode of BC7 takes about 25 times as long. Does not change the other formats.
+constexpr DirectX::TEX_COMPRESS_FLAGS CompressFlags = DirectX::TEX_COMPRESS_BC7_QUICK;
+
 struct PContentInfo
 {
     PTextureContent Content;
@@ -159,7 +162,7 @@ HRESULT CompressChunk(const DirectX::ScratchImage& Source, const PCompressChunk&
 
     DirectX::ScratchImage Compressed;
     const HRESULT Result = DirectX::Compress(
-        Rows, Target.GetMetadata().format, DirectX::TEX_COMPRESS_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, Compressed);
+        Rows, Target.GetMetadata().format, CompressFlags, DirectX::TEX_THRESHOLD_DEFAULT, Compressed);
     if (SUCCEEDED(Result))
     {
         const DirectX::Image& TargetMip = *Target.GetImage(Chunk.Mip, 0, 0);
@@ -234,8 +237,9 @@ PArray<PString> PTextureImporter::GetExtensions() const
 PJsonValue PTextureImporter::MakeDefaultSettings(const PPath& SourceFile) const
 {
     PJsonValue Settings = PJsonValue::MakeObject();
-    Settings.Set(UsageKey, HasExtension(SourceFile, HdrExtension) ? "Hdr" : "Color");
-    Settings.Set(CompressKey, true);
+    const bool bHdr = HasExtension(SourceFile, HdrExtension);
+    Settings.Set(UsageKey, bHdr ? "Hdr" : "Color");
+    Settings.Set(CompressKey, !bHdr);
     return Settings;
 }
 

@@ -9,7 +9,7 @@ class PJobQueue;
 class PTextureImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 1;
+    static constexpr int32 Version = 2;
 
     // Compresses on the threads of the queue.
     explicit PTextureImporter(PJobQueue& InJobQueue);
@@ -18,7 +18,8 @@ public:
     int32 GetVersion() const override;
     PArray<PString> GetExtensions() const override;
 
-    // Does not guess the usage from the name of the file.
+    // Does not guess the usage from the name of the file. HDR images are not compressed by default, because BC6H is
+    // slow.
     PJsonValue MakeDefaultSettings(const PPath& SourceFile) const override;
     PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const override;
 
