@@ -37,7 +37,8 @@ PJsonValue Convert(simdjson::dom::element Element)
         case simdjson::dom::element_type::ARRAY:
         {
             PJsonValue Result = PJsonValue::MakeArray();
-            for (const simdjson::dom::element Item : Element.get_array().value_unsafe())
+            const simdjson::dom::array Items = Element.get_array().value_unsafe();
+            for (const simdjson::dom::element Item : Items)
             {
                 Result.Add(Convert(Item));
             }
@@ -46,7 +47,8 @@ PJsonValue Convert(simdjson::dom::element Element)
         case simdjson::dom::element_type::OBJECT:
         {
             PJsonValue Result = PJsonValue::MakeObject();
-            for (const simdjson::dom::key_value_pair Member : Element.get_object().value_unsafe())
+            const simdjson::dom::object Members = Element.get_object().value_unsafe();
+            for (const simdjson::dom::key_value_pair Member : Members)
             {
                 Result.Set(ToView(Member.key), Convert(Member.value));
             }
