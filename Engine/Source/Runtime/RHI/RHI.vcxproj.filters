@@ -27,6 +27,9 @@
     <ClCompile Include="Private\Device.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\MemoryHeap.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Pipeline.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -75,6 +78,9 @@
       <Filter>Public\RHI</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\Device.h">
+      <Filter>Public\RHI</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\RHI\MemoryHeap.h">
       <Filter>Public\RHI</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\Pipeline.h">

@@ -4,6 +4,9 @@
 #include "Core/Platform/PlatformTime.h"
 #include "RenderCore/RenderCoreLog.h"
 
+#include <algorithm>
+#include <utility>
+
 namespace
 {
 bool IsSameDesc(const PTextureDesc& Left, const PTextureDesc& Right)
@@ -40,6 +43,10 @@ PRenderGraphPool::~PRenderGraphPool()
     {
         Device.DestroyTexture(DebugViewTexture);
     }
+    for (const PMemoryHeapHandle Heap : Heaps)
+    {
+        Device.DestroyMemoryHeap(Heap);
+    }
 }
 
 void PRenderGraphPool::EndFrame()
@@ -55,6 +62,21 @@ void PRenderGraphPool::EndFrame()
             Textures.RemoveAt(Index);
         }
     }
+    for (int32 Index = Heaps.Num() - 1; Index >= 0; --Index)
+    {
+        bool bUsed = false;
+        for (const PPooledTexture& Pooled : Textures)
+        {
+            bUsed |= Pooled.Heap == Heaps[Index];
+        }
+        if (!bUsed)
+        {
+            Device.DestroyMemoryHeap(Heaps[Index]);
+            Heaps.RemoveAt(Index);
+        }
+    }
+    PeakBytes = std::exchange(FramePeakBytes, 0);
+
     if (DebugView.PassName.IsNone() && DebugViewTexture.IsValid())
     {
         Device.DestroyTexture(DebugViewTexture);
@@ -91,6 +113,26 @@ int32 PRenderGraphPool::GetTextureCount() const
     return Textures.Num();
 }
 
+int32 PRenderGraphPool::GetHeapCount() const
+{
+    return Heaps.Num();
+}
+
+uint64 PRenderGraphPool::GetHeapBytes() const
+{
+    uint64 Bytes = 0;
+    for (const PMemoryHeapHandle Heap : Heaps)
+    {
+        Bytes += Device.GetMemoryHeap(Heap).GetSize();
+    }
+    return Bytes;
+}
+
+uint64 PRenderGraphPool::GetPeakBytes() const
+{
+    return PeakBytes;
+}
+
 const PArray<PRenderGraphPassInfo>& PRenderGraphPool::GetPasses() const
 {
     return Passes;
@@ -116,11 +158,66 @@ PTextureHandle PRenderGraphPool::GetDebugViewTexture() const
     return DebugViewTexture;
 }
 
+bool PRenderGraphPool::FindOffset(PMemoryHeapHandle Heap, const PTextureMemory& Memory, uint64& Offset) const
+{
+    // Each move passes one of the acquired textures, so the loop ends.
+    Offset = 0;
+    bool bMoved = true;
+    while (bMoved)
+    {
+        bMoved = false;
+        for (const PPooledTexture& Pooled : Textures)
+        {
+            const uint64 End = Pooled.Offset + Pooled.Memory.Size;
+            if (Pooled.bAcquired && Pooled.Heap == Heap && Pooled.Offset < Offset + Memory.Size && Offset < End)
+            {
+                Offset = (End + Memory.Alignment - 1) / Memory.Alignment * Memory.Alignment;
+                bMoved = true;
+            }
+        }
+    }
+    return Offset + Memory.Size <= Device.GetMemoryHeap(Heap).GetSize();
+}
+
 PTextureHandle PRenderGraphPool::AcquireTexture(const PTextureDesc& Desc, PName Name)
 {
+    PTextureMemory Memory;
+    for (const PPooledTexture& Pooled : Textures)
+    {
+        if (IsSameDesc(Device.GetTexture(Pooled.Texture).GetDesc(), Desc))
+        {
+            Memory = Pooled.Memory;
+            break;
+        }
+    }
+    if (Memory.Size == 0)
+    {
+        Memory = Device.GetTextureMemory(Desc);
+    }
+
+    PMemoryHeapHandle Heap;
+    uint64 Offset = 0;
+    for (const PMemoryHeapHandle Other : Heaps)
+    {
+        if (FindOffset(Other, Memory, Offset))
+        {
+            Heap = Other;
+            break;
+        }
+    }
+    if (!Heap.IsValid())
+    {
+        Heap = Device.CreateMemoryHeap(std::max(HeapSize, Memory.Size), "Render Graph Heap");
+        Heaps.Add(Heap);
+        Offset = 0;
+    }
+    UsedBytes += Memory.Size;
+    FramePeakBytes = std::max(FramePeakBytes, UsedBytes);
+
     for (PPooledTexture& Pooled : Textures)
     {
-        if (!Pooled.bAcquired && IsSameDesc(Device.GetTexture(Pooled.Texture).GetDesc(), Desc))
+        if (Pooled.Heap == Heap && Pooled.Offset == Offset &&
+            IsSameDesc(Device.GetTexture(Pooled.Texture).GetDesc(), Desc))
         {
             Pooled.UnusedFrameCount = 0;
             Pooled.bAcquired = true;
@@ -130,7 +227,10 @@ PTextureHandle PRenderGraphPool::AcquireTexture(const PTextureDesc& Desc, PName 
     }
 
     PPooledTexture& Added = Textures.Emplace();
-    Added.Texture = Device.CreateTexture(Desc, Name.ToString());
+    Added.Texture = Device.CreatePlacedTexture(Desc, Heap, Offset, Name.ToString());
+    Added.Heap = Heap;
+    Added.Offset = Offset;
+    Added.Memory = Memory;
     Added.bAcquired = true;
     return Added.Texture;
 }
@@ -142,7 +242,9 @@ void PRenderGraphPool::ReleaseTexture(PTextureHandle Texture)
         if (Pooled.Texture == Texture)
         {
             PE_ASSERT(Pooled.bAcquired);
+            PE_ASSERT(Device.GetTexture(Texture).GetState() == PTextureState::Inactive);
             Pooled.bAcquired = false;
+            UsedBytes -= Pooled.Memory.Size;
             return;
         }
     }

@@ -110,6 +110,9 @@ class PRenderGraphPool
 public:
     static constexpr int32 UnusedFrameLimit = 8;
 
+    // Textures larger than this get a heap of their own size.
+    static constexpr uint64 HeapSize = 67108864;
+
     // The name of the pass and of the texture that the graph adds for the debug view.
     inline static const PName DebugViewName = "DebugView";
 
@@ -126,7 +129,7 @@ public:
     PRenderGraphPool& operator=(const PRenderGraphPool&) = delete;
 
     // Call once per frame after PRenderGraph::Execute() and before PDevice::EndFrame(). Destroys textures no graph used
-    // for UnusedFrameLimit frames.
+    // for UnusedFrameLimit frames, and heaps without textures.
     void EndFrame();
 
     // A pass that is off does not run, and the names it writes keep meaning the textures before it. Not saved.
@@ -135,6 +138,13 @@ public:
 
     // Without the texture of the debug view.
     int32 GetTextureCount() const;
+    int32 GetHeapCount() const;
+
+    // The sum of the sizes of the heaps.
+    uint64 GetHeapBytes() const;
+
+    // The most memory that the textures of the last frame used at the same time.
+    uint64 GetPeakBytes() const;
 
     // Of the graph that ran last.
     const PArray<PRenderGraphPassInfo>& GetPasses() const;
@@ -156,7 +166,12 @@ private:
     struct PPooledTexture
     {
         PTextureHandle Texture;
+        PMemoryHeapHandle Heap;
+        uint64 Offset = 0;
+        PTextureMemory Memory;
         int32 UnusedFrameCount = 0;
+
+        // No other texture may use the memory now.
         bool bAcquired = false;
     };
 
@@ -191,10 +206,13 @@ private:
         bool bInFrame = false;
     };
 
-    // The texture may hold anything.
+    // Finds the lowest offset that is free now. Returns false if the heap has no room.
+    bool FindOffset(PMemoryHeapHandle Heap, const PTextureMemory& Memory, uint64& Offset) const;
+
+    // The texture is in the Inactive state. Its memory is not used by any other texture until ReleaseTexture().
     PTextureHandle AcquireTexture(const PTextureDesc& Desc, PName Name);
 
-    // Commands recorded later may use the texture for something else.
+    // Commands recorded later may use the memory for something else. The texture must be in the Inactive state.
     void ReleaseTexture(PTextureHandle Texture);
 
     // The texture of the debug view with this size. Call between PDevice::BeginFrame() and EndFrame(), because the GUI
@@ -220,6 +238,16 @@ private:
     PShaderHandle FullscreenVertexShader;
     PShaderHandle DebugViewShader;
     PArray<PPooledTexture> Textures;
+
+    // In the order they were created.
+    PArray<PMemoryHeapHandle> Heaps;
+
+    // Of the acquired textures.
+    uint64 UsedBytes = 0;
+
+    // Of the frame that is being recorded, and of the last one.
+    uint64 FramePeakBytes = 0;
+    uint64 PeakBytes = 0;
     PArray<PRenderGraphPassInfo> Passes;
     PArray<PReportedError> ReportedErrors;
     PArray<PName> DisabledPasses;

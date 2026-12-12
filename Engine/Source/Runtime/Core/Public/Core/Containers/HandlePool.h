@@ -46,9 +46,21 @@ public:
         return Contains(Handle) ? &*Slots[Handle.Index].Item : nullptr;
     }
 
+    const T* Find(PHandle<T> Handle) const
+    {
+        return Contains(Handle) ? &*Slots[Handle.Index].Item : nullptr;
+    }
+
     T& Get(PHandle<T> Handle)
     {
         T* Item = Find(Handle);
+        PE_ASSERT(Item);
+        return *Item;
+    }
+
+    const T& Get(PHandle<T> Handle) const
+    {
+        const T* Item = Find(Handle);
         PE_ASSERT(Item);
         return *Item;
     }

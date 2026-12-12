@@ -33,6 +33,9 @@ struct PAdapterFeatures
 
     // Reads of formats such as R16G16B16A16_FLOAT through unordered access views.
     bool bTypedUavLoads = false;
+
+    // From tier 2, one heap can hold every kind of texture.
+    D3D12_RESOURCE_HEAP_TIER HeapTier = D3D12_RESOURCE_HEAP_TIER_1;
 };
 
 D3D_SHADER_MODEL GetHighestShaderModel(ID3D12Device* Device)
@@ -59,6 +62,7 @@ PAdapterFeatures GetFeatures(ID3D12Device* Device)
     {
         Features.BindingTier = Options.ResourceBindingTier;
         Features.bTypedUavLoads = Options.TypedUAVLoadAdditionalFormats;
+        Features.HeapTier = Options.ResourceHeapTier;
     }
 
     // Fails on runtimes without enhanced barriers.
@@ -106,6 +110,10 @@ PString GetRejectReason(IDXGIAdapter4* Adapter, const DXGI_ADAPTER_DESC3& Desc)
     if (!Features.bTypedUavLoads)
     {
         return "no typed UAV loads of additional formats";
+    }
+    if (Features.HeapTier < D3D12_RESOURCE_HEAP_TIER_2)
+    {
+        return PString::Format("resource heap tier {} is below 2", static_cast<int32>(Features.HeapTier));
     }
     return PString();
 }
@@ -266,6 +274,65 @@ void LogPageFault(ID3D12DeviceRemovedExtendedData* Dred)
     }
 }
 
+bool IsTarget(const PTextureDesc& Desc)
+{
+    return PEnumFlags::HasAny(Desc.Usage, PTextureUsage::RenderTarget | PTextureUsage::DepthStencil);
+}
+
+D3D12_RESOURCE_DESC1 MakeTextureDesc(const PTextureDesc& Desc)
+{
+    const bool bRenderTarget = PEnumFlags::HasAny(Desc.Usage, PTextureUsage::RenderTarget);
+    const bool bDepthStencil = PEnumFlags::HasAny(Desc.Usage, PTextureUsage::DepthStencil);
+    PE_ASSERT(Desc.Width > 0 && Desc.Height > 0 && Desc.MipCount > 0);
+    PE_ASSERT(Desc.Format != PPixelFormat::Unknown);
+    PE_ASSERT(!(bRenderTarget && bDepthStencil));
+
+    D3D12_RESOURCE_DESC1 NativeDesc = {};
+    NativeDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    NativeDesc.Width = static_cast<uint64>(Desc.Width);
+    NativeDesc.Height = static_cast<uint32>(Desc.Height);
+    NativeDesc.DepthOrArraySize = 1;
+    NativeDesc.MipLevels = static_cast<uint16>(Desc.MipCount);
+    NativeDesc.Format = PD3D12Convert::ToResourceFormat(Desc.Format, Desc.Usage);
+    NativeDesc.SampleDesc.Count = 1;
+    if (bRenderTarget)
+    {
+        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    }
+    if (bDepthStencil)
+    {
+        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        if (!PEnumFlags::HasAny(Desc.Usage, PTextureUsage::ShaderResource))
+        {
+            NativeDesc.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
+        }
+    }
+    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::UnorderedAccess))
+    {
+        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    }
+    return NativeDesc;
+}
+
+// Only for textures that can be cleared, see IsTarget().
+D3D12_CLEAR_VALUE MakeClearValue(const PTextureDesc& Desc)
+{
+    D3D12_CLEAR_VALUE ClearValue = {};
+    ClearValue.Format = PD3D12Convert::ToFormat(Desc.Format);
+    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::DepthStencil))
+    {
+        ClearValue.DepthStencil.Depth = Desc.ClearDepth;
+    }
+    else
+    {
+        ClearValue.Color[0] = Desc.ClearColor.R;
+        ClearValue.Color[1] = Desc.ClearColor.G;
+        ClearValue.Color[2] = Desc.ClearColor.B;
+        ClearValue.Color[3] = Desc.ClearColor.A;
+    }
+    return ClearValue;
+}
+
 void FreeDescriptor(PDescriptorHeap& Heap, uint32 Index)
 {
     if (Index != PDevice::InvalidDescriptorIndex)
@@ -356,6 +423,7 @@ PDevice::PDevice(const PDeviceDesc& Desc)
     PE_LOG(LogRHI, Info, "Resource binding tier: {}", static_cast<int32>(Features.BindingTier));
     PE_LOG(LogRHI, Info, "Enhanced barriers: {}", bEnhancedBarriers ? "yes" : "no");
     PE_LOG(LogRHI, Info, "Typed UAV loads of additional formats: {}", Features.bTypedUavLoads ? "yes" : "no");
+    PE_LOG(LogRHI, Info, "Resource heap tier: {}", static_cast<int32>(Features.HeapTier));
 
     ResourceHeap = PUniquePtr<PDescriptorHeap>::Make(
         *this, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, ResourceDescriptorCount, true, "Resource Descriptor Heap");
@@ -371,8 +439,10 @@ PDevice::PDevice(const PDeviceDesc& Desc)
 PDevice::~PDevice()
 {
     GraphicsQueue->WaitIdle();
-    for (PFrame& Frame : Frames)
+    for (int32 Index = 1; Index <= FrameCount; ++Index)
     {
+        // From the oldest frame, because a heap may be destroyed some frames after the textures placed in it.
+        PFrame& Frame = Frames[(FrameIndex + Index) % FrameCount];
         ReleasePendingResources(Frame);
         Frame.UploadAllocator.Reset();
         Frame.TimestampBuffer.Reset();
@@ -385,6 +455,12 @@ PDevice::~PDevice()
             PE_LOG(LogRHI, Warning, "Texture '{}' was not destroyed", Texture.GetName());
         });
     Textures = PHandlePool<PTexture>();
+    MemoryHeaps.ForEach(
+        [](const PMemoryHeap& Heap)
+        {
+            PE_LOG(LogRHI, Warning, "Memory heap '{}' was not destroyed", Heap.GetName());
+        });
+    MemoryHeaps = PHandlePool<PMemoryHeap>();
     Buffers.ForEach(
         [](const PBuffer& Buffer)
         {
@@ -482,45 +558,9 @@ double PDevice::GetTimestampSeconds(int32 Index) const
 
 PTextureHandle PDevice::CreateTexture(const PTextureDesc& Desc, PStringView Name)
 {
-    const bool bRenderTarget = PEnumFlags::HasAny(Desc.Usage, PTextureUsage::RenderTarget);
-    const bool bDepthStencil = PEnumFlags::HasAny(Desc.Usage, PTextureUsage::DepthStencil);
-    PE_ASSERT(Desc.Width > 0 && Desc.Height > 0 && Desc.MipCount > 0);
-    PE_ASSERT(Desc.Format != PPixelFormat::Unknown);
-    PE_ASSERT(!(bRenderTarget && bDepthStencil));
     PE_ASSERT(!Name.IsEmpty());
-
-    D3D12_RESOURCE_DESC1 NativeDesc = {};
-    NativeDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    NativeDesc.Width = static_cast<uint64>(Desc.Width);
-    NativeDesc.Height = static_cast<uint32>(Desc.Height);
-    NativeDesc.DepthOrArraySize = 1;
-    NativeDesc.MipLevels = static_cast<uint16>(Desc.MipCount);
-    NativeDesc.Format = PD3D12Convert::ToResourceFormat(Desc.Format, Desc.Usage);
-    NativeDesc.SampleDesc.Count = 1;
-
-    D3D12_CLEAR_VALUE ClearValue = {};
-    ClearValue.Format = PD3D12Convert::ToFormat(Desc.Format);
-    if (bRenderTarget)
-    {
-        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-        ClearValue.Color[0] = Desc.ClearColor.R;
-        ClearValue.Color[1] = Desc.ClearColor.G;
-        ClearValue.Color[2] = Desc.ClearColor.B;
-        ClearValue.Color[3] = Desc.ClearColor.A;
-    }
-    if (bDepthStencil)
-    {
-        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
-        if (!PEnumFlags::HasAny(Desc.Usage, PTextureUsage::ShaderResource))
-        {
-            NativeDesc.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
-        }
-        ClearValue.DepthStencil.Depth = Desc.ClearDepth;
-    }
-    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::UnorderedAccess))
-    {
-        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-    }
+    const D3D12_RESOURCE_DESC1 NativeDesc = MakeTextureDesc(Desc);
+    const D3D12_CLEAR_VALUE ClearValue = MakeClearValue(Desc);
 
     D3D12_HEAP_PROPERTIES HeapProperties = {};
     HeapProperties.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -530,7 +570,7 @@ PTextureHandle PDevice::CreateTexture(const PTextureDesc& Desc, PStringView Name
         D3D12_HEAP_FLAG_NONE,
         &NativeDesc,
         PD3D12Convert::ToBarrierState(PTextureState::Common).Layout,
-        bRenderTarget || bDepthStencil ? &ClearValue : nullptr,
+        IsTarget(Desc) ? &ClearValue : nullptr,
         nullptr,
         0,
         nullptr,
@@ -558,6 +598,65 @@ void PDevice::RenameTexture(PTextureHandle Handle, PStringView Name)
 PTexture& PDevice::GetTexture(PTextureHandle Handle)
 {
     return Textures.Get(Handle);
+}
+
+PMemoryHeapHandle PDevice::CreateMemoryHeap(uint64 Size, PStringView Name)
+{
+    PE_ASSERT(Size > 0);
+    PE_ASSERT(!Name.IsEmpty());
+
+    D3D12_HEAP_DESC HeapDesc = {};
+    HeapDesc.SizeInBytes = (Size + HeapAlignment - 1) / HeapAlignment * HeapAlignment;
+    HeapDesc.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
+    HeapDesc.Flags = D3D12_HEAP_FLAG_ALLOW_ALL_BUFFERS_AND_TEXTURES | D3D12_HEAP_FLAG_CREATE_NOT_ZEROED;
+    PComPtr<ID3D12Heap> Heap;
+    PE_CHECK_HR(Device->CreateHeap(&HeapDesc, IID_PPV_ARGS(Heap.GetAddressOf())));
+    Heap->SetName(PWideString(Name).CStr());
+    return MemoryHeaps.Add(PMemoryHeap(std::move(Heap), HeapDesc.SizeInBytes, Name));
+}
+
+void PDevice::DestroyMemoryHeap(PMemoryHeapHandle Handle)
+{
+    Frames[FrameIndex].PendingMemoryHeaps.Add(std::move(MemoryHeaps.Get(Handle)));
+    MemoryHeaps.Remove(Handle);
+}
+
+const PMemoryHeap& PDevice::GetMemoryHeap(PMemoryHeapHandle Handle) const
+{
+    return MemoryHeaps.Get(Handle);
+}
+
+PTextureMemory PDevice::GetTextureMemory(const PTextureDesc& Desc) const
+{
+    const D3D12_RESOURCE_DESC1 NativeDesc = MakeTextureDesc(Desc);
+    const D3D12_RESOURCE_ALLOCATION_INFO Info = Device->GetResourceAllocationInfo2(0, 1, &NativeDesc, nullptr);
+    return {Info.SizeInBytes, Info.Alignment};
+}
+
+PTextureHandle
+PDevice::CreatePlacedTexture(const PTextureDesc& Desc, PMemoryHeapHandle Heap, uint64 Offset, PStringView Name)
+{
+    PE_ASSERT(!Name.IsEmpty());
+    const PMemoryHeap& Memory = GetMemoryHeap(Heap);
+    const PTextureMemory Needed = GetTextureMemory(Desc);
+    PE_ASSERT(Offset % Needed.Alignment == 0);
+    PE_ASSERT(Needed.Size <= Memory.GetSize() && Offset <= Memory.GetSize() - Needed.Size);
+
+    const D3D12_RESOURCE_DESC1 NativeDesc = MakeTextureDesc(Desc);
+    const D3D12_CLEAR_VALUE ClearValue = MakeClearValue(Desc);
+    PComPtr<ID3D12Resource> Resource;
+    PE_CHECK_HR(Device->CreatePlacedResource2(
+        Memory.GetNative(),
+        Offset,
+        &NativeDesc,
+        PD3D12Convert::ToBarrierState(PTextureState::Common).Layout,
+        IsTarget(Desc) ? &ClearValue : nullptr,
+        0,
+        nullptr,
+        IID_PPV_ARGS(Resource.GetAddressOf())));
+    const PTextureHandle Handle = AddTexture(std::move(Resource), Desc, Name);
+    Textures.Get(Handle).State = PTextureState::Inactive;
+    return Handle;
 }
 
 PTexture* PDevice::FindTexture(PTextureHandle Handle)
@@ -1119,6 +1218,7 @@ void PDevice::ReleasePendingResources(PFrame& Frame)
         FreeDescriptors(Texture);
     }
     Frame.PendingTextures.Clear();
+    Frame.PendingMemoryHeaps.Clear();
 
     for (const PBuffer& Buffer : Frame.PendingBuffers)
     {

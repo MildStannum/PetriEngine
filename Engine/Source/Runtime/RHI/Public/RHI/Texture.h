@@ -32,6 +32,9 @@ enum class PTextureState : uint8
 
     // Shaders read and write the texture.
     UnorderedAccess,
+
+    // Only for placed textures. Another texture may use the memory. See PCommandList::ActivateTexture().
+    Inactive,
 };
 
 struct PTextureDesc

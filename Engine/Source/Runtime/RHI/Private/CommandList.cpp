@@ -74,6 +74,7 @@ void PCommandList::Transition(PTextureHandle Texture, PTextureState State)
         return;
     }
 
+    PE_ASSERT(Target.State != PTextureState::Inactive && State != PTextureState::Inactive);
     PE_ASSERT(
         State != PTextureState::UnorderedAccess ||
         PEnumFlags::HasAny(Target.Desc.Usage, PTextureUsage::UnorderedAccess));
@@ -83,6 +84,61 @@ void PCommandList::Transition(PTextureHandle Texture, PTextureState State)
         PD3D12Convert::ToBarrierState(Target.State),
         PD3D12Convert::ToBarrierState(State));
     Target.State = State;
+}
+
+void PCommandList::ActivateTexture(PTextureHandle Texture)
+{
+    PTexture& Target = Device.GetTexture(Texture);
+    PE_ASSERT(Target.State == PTextureState::Inactive);
+    PTextureState State = PTextureState::UnorderedAccess;
+    if (PEnumFlags::HasAny(Target.Desc.Usage, PTextureUsage::RenderTarget))
+    {
+        State = PTextureState::RenderTarget;
+    }
+    else if (PEnumFlags::HasAny(Target.Desc.Usage, PTextureUsage::DepthStencil))
+    {
+        State = PTextureState::DepthWrite;
+    }
+    PE_ASSERT(
+        State != PTextureState::UnorderedAccess ||
+        PEnumFlags::HasAny(Target.Desc.Usage, PTextureUsage::UnorderedAccess));
+
+    // Without this, RenderDoc replays did not keep the order with the texture that used the memory before.
+    D3D12_GLOBAL_BARRIER Barrier = {};
+    Barrier.SyncBefore = D3D12_BARRIER_SYNC_ALL;
+    Barrier.SyncAfter = D3D12_BARRIER_SYNC_ALL;
+    Barrier.AccessBefore = D3D12_BARRIER_ACCESS_COMMON;
+    Barrier.AccessAfter = D3D12_BARRIER_ACCESS_COMMON;
+    D3D12_BARRIER_GROUP Group = {};
+    Group.Type = D3D12_BARRIER_TYPE_GLOBAL;
+    Group.NumBarriers = 1;
+    Group.pGlobalBarriers = &Barrier;
+    List->Barrier(1, &Group);
+
+    TransitionTexture(
+        List.Get(),
+        Target.GetNative(),
+        PD3D12Convert::ToBarrierState(PTextureState::Inactive),
+        PD3D12Convert::ToBarrierState(State));
+    Target.State = State;
+
+    // Targets must be initialized after activation, even if the first pass does not clear them.
+    if (State != PTextureState::UnorderedAccess)
+    {
+        List->DiscardResource(Target.GetNative(), nullptr);
+    }
+}
+
+void PCommandList::DeactivateTexture(PTextureHandle Texture)
+{
+    PTexture& Target = Device.GetTexture(Texture);
+    PE_ASSERT(Target.State != PTextureState::Inactive);
+    TransitionTexture(
+        List.Get(),
+        Target.GetNative(),
+        PD3D12Convert::ToBarrierState(Target.State),
+        PD3D12Convert::ToBarrierState(PTextureState::Inactive));
+    Target.State = PTextureState::Inactive;
 }
 
 void PCommandList::UnorderedAccessBarrier(PTextureHandle Texture)

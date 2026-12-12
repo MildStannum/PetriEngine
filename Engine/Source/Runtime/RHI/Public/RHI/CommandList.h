@@ -27,6 +27,14 @@ public:
     // Issues a barrier for the whole texture. Does nothing if it is already in the state.
     void Transition(PTextureHandle Texture, PTextureState State);
 
+    // Call before a placed texture in the Inactive state is used. The texture holds anything after the call.
+    // It becomes RenderTarget, DepthWrite or UnorderedAccess, the first of them that its usage has.
+    void ActivateTexture(PTextureHandle Texture);
+
+    // Call before another texture that shares the memory of this one is activated.
+    // Its state becomes Inactive, and its content is lost.
+    void DeactivateTexture(PTextureHandle Texture);
+
     // The texture must be in the RenderTarget state.
     void ClearRenderTarget(PTextureHandle Texture, const PLinearColor& Color);
 

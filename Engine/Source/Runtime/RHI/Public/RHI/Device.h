@@ -8,6 +8,7 @@
 #include "Core/Result.h"
 #include "RHI/Buffer.h"
 #include "RHI/ComPtr.h"
+#include "RHI/MemoryHeap.h"
 #include "RHI/Pipeline.h"
 #include "RHI/Texture.h"
 
@@ -50,6 +51,15 @@ struct PUploadAllocation
     uint64 Offset = 0;
 };
 
+// What a texture needs in a heap.
+struct PTextureMemory
+{
+    uint64 Size = 0;
+
+    // The offset of the texture in a heap must be a multiple of it.
+    uint64 Alignment = 0;
+};
+
 class PDevice
 {
 public:
@@ -65,6 +75,7 @@ public:
     static constexpr uint64 UploadPageSize = 1048576;
     static constexpr uint64 ConstantBufferAlignment = 256;
     static constexpr uint64 TextureDataAlignment = 512;
+    static constexpr uint64 HeapAlignment = 65536;
 
     // 32-bit values that PCommandList::SetDrawConstants() can set.
     static constexpr int32 DrawConstantCount = 8;
@@ -104,6 +115,22 @@ public:
 
     // The result is valid until the next texture is created.
     PTexture& GetTexture(PTextureHandle Handle);
+
+    // Size is rounded up to a multiple of HeapAlignment.
+    PMemoryHeapHandle CreateMemoryHeap(uint64 Size, PStringView Name);
+
+    // Destroy the textures placed in the heap first. The handle becomes invalid at once.
+    // The memory is released when the GPU finishes the current frame.
+    void DestroyMemoryHeap(PMemoryHeapHandle Handle);
+    const PMemoryHeap& GetMemoryHeap(PMemoryHeapHandle Handle) const;
+
+    // What a texture with the description needs in a heap.
+    PTextureMemory GetTextureMemory(const PTextureDesc& Desc) const;
+
+    // The texture uses the memory of the heap from Offset, and may share it with other textures.
+    // Only one of them holds content at a time. It starts in the Inactive state, see PCommandList::ActivateTexture().
+    PTextureHandle
+    CreatePlacedTexture(const PTextureDesc& Desc, PMemoryHeapHandle Heap, uint64 Offset, PStringView Name);
 
     // Returns nullptr if the texture was destroyed.
     PTexture* FindTexture(PTextureHandle Handle);
@@ -173,6 +200,7 @@ private:
 
         // Destroyed resources that the GPU may still use.
         PArray<PTexture> PendingTextures;
+        PArray<PMemoryHeap> PendingMemoryHeaps;
         PArray<PBuffer> PendingBuffers;
         PArray<PGraphicsPipeline> PendingPipelines;
         PArray<PComputePipeline> PendingComputePipelines;
@@ -218,6 +246,7 @@ private:
     PUniquePtr<PDescriptorHeap> RenderTargetHeap;
     PUniquePtr<PDescriptorHeap> DepthStencilHeap;
     PComPtr<ID3D12RootSignature> RootSignature;
+    PHandlePool<PMemoryHeap> MemoryHeaps;
     PHandlePool<PTexture> Textures;
     PHandlePool<PBuffer> Buffers;
     PHandlePool<PGraphicsPipeline> Pipelines;

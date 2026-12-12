@@ -31,6 +31,7 @@
     <ClCompile Include="Private\CommandQueue.cpp" />
     <ClCompile Include="Private\DescriptorHeap.cpp" />
     <ClCompile Include="Private\Device.cpp" />
+    <ClCompile Include="Private\MemoryHeap.cpp" />
     <ClCompile Include="Private\Pipeline.cpp" />
     <ClCompile Include="Private\RenderDoc.cpp" />
     <ClCompile Include="Private\RootSignature.cpp" />
@@ -49,6 +50,7 @@
     <ClInclude Include="Public\RHI\CommandQueue.h" />
     <ClInclude Include="Public\RHI\ComPtr.h" />
     <ClInclude Include="Public\RHI\Device.h" />
+    <ClInclude Include="Public\RHI\MemoryHeap.h" />
     <ClInclude Include="Public\RHI\Pipeline.h" />
     <ClInclude Include="Public\RHI\PixelFormat.h" />
     <ClInclude Include="Public\RHI\RenderDoc.h" />

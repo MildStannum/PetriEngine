@@ -704,6 +704,7 @@ void PRenderGraph::RunPass(int32 PassIndex, PCommandList& CommandList)
             Desc.ClearColor = Texture.Desc.ClearColor;
             Desc.ClearDepth = Texture.Desc.ClearDepth;
             Texture.Handle = Pool.AcquireTexture(Desc, Texture.Name);
+            CommandList.ActivateTexture(Texture.Handle);
         }
     }
 
@@ -743,17 +744,18 @@ void PRenderGraph::RunPass(int32 PassIndex, PCommandList& CommandList)
         CommandList.Draw(3);
     }
 
-    const int32 EndIndex = CommandList.WriteTimestamp();
-    CommandList.EndMarker();
-    Pool.AddTimestamps(Pass.Name, BeginIndex, EndIndex);
-
-    for (PGraphTexture& Texture : Textures)
+    for (const PGraphTexture& Texture : Textures)
     {
         if (Texture.LastPass == PassIndex)
         {
+            CommandList.DeactivateTexture(Texture.Handle);
             Pool.ReleaseTexture(Texture.Handle);
         }
     }
+
+    const int32 EndIndex = CommandList.WriteTimestamp();
+    CommandList.EndMarker();
+    Pool.AddTimestamps(Pass.Name, BeginIndex, EndIndex);
 }
 
 void PRenderGraph::UpdatePassInfos()

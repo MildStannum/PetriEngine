@@ -577,6 +577,13 @@ void PDebugUi::DrawRenderGraph(PEngine& Engine)
 
     PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
     ImGui::Text("Passes: %d, Pooled textures: %d", Pool.GetPasses().Num(), Pool.GetTextureCount());
+    constexpr float MiB = 1048576.0f;
+    ImGui::Text(
+        "Memory: %.1f / %.1f MiB in %d %s",
+        static_cast<float>(Pool.GetPeakBytes()) / MiB,
+        static_cast<float>(Pool.GetHeapBytes()) / MiB,
+        Pool.GetHeapCount(),
+        Pool.GetHeapCount() == 1 ? "heap" : "heaps");
     if (ImGui::BeginTable("Passes", 8, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
     {
         ImGui::TableSetupColumn("On");
