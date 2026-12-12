@@ -16,6 +16,8 @@
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
 #include "RHI/SwapChain.h"
+#include "Scene/MeshComponent.h"
+#include "Scene/Scene.h"
 #include "SettingKeys.h"
 
 #include <imgui.h>
@@ -29,6 +31,34 @@
 
 namespace
 {
+// With its descendants. The name of the mesh asset follows the name of the entity.
+void DrawEntity(const PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity)
+{
+    PString Label = Scene.GetName(Entity);
+    if (const PMeshComponent* Component = Scene.FindComponent<PMeshComponent>(Entity))
+    {
+        const PAssetInfo* Mesh = Registry.Find(Component->Mesh);
+        Label += PString::Format("  [{}]", Mesh ? Mesh->Name : Component->Mesh.ToString());
+    }
+
+    const PArray<PEntityHandle>& Children = Scene.GetChildren(Entity);
+    ImGui::PushID(static_cast<int>(Entity.Index));
+    ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_DefaultOpen;
+    if (Children.IsEmpty())
+    {
+        Flags |= ImGuiTreeNodeFlags_Leaf;
+    }
+    if (ImGui::TreeNodeEx("Entity", Flags, "%s", Label.CStr()))
+    {
+        for (const PEntityHandle Child : Children)
+        {
+            DrawEntity(Scene, Registry, Child);
+        }
+        ImGui::TreePop();
+    }
+    ImGui::PopID();
+}
+
 // " (2 compiling, 1 error)" without the zeros. Empty if both are zero.
 PString FormatCounts(int32 CompilingCount, int32 ErrorCount)
 {
@@ -470,6 +500,7 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
         DrawRenderGraph(Engine);
         DrawPassFiles(Engine);
         DrawAssets(Engine);
+        DrawScene(Engine);
     }
     ImGui::End();
 }
@@ -679,6 +710,19 @@ void PDebugUi::DrawAssets(PEngine& Engine)
             }
         }
         ImGui::EndTable();
+    }
+}
+
+void PDebugUi::DrawScene(PEngine& Engine)
+{
+    const PScene& Scene = Engine.GetScene();
+    if (!ImGui::CollapsingHeader(PString::Format("Scene: {}###Scene", Scene.GetEntityCount()).CStr()))
+    {
+        return;
+    }
+    for (const PEntityHandle Entity : Scene.GetRootEntities())
+    {
+        DrawEntity(Scene, Engine.GetAssetRegistry(), Entity);
     }
 }
 

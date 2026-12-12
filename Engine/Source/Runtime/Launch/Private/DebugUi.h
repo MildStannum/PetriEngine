@@ -29,6 +29,7 @@ private:
     void DrawRenderGraph(PEngine& Engine);
     void DrawPassFiles(const PEngine& Engine);
     void DrawAssets(PEngine& Engine);
+    void DrawScene(PEngine& Engine);
 
     // The average of the last finished period.
     double FrameSeconds = 0.0;

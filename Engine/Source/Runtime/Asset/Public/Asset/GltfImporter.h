@@ -2,11 +2,11 @@
 
 #include "Asset/AssetImporter.h"
 
-// Makes a mesh asset from each mesh of a .gltf or a .glb.
+// Makes a mesh asset from each mesh of a .gltf or a .glb, and a model asset from the nodes of its default scene.
 class PGltfImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 1;
+    static constexpr int32 Version = 2;
 
     PName GetName() const override;
     int32 GetVersion() const override;

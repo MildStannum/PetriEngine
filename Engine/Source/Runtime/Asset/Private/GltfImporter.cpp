@@ -10,6 +10,7 @@
 
 #include "Asset/AssetLog.h"
 #include "Asset/MeshData.h"
+#include "Asset/ModelData.h"
 #include "Core/Containers/Map.h"
 #include "Core/Platform/FileSystem.h"
 
@@ -476,6 +477,81 @@ PArray<PString> MakeMeshNames(const fastgltf::Asset& Asset)
     }
     return Names;
 }
+
+fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
+{
+    if (const fastgltf::TRS* Transform = std::get_if<fastgltf::TRS>(&Node.transform))
+    {
+        return *Transform;
+    }
+
+    // fastgltf ignores that a matrix can mirror, so the mirror is taken out first and goes to the scale.
+    fastgltf::math::nmat4x4 Matrix = std::get<fastgltf::math::nmat4x4>(Node.transform);
+    const float Sign = fastgltf::math::determinant(Matrix) < 0.0f ? -1.0f : 1.0f;
+    Matrix.col(0) *= Sign;
+    fastgltf::TRS Transform;
+    fastgltf::math::decomposeTransformMatrix(Matrix, Transform.scale, Transform.rotation, Transform.translation);
+    Transform.scale.x() *= Sign;
+    return Transform;
+}
+
+PTransform ToEngineTransform(const fastgltf::TRS& Source)
+{
+    const auto& Translation = Source.translation;
+    const auto& Rotation = Source.rotation;
+    PTransform Transform;
+    Transform.Translation = ToEngineAxes(Translation.x(), Translation.y(), Translation.z()) * CentimetersPerMeter;
+
+    // The axis changes like a direction. The angle changes its sign, because the mirror turns rotations around.
+    const PVector3 Axis = -ToEngineAxes(Rotation.x(), Rotation.y(), Rotation.z());
+    Transform.Rotation = PQuaternion{Axis.X, Axis.Y, Axis.Z, Rotation.w()}.GetNormalized();
+    Transform.Scale = {Source.scale.z(), Source.scale.x(), Source.scale.y()};
+    return Transform;
+}
+
+// The nodes of the default scene, or of the first scene if there is no default. The asset must have a scene.
+PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString>& MeshNames)
+{
+    const size_t SceneIndex = Asset.defaultScene.value_or(0);
+    if (SceneIndex >= Asset.scenes.size())
+    {
+        return PError{PString::Format("The default scene {} is out of {} scenes", SceneIndex, Asset.scenes.size())};
+    }
+
+    PModelData Model;
+
+    // The node of the glTF for each node of the model.
+    PArray<size_t> Sources;
+    const auto AddNodes = [&Asset, &MeshNames, &Model, &Sources](const auto& Indices, int32 Parent)
+    {
+        for (const size_t Index : Indices)
+        {
+            const fastgltf::Node& Source = Asset.nodes[Index];
+            PModelNode Node;
+            Node.Name = Source.name.empty() ? PString::Format("Node_{}", Index) : PString(ToView(Source.name));
+            Node.Parent = Parent;
+            Node.Transform = ToEngineTransform(GetLocalTransform(Source));
+            if (Source.meshIndex.has_value())
+            {
+                Node.Mesh = MeshNames[static_cast<int32>(*Source.meshIndex)];
+            }
+            Model.Nodes.Add(std::move(Node));
+            Sources.Add(Index);
+        }
+    };
+
+    AddNodes(Asset.scenes[SceneIndex].nodeIndices, -1);
+    for (int32 Index = 0; Index < Sources.Num(); ++Index)
+    {
+        // Also ends loops.
+        if (static_cast<size_t>(Sources.Num()) > Asset.nodes.size())
+        {
+            return PError{"A node has more than one parent"};
+        }
+        AddNodes(Asset.nodes[Sources[Index]].children, Index);
+    }
+    return Model;
+}
 }
 
 PName PGltfImporter::GetName() const
@@ -485,7 +561,7 @@ PName PGltfImporter::GetName() const
 
 int32 PGltfImporter::GetVersion() const
 {
-    return (Version << 16) | static_cast<int32>(PMeshData::FormatVersion);
+    return (Version << 16) | static_cast<int32>((PModelData::FormatVersion << 8) | PMeshData::FormatVersion);
 }
 
 PArray<PString> PGltfImporter::GetExtensions() const
@@ -512,10 +588,13 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         return PError{PString(ToView(fastgltf::getErrorMessage(Getter.error())))};
     }
 
-    // Meshes also load what they need, such as accessors and materials.
+    // Scenes also load what they need, such as nodes, meshes and accessors.
     fastgltf::Parser Parser(SupportedExtensions);
     auto Loaded = Parser.loadGltf(
-        Getter.get(), std::filesystem::path(), fastgltf::Options::None, fastgltf::Category::Meshes);
+        Getter.get(),
+        std::filesystem::path(),
+        fastgltf::Options::None,
+        fastgltf::Category::Scenes | fastgltf::Category::Meshes);
     const fastgltf::Error LoadError = Loaded.error();
     if (LoadError == fastgltf::Error::MissingExtensions || LoadError == fastgltf::Error::UnknownRequiredExtension)
     {
@@ -564,6 +643,21 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Imported.Name = Names[Index];
         Imported.CacheExtension = PMeshData::CacheExtension;
         Imported.Bytes = Mesh.GetValue().Serialize();
+        Result.Assets.Add(std::move(Imported));
+    }
+
+    if (!Asset.scenes.empty())
+    {
+        const PResult<PModelData> Model = MakeModel(Asset, Names);
+        if (!Model.IsOk())
+        {
+            return PError{Model.GetError()};
+        }
+        PImportedAsset Imported;
+        Imported.Type = PModelData::TypeName;
+        Imported.Name = SourceFile.GetStem();
+        Imported.CacheExtension = PModelData::CacheExtension;
+        Imported.Bytes = Model.GetValue().Serialize();
         Result.Assets.Add(std::move(Imported));
     }
     return Result;

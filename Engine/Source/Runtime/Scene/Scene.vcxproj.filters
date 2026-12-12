@@ -15,6 +15,9 @@
     <ClCompile Include="Private\ComponentRegistry.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\ModelSpawner.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Scene.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -33,6 +36,12 @@
       <Filter>Public\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Public\Scene\Entity.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Scene\MeshComponent.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Scene\ModelSpawner.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Public\Scene\Scene.h">

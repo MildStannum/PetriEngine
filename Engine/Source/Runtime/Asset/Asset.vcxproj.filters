@@ -33,6 +33,9 @@
     <ClCompile Include="Private\MeshData.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\ModelData.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\TextureConvert.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -72,6 +75,9 @@
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\MeshData.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\ModelData.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\TextureAsset.h">

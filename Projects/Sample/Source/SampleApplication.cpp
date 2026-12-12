@@ -2,6 +2,7 @@
 
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/ModelData.h"
 #include "Launch/Engine.h"
 #include "Launch/FrameNames.h"
 #include "RenderCore/RenderExtensions.h"
@@ -11,6 +12,7 @@
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "Scene/Camera.h"
+#include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
 
 #include <imgui.h>
@@ -100,6 +102,19 @@ PTextureAssetHandle LoadChecker(PEngine& Engine)
     Info.VirtualPath = "/Project/Textures/Checker";
     return Assets.CreateTexture(Info, Data);
 }
+
+// Every model of the project, at the origin.
+void SpawnModels(PEngine& Engine)
+{
+    const PAssetRegistry& Registry = Engine.GetAssetRegistry();
+    for (const PAssetInfo& Info : Registry.GetAssets(PModelData::TypeName))
+    {
+        if (PStringView(Info.VirtualPath).StartsWith("/Project/"))
+        {
+            PModelSpawner::Spawn(Engine.GetScene(), Registry, Engine.GetAssetImportManager(), Info.Guid);
+        }
+    }
+}
 }
 
 PResult<void> PSampleApplication::Initialize(PEngine& Engine)
@@ -130,6 +145,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     Scene.AddComponent<PCameraComponent>(Camera);
     Engine.SetViewCamera(Camera);
     Triangle = Scene.CreateEntity("Triangle");
+    SpawnModels(Engine);
 
     BackgroundShader = LoadShader(Engine, "/Project/Shaders/Background.hlsl", "PixelMain", PShaderStage::Pixel);
     VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);

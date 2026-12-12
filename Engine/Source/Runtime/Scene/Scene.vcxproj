@@ -22,11 +22,12 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\Asset\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Private\ComponentRegistry.cpp" />
+    <ClCompile Include="Private\ModelSpawner.cpp" />
     <ClCompile Include="Private\Scene.cpp" />
     <ClCompile Include="Private\SceneComponents.cpp" />
   </ItemGroup>
@@ -35,12 +36,17 @@
     <ClInclude Include="Public\Scene\ComponentRegistry.h" />
     <ClInclude Include="Public\Scene\ComponentStorage.h" />
     <ClInclude Include="Public\Scene\Entity.h" />
+    <ClInclude Include="Public\Scene\MeshComponent.h" />
+    <ClInclude Include="Public\Scene\ModelSpawner.h" />
     <ClInclude Include="Public\Scene\Scene.h" />
     <ClInclude Include="Public\Scene\SceneComponents.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">
       <Project>{7514FE2F-5CF4-4826-805F-839333FB1050}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Asset\Asset.vcxproj">
+      <Project>{9D27C4E6-58A1-4F3B-8E0C-1B6A7D5F2E94}</Project>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
