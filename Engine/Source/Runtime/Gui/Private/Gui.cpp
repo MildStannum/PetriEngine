@@ -14,6 +14,8 @@
 #include <imgui.h>
 #include <Windows.h>
 
+#include <imm.h>
+
 #include <utility>
 
 // The backend header leaves this declaration to its users.
@@ -25,6 +27,31 @@ namespace
 bool OnWindowMessage(void*, void* NativeHandle, uint32 Message, uint64 WParam, int64 LParam)
 {
     return ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(NativeHandle), Message, WParam, LParam) != 0;
+}
+
+decltype(ImGuiPlatformIO::Platform_SetImeDataFn) DefaultSetImeData = nullptr;
+
+// Turns the IME on only while a text field is active. Otherwise it would compose text from the keys that move a camera.
+// ImGui calls it when the data changes, which includes the position of the text cursor.
+void SetImeData(ImGuiContext* Context, ImGuiViewport* Viewport, ImGuiPlatformImeData* Data)
+{
+    const HWND Handle = static_cast<HWND>(Viewport->PlatformHandleRaw);
+    const HIMC ImeContext = ImmGetContext(Handle);
+    if (ImeContext && !Data->WantVisible)
+    {
+        // Or the unfinished text would continue in the next text field.
+        ImmNotifyIME(ImeContext, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+    }
+    if (ImeContext)
+    {
+        ImmReleaseContext(Handle, ImeContext);
+    }
+    const bool bEnabled = ImeContext != nullptr;
+    if (bEnabled != Data->WantVisible)
+    {
+        ImmAssociateContextEx(Handle, nullptr, Data->WantVisible ? IACE_DEFAULT : 0);
+    }
+    DefaultSetImeData(Context, Viewport, Data);
 }
 
 void AllocateDescriptor(
@@ -62,6 +89,13 @@ PGui::PGui(PWindow& InWindow, PDevice& InDevice) : Window(InWindow), Device(InDe
     ImGuiIO& Io = ImGui::GetIO();
     Io.IniFilename = LayoutFile.CStr();
     Io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+
+    ImGuiPlatformIO& PlatformIo = ImGui::GetPlatformIO();
+    DefaultSetImeData = PlatformIo.Platform_SetImeDataFn;
+    PlatformIo.Platform_SetImeDataFn = &SetImeData;
+
+    // ImGui does not call it before the first text field is active.
+    ImmAssociateContextEx(static_cast<HWND>(Window.GetNativeHandle()), nullptr, 0);
 
     ApplyDpiScale();
     LoadFonts();

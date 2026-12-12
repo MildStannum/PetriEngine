@@ -65,6 +65,20 @@ PKey ToKey(WPARAM VirtualKey)
             return PKey::Unknown;
     }
 }
+
+// WParam and LParam are those of a key message.
+PKey GetMessageKey(WPARAM WParam, LPARAM LParam)
+{
+    if (WParam != VK_PROCESSKEY)
+    {
+        return ToKey(WParam);
+    }
+
+    // The IME hides the key while it composes, for example in Hangul mode. Only letters, because the scan codes of
+    // other keys depend on more than the code.
+    const PKey Key = ToKey(MapVirtualKeyW(LOBYTE(HIWORD(LParam)), MAPVK_VSC_TO_VK));
+    return Key >= PKey::A && Key <= PKey::Z ? Key : PKey::Unknown;
+}
 }
 
 class PWindow::PMessageHandler
@@ -77,19 +91,11 @@ public:
         {
             case WM_KEYDOWN:
             case WM_SYSKEYDOWN:
-            {
-                WPARAM VirtualKey = WParam;
-                if (VirtualKey == VK_PROCESSKEY)
-                {
-                    // The IME hides the key while it composes, for example in Hangul mode.
-                    VirtualKey = MapVirtualKeyW(LOBYTE(HIWORD(LParam)), MAPVK_VSC_TO_VK);
-                }
-                Input.SetKeyDown(ToKey(VirtualKey), true);
+                Input.SetKeyDown(GetMessageKey(WParam, LParam), true);
                 break;
-            }
             case WM_KEYUP:
             case WM_SYSKEYUP:
-                Input.SetKeyDown(ToKey(WParam), false);
+                Input.SetKeyDown(GetMessageKey(WParam, LParam), false);
                 break;
             case WM_LBUTTONDOWN:
                 SetMouseButtonDown(Input, Handle, PMouseButton::Left, true);
