@@ -13,8 +13,15 @@ bool IsSameDesc(const PTextureDesc& Left, const PTextureDesc& Right)
 }
 }
 
-PRenderGraphPool::PRenderGraphPool(PDevice& InDevice) : Device(InDevice)
+PRenderGraphPool::PRenderGraphPool(PDevice& InDevice, PShaderLibrary& ShaderLibrary, PPipelineCache& InPipelineCache)
+    : Device(InDevice),
+      PipelineCache(InPipelineCache)
 {
+    PShaderDesc Desc;
+    Desc.VirtualPath = "/Engine/Shaders/Public/Fullscreen.hlsl";
+    Desc.EntryPoint = "FullscreenVertexMain";
+    Desc.Stage = PShaderStage::Vertex;
+    FullscreenVertexShader = ShaderLibrary.Load(Desc);
 }
 
 PRenderGraphPool::~PRenderGraphPool()

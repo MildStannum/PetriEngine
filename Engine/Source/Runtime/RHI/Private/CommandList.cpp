@@ -17,6 +17,26 @@ constexpr PBarrierState BufferReadState = {
     D3D12_BARRIER_ACCESS_VERTEX_BUFFER | D3D12_BARRIER_ACCESS_INDEX_BUFFER | D3D12_BARRIER_ACCESS_CONSTANT_BUFFER |
         D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
 
+void TransitionTexture(
+    ID3D12GraphicsCommandList7* List, ID3D12Resource* Texture, const PBarrierState& Before, const PBarrierState& After)
+{
+    D3D12_TEXTURE_BARRIER Barrier = {};
+    Barrier.SyncBefore = Before.Sync;
+    Barrier.SyncAfter = After.Sync;
+    Barrier.AccessBefore = Before.Access;
+    Barrier.AccessAfter = After.Access;
+    Barrier.LayoutBefore = Before.Layout;
+    Barrier.LayoutAfter = After.Layout;
+    Barrier.pResource = Texture;
+    Barrier.Subresources.IndexOrFirstMipLevel = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+
+    D3D12_BARRIER_GROUP Group = {};
+    Group.Type = D3D12_BARRIER_TYPE_TEXTURE;
+    Group.NumBarriers = 1;
+    Group.pTextureBarriers = &Barrier;
+    List->Barrier(1, &Group);
+}
+
 // Buffers have no layout, so that part of the states is ignored.
 void TransitionBuffer(
     ID3D12GraphicsCommandList7* List, ID3D12Resource* Buffer, const PBarrierState& Before, const PBarrierState& After)
@@ -54,24 +74,23 @@ void PCommandList::Transition(PTextureHandle Texture, PTextureState State)
         return;
     }
 
-    const PBarrierState Before = PD3D12Convert::ToBarrierState(Target.State);
-    const PBarrierState After = PD3D12Convert::ToBarrierState(State);
-    D3D12_TEXTURE_BARRIER Barrier = {};
-    Barrier.SyncBefore = Before.Sync;
-    Barrier.SyncAfter = After.Sync;
-    Barrier.AccessBefore = Before.Access;
-    Barrier.AccessAfter = After.Access;
-    Barrier.LayoutBefore = Before.Layout;
-    Barrier.LayoutAfter = After.Layout;
-    Barrier.pResource = Target.GetNative();
-    Barrier.Subresources.IndexOrFirstMipLevel = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-
-    D3D12_BARRIER_GROUP Group = {};
-    Group.Type = D3D12_BARRIER_TYPE_TEXTURE;
-    Group.NumBarriers = 1;
-    Group.pTextureBarriers = &Barrier;
-    List->Barrier(1, &Group);
+    PE_ASSERT(
+        State != PTextureState::UnorderedAccess ||
+        PEnumFlags::HasAny(Target.Desc.Usage, PTextureUsage::UnorderedAccess));
+    TransitionTexture(
+        List.Get(),
+        Target.GetNative(),
+        PD3D12Convert::ToBarrierState(Target.State),
+        PD3D12Convert::ToBarrierState(State));
     Target.State = State;
+}
+
+void PCommandList::UnorderedAccessBarrier(PTextureHandle Texture)
+{
+    const PTexture& Target = Device.GetTexture(Texture);
+    PE_ASSERT(Target.State == PTextureState::UnorderedAccess);
+    const PBarrierState State = PD3D12Convert::ToBarrierState(PTextureState::UnorderedAccess);
+    TransitionTexture(List.Get(), Target.GetNative(), State, State);
 }
 
 void PCommandList::ClearRenderTarget(PTextureHandle Texture, const PLinearColor& Color)
@@ -128,6 +147,7 @@ void PCommandList::ResetBindings()
     ID3D12DescriptorHeap* const Heap = Device.ResourceHeap->GetNative();
     List->SetDescriptorHeaps(1, &Heap);
     List->SetGraphicsRootSignature(Device.RootSignature.Get());
+    List->SetComputeRootSignature(Device.RootSignature.Get());
 }
 
 void PCommandList::UploadBuffer(PBufferHandle Buffer, uint64 Offset, const void* Data, uint64 Size)
@@ -193,14 +213,21 @@ void PCommandList::SetPipeline(PPipelineHandle Pipeline)
     List->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 }
 
+void PCommandList::SetComputePipeline(PComputePipelineHandle Pipeline)
+{
+    List->SetPipelineState(Device.GetComputePipeline(Pipeline).GetNative());
+}
+
 void PCommandList::SetFrameConstants(uint64 GpuAddress)
 {
     List->SetGraphicsRootConstantBufferView(PRootSignature::FrameConstantsParameter, GpuAddress);
+    List->SetComputeRootConstantBufferView(PRootSignature::FrameConstantsParameter, GpuAddress);
 }
 
 void PCommandList::SetViewConstants(uint64 GpuAddress)
 {
     List->SetGraphicsRootConstantBufferView(PRootSignature::ViewConstantsParameter, GpuAddress);
+    List->SetComputeRootConstantBufferView(PRootSignature::ViewConstantsParameter, GpuAddress);
 }
 
 void PCommandList::SetIndexBuffer(PBufferHandle Buffer)
@@ -214,6 +241,11 @@ void PCommandList::SetIndexBuffer(PBufferHandle Buffer)
     View.SizeInBytes = static_cast<uint32>(Desc.Size);
     View.Format = Desc.Stride == sizeof(uint16) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
     List->IASetIndexBuffer(&View);
+}
+
+void PCommandList::Dispatch(int32 GroupCountX, int32 GroupCountY, int32 GroupCountZ)
+{
+    List->Dispatch(GroupCountX, GroupCountY, GroupCountZ);
 }
 
 void PCommandList::Draw(int32 VertexCount, int32 InstanceCount, int32 FirstVertex)
@@ -252,4 +284,5 @@ void PCommandList::SetViewport(int32 Width, int32 Height)
 void PCommandList::SetDrawConstantValues(const void* Values, uint32 Count)
 {
     List->SetGraphicsRoot32BitConstants(PRootSignature::DrawConstantsParameter, Count, Values, 0);
+    List->SetComputeRoot32BitConstants(PRootSignature::DrawConstantsParameter, Count, Values, 0);
 }

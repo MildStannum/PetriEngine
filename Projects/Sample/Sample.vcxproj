@@ -32,6 +32,7 @@
   <ItemGroup>
     <None Include="Shaders\Blit.hlsl" />
     <None Include="Shaders\Triangle.hlsl" />
+    <None Include="Shaders\Vignette.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\Main.cpp" />

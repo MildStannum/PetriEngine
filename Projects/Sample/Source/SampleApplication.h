@@ -2,12 +2,13 @@
 
 #include "Launch/Application.h"
 #include "RenderCore/PipelineCache.h"
+#include "RenderCore/ShaderLibrary.h"
 #include "RHI/Buffer.h"
 #include "RHI/Texture.h"
 
 class PRenderGraphContext;
 
-// Draws a textured triangle into a texture and copies it to the back buffer.
+// Draws a textured triangle into a texture, darkens its edges and copies it to the back buffer.
 class PSampleApplication : public PApplication
 {
 public:
@@ -18,12 +19,12 @@ public:
 
 private:
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
-    void Blit(PEngine& Engine, PRenderGraphContext& Context);
 
     PTextureHandle Checker;
     PBufferHandle Vertices;
     PBufferHandle Indices;
     PGraphicsPipelineKey TriangleKey;
-    PGraphicsPipelineKey BlitKey;
+    PShaderHandle VignetteShader;
+    PShaderHandle BlitShader;
     bool bUploaded = false;
 };

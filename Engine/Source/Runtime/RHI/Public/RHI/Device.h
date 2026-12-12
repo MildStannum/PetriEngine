@@ -110,6 +110,11 @@ public:
     void DestroyGraphicsPipeline(PPipelineHandle Handle);
     PGraphicsPipeline& GetGraphicsPipeline(PPipelineHandle Handle);
 
+    // These follow the same rules as the graphics pipeline functions.
+    PResult<PComputePipelineHandle> CreateComputePipeline(const PComputePipelineDesc& Desc, PStringView Name);
+    void DestroyComputePipeline(PComputePipelineHandle Handle);
+    PComputePipeline& GetComputePipeline(PComputePipelineHandle Handle);
+
     // Call it between BeginFrame() and EndFrame(). Only commands of the same frame may use the result.
     // Alignment is a power of two.
     PUploadAllocation AllocateUpload(uint64 Size, uint64 Alignment);
@@ -156,6 +161,7 @@ private:
         PArray<PTexture> PendingTextures;
         PArray<PBuffer> PendingBuffers;
         PArray<PGraphicsPipeline> PendingPipelines;
+        PArray<PComputePipeline> PendingComputePipelines;
     };
 
     void EnableDebugLayer();
@@ -177,6 +183,9 @@ private:
     void FreeDescriptors(const PTexture& Texture);
     void FreeDescriptors(const PBuffer& Buffer);
 
+    // Logs the reason if the pipeline could not be created. Does not return if the GPU device is removed.
+    PResult<void> CheckPipelineResult(long Result, PStringView Name);
+
     // Creates the buffer and its views without adding it to the pool.
     PBuffer MakeBuffer(const PBufferDesc& Desc, PStringView Name);
 
@@ -194,6 +203,7 @@ private:
     PHandlePool<PTexture> Textures;
     PHandlePool<PBuffer> Buffers;
     PHandlePool<PGraphicsPipeline> Pipelines;
+    PHandlePool<PComputePipeline> ComputePipelines;
     PFrame Frames[FrameCount];
     int32 FrameIndex = 0;
 

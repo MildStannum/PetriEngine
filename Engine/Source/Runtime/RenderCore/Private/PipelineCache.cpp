@@ -26,6 +26,11 @@ uint64 PGraphicsPipelineKey::GetHash() const
     return PHash::Combine(Hash, static_cast<uint64>(DepthCompare));
 }
 
+uint64 PComputePipelineKey::GetHash() const
+{
+    return ComputeShader.GetHash();
+}
+
 PPipelineCache::PPipelineCache(PDevice& InDevice, const PShaderLibrary& InShaderLibrary)
     : Device(InDevice),
       ShaderLibrary(InShaderLibrary)
@@ -39,6 +44,13 @@ PPipelineCache::~PPipelineCache()
         if (Entry.Pipeline.IsValid())
         {
             Device.DestroyGraphicsPipeline(Entry.Pipeline);
+        }
+    }
+    for (const auto& [Key, Entry] : ComputeEntries)
+    {
+        if (Entry.Pipeline.IsValid())
+        {
+            Device.DestroyComputePipeline(Entry.Pipeline);
         }
     }
 }
@@ -86,9 +98,41 @@ PPipelineHandle PPipelineCache::GetPipeline(const PGraphicsPipelineKey& Key)
     return Entry.Pipeline;
 }
 
+PComputePipelineHandle PPipelineCache::GetComputePipeline(const PComputePipelineKey& Key)
+{
+    const PShader& Shader = ShaderLibrary.GetShader(Key.ComputeShader);
+    if (!Shader.HasBytecode())
+    {
+        return {};
+    }
+
+    PComputeEntry& Entry = ComputeEntries.FindOrAdd(Key);
+    if (Entry.Version == Shader.GetVersion())
+    {
+        return Entry.Pipeline;
+    }
+
+    const PString Name = GetName(Key);
+    const PResult<PComputePipelineHandle> Pipeline = Device.CreateComputePipeline({Shader.GetBytecode()}, Name);
+
+    Entry.Version = Shader.GetVersion();
+    Entry.Error = Pipeline.IsOk() ? PString() : Pipeline.GetError();
+    UpdateErrors();
+    if (Pipeline.IsOk())
+    {
+        if (Entry.Pipeline.IsValid())
+        {
+            Device.DestroyComputePipeline(Entry.Pipeline);
+            PE_LOG(LogShader, Info, "Recreated pipeline '{}'", Name);
+        }
+        Entry.Pipeline = Pipeline.GetValue();
+    }
+    return Entry.Pipeline;
+}
+
 int32 PPipelineCache::GetPipelineCount() const
 {
-    return Entries.Num();
+    return Entries.Num() + ComputeEntries.Num();
 }
 
 int32 PPipelineCache::GetErrorCount() const
@@ -109,10 +153,22 @@ PString PPipelineCache::GetName(const PGraphicsPipelineKey& Key) const
         GetShaderName(ShaderLibrary.GetShader(Key.PixelShader)));
 }
 
+PString PPipelineCache::GetName(const PComputePipelineKey& Key) const
+{
+    return GetShaderName(ShaderLibrary.GetShader(Key.ComputeShader));
+}
+
 void PPipelineCache::UpdateErrors()
 {
     Errors.Clear();
     for (const auto& [Key, Entry] : Entries)
+    {
+        if (!Entry.Error.IsEmpty())
+        {
+            Errors.Add({GetName(Key), Entry.Error});
+        }
+    }
+    for (const auto& [Key, Entry] : ComputeEntries)
     {
         if (!Entry.Error.IsEmpty())
         {

@@ -71,3 +71,26 @@ private:
 };
 
 using PPipelineHandle = PHandle<PGraphicsPipeline>;
+
+struct PComputePipelineDesc
+{
+    PShaderBytecode ComputeShader;
+};
+
+// Runs compute shaders with the global root signature. Created and destroyed by PDevice.
+class PComputePipeline
+{
+public:
+    const PString& GetName() const;
+    ID3D12PipelineState* GetNative() const;
+
+private:
+    friend class PDevice;
+
+    PComputePipeline(PComPtr<ID3D12PipelineState> State, PStringView Name);
+
+    PComPtr<ID3D12PipelineState> State;
+    PString Name;
+};
+
+using PComputePipelineHandle = PHandle<PComputePipeline>;

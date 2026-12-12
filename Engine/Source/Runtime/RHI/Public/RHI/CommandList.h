@@ -50,9 +50,14 @@ public:
     // Data holds the whole mip with RowPitch bytes per row. Leaves the texture in the CopyDest state.
     void UploadTexture(PTextureHandle Texture, int32 Mip, const void* Data, int32 RowPitch);
 
-    void SetPipeline(PPipelineHandle Pipeline);
+    // Makes later commands wait for earlier writes. The texture must be in the UnorderedAccess state.
+    void UnorderedAccessBarrier(PTextureHandle Texture);
 
-    // Small values that change per draw, such as descriptor indices.
+    void SetPipeline(PPipelineHandle Pipeline);
+    void SetComputePipeline(PComputePipelineHandle Pipeline);
+
+    // Small values that change per draw or dispatch, such as descriptor indices.
+    // Like the frame and view constants, they are set for both graphics and compute.
     template <typename ConstantsType>
     void SetDrawConstants(const ConstantsType& Constants)
     {
@@ -69,6 +74,7 @@ public:
     // The stride of the buffer selects 16-bit or 32-bit indices.
     void SetIndexBuffer(PBufferHandle Buffer);
 
+    void Dispatch(int32 GroupCountX, int32 GroupCountY, int32 GroupCountZ = 1);
     void Draw(int32 VertexCount, int32 InstanceCount = 1, int32 FirstVertex = 0);
     void DrawIndexed(int32 IndexCount, int32 InstanceCount = 1, int32 FirstIndex = 0, int32 BaseVertex = 0);
 

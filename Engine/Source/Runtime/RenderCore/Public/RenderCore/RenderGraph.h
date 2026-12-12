@@ -7,6 +7,9 @@
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Name.h"
 #include "Core/Templates/Function.h"
+#include "RenderCore/RenderGraphPool.h"
+#include "RenderCore/ShaderLibrary.h"
+#include "RHI/Pipeline.h"
 #include "RHI/PixelFormat.h"
 #include "RHI/Texture.h"
 
@@ -15,7 +18,6 @@ class PDevice;
 class PRenderGraph;
 class PRenderGraphContext;
 class PRenderGraphPass;
-class PRenderGraphPool;
 
 struct PGraphTextureDesc
 {
@@ -49,13 +51,17 @@ class PRenderGraphContext
 public:
     PCommandList& GetCommandList() const;
 
-    // Index into ResourceDescriptorHeap of a texture the pass declared with Read().
+    // Index into ResourceDescriptorHeap. Of a shader resource if the pass declared the texture with Read(), or of an
+    // unordered access view if with ReadWrite().
     uint32 GetIndex(PName Name) const;
+
+    // Index of the unordered access view of a texture that a compute pass declared with Write().
+    uint32 GetWriteIndex(PName Name) const;
 
     // Of a texture the pass declared.
     const PGraphTextureDesc& GetDesc(PName Name) const;
 
-    // Of the targets of the pass, for the pipeline.
+    // Of the targets of the pass, for the pipeline. Not for compute passes.
     PPixelFormat GetColorFormat() const;
 
     // Unknown if the pass has no depth target.
@@ -74,14 +80,20 @@ private:
 class PRenderGraphPass
 {
 public:
-    explicit PRenderGraphPass(PName InName);
+    // Shader is the pixel shader of a fullscreen pass or the compute shader of a compute pass.
+    PRenderGraphPass(PName InName, PRenderGraphPassType InType, PShaderHandle InShader = {});
 
     // The pass samples the texture.
     PRenderGraphPass& Read(PName TextureName);
 
-    // The pass draws to the texture. A depth format makes it the depth target. Every pass needs one color target.
+    // The pass draws to the texture. A depth format makes it the depth target. Raster and fullscreen passes need one
+    // color target, and only raster passes can have a depth target.
+    // A compute pass must write every pixel, because the old content is lost. It ignores Action.
     // With Read() of the same name, the pass draws to a new texture, and the name means that one in later passes.
     PRenderGraphPass& Write(PName TextureName, PLoadAction Action = PLoadAction::Load);
+
+    // Compute passes only. The pass reads and writes the texture in place.
+    PRenderGraphPass& ReadWrite(PName TextureName);
 
     // Function runs inside PRenderGraph::Execute() if the pass is used.
     void Execute(PFunction<void(PRenderGraphContext&)> InFunction);
@@ -96,19 +108,28 @@ private:
 
         // Only for writes.
         PLoadAction Action = PLoadAction::Load;
+        bool bInPlace = false;
 
         // Index into PRenderGraph::Textures.
         int32 TextureIndex = IndexNone;
     };
 
     PName Name;
+    PRenderGraphPassType Type;
+    PShaderHandle Shader;
     PArray<PAccess> Reads;
+
+    // Also has the ReadWrite() textures.
     PArray<PAccess> Writes;
     PFunction<void(PRenderGraphContext&)> Function;
 
     // Indices into PRenderGraph::Textures.
     int32 ColorIndex = IndexNone;
     int32 DepthIndex = IndexNone;
+
+    // Only the one for the type of the pass, and not for raster passes.
+    PPipelineHandle GraphicsPipeline;
+    PComputePipelineHandle ComputePipeline;
     bool bSkipped = false;
     bool bUsed = false;
 };
@@ -137,6 +158,13 @@ public:
     // The reference stays valid until the graph is destroyed.
     PRenderGraphPass& AddRasterPass(PName Name);
 
+    // Draws one triangle over the target with PixelShader. Function sets the constants.
+    // The shader includes Fullscreen.hlsl and takes PFullscreenVertexOutput.
+    PRenderGraphPass& AddFullscreenPass(PName Name, PShaderHandle PixelShader);
+
+    // Function sets the constants and calls Dispatch().
+    PRenderGraphPass& AddComputePass(PName Name, PShaderHandle ComputeShader);
+
     // Runs the passes in the order they were added, without those whose result is not used.
     // Call once, between PDevice::BeginFrame() and EndFrame().
     void Execute(PCommandList& CommandList);
@@ -161,14 +189,19 @@ private:
     };
 
     void AddTexture(PGraphTexture&& Texture);
+    PRenderGraphPass& AddPass(PUniquePtr<PRenderGraphPass> Pass);
 
     // Returns false if the pass must be skipped.
     bool CheckTextures(const PRenderGraphPass& Pass);
+
+    // Returns false if the shaders are not ready, so the pass must be skipped.
+    bool FindPipeline(PRenderGraphPass& Pass);
 
     // Finds the texture that each name of the pass means.
     void ResolveTextures(PRenderGraphPass& Pass);
     void FindUsedPasses();
     void FindLifetimes();
+    void BindTargets(const PRenderGraphPass& Pass, PCommandList& CommandList);
     void RunPass(int32 PassIndex, PCommandList& CommandList);
     void UpdatePassInfos();
 

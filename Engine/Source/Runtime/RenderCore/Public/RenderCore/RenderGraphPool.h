@@ -3,20 +3,35 @@
 #include "Core/Containers/Array.h"
 #include "Core/CoreTypes.h"
 #include "Core/Misc/Name.h"
+#include "RenderCore/ShaderLibrary.h"
 #include "RHI/Texture.h"
 
 class PDevice;
+class PPipelineCache;
+
+enum class PRenderGraphPassType : uint8
+{
+    // Function draws anything.
+    Raster,
+
+    // Draws one triangle over the target.
+    Fullscreen,
+    Compute,
+};
 
 struct PRenderGraphPassInfo
 {
     PName Name;
+    PRenderGraphPassType Type = PRenderGraphPassType::Raster;
+
+    // A texture that is changed in place is in both.
     PArray<PName> Reads;
     PArray<PName> Writes;
 
     // Nothing uses the result of the pass.
     bool bCulled = false;
 
-    // The pass uses a texture that does not exist or has no content.
+    // The pass uses a texture that does not exist or has no content, or its pipeline is not ready.
     bool bSkipped = false;
 };
 
@@ -26,8 +41,8 @@ class PRenderGraphPool
 public:
     static constexpr int32 UnusedFrameLimit = 8;
 
-    // Device must outlive the pool.
-    explicit PRenderGraphPool(PDevice& InDevice);
+    // All must outlive the pool.
+    PRenderGraphPool(PDevice& InDevice, PShaderLibrary& ShaderLibrary, PPipelineCache& InPipelineCache);
 
     // Destroys the textures.
     ~PRenderGraphPool();
@@ -71,6 +86,10 @@ private:
     bool MarkReported(PName PassName, PName TextureName);
 
     PDevice& Device;
+    PPipelineCache& PipelineCache;
+
+    // Of every fullscreen pass.
+    PShaderHandle FullscreenVertexShader;
     PArray<PPooledTexture> Textures;
     PArray<PRenderGraphPassInfo> Passes;
     PArray<PReportedError> ReportedErrors;

@@ -58,7 +58,6 @@ PEngine::PEngine(const PEngineDesc& Desc)
     PDeviceDesc DeviceDesc;
     DeviceDesc.bEnableGpuBasedValidation = bGpuBasedValidation;
     Device = PUniquePtr<PDevice>::Make(DeviceDesc);
-    RenderGraphPool = PUniquePtr<PRenderGraphPool>::Make(*Device);
 
     PSwapChainDesc SwapChainDesc;
     SwapChainDesc.WindowHandle = Window->GetNativeHandle();
@@ -74,6 +73,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler, *JobQueue);
     ShaderLibrary->SetAutoApply(PSettings::GetBool(PSettingKeys::AutoApplyShaders, true));
     PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
+    RenderGraphPool = PUniquePtr<PRenderGraphPool>::Make(*Device, *ShaderLibrary, *PipelineCache);
     ShaderWatcher = PUniquePtr<PShaderWatcher>::Make(*ShaderLibrary);
     DebugUi = PUniquePtr<PDebugUi>::Make(bVSync, bGpuBasedValidation, bLoadRenderDoc);
 }
@@ -82,13 +82,13 @@ PEngine::~PEngine()
 {
     DebugUi.Reset();
     ShaderWatcher.Reset();
+    RenderGraphPool.Reset();
     PipelineCache.Reset();
     ShaderLibrary.Reset();
     JobQueue.Reset();
     ShaderCompiler.Reset();
     Gui.Reset();
     SwapChain.Reset();
-    RenderGraphPool.Reset();
     PE_LOG(LogLaunch, Info, "Debug layer messages: {}", Device->GetDebugMessageCount());
     Device.Reset();
     Window.Reset();

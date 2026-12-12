@@ -112,6 +112,11 @@ public:
                     D3D12_BARRIER_LAYOUT_SHADER_RESOURCE};
             case PTextureState::CopyDest:
                 return {D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_DEST, D3D12_BARRIER_LAYOUT_COPY_DEST};
+            case PTextureState::UnorderedAccess:
+                return {
+                    D3D12_BARRIER_SYNC_ALL_SHADING,
+                    D3D12_BARRIER_ACCESS_UNORDERED_ACCESS,
+                    D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS};
         }
         return {};
     }

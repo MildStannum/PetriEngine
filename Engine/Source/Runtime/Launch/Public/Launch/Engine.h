@@ -58,13 +58,13 @@ private:
 
     PUniquePtr<PWindow> Window;
     PUniquePtr<PDevice> Device;
-    PUniquePtr<PRenderGraphPool> RenderGraphPool;
     PUniquePtr<PSwapChain> SwapChain;
     PUniquePtr<PGui> Gui;
     PUniquePtr<PShaderCompiler> ShaderCompiler;
     PUniquePtr<PJobQueue> JobQueue;
     PUniquePtr<PShaderLibrary> ShaderLibrary;
     PUniquePtr<PPipelineCache> PipelineCache;
+    PUniquePtr<PRenderGraphPool> RenderGraphPool;
     PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;
 };

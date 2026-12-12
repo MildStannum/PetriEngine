@@ -40,6 +40,10 @@ constexpr float Transform[] = {
 // clang-format on
 
 constexpr uint16 IndexData[] = {0, 1, 2};
+
+// Matches numthreads in Vignette.hlsl.
+constexpr int32 VignetteGroupSize = 8;
+
 constexpr PLinearColor BackgroundColor = {0.1f, 0.2f, 0.4f, 1.0f};
 
 struct PSampleResource
@@ -52,6 +56,11 @@ struct PTriangleConstants
 {
     uint32 VertexBufferIndex;
     uint32 TextureIndex;
+};
+
+struct PVignetteConstants
+{
+    uint32 ColorIndex;
 };
 
 struct PBlitConstants
@@ -113,9 +122,8 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
     TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
 
-    BlitKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "VertexMain", PShaderStage::Vertex);
-    BlitKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "PixelMain", PShaderStage::Pixel);
-    BlitKey.CullMode = PCullMode::None;
+    VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);
+    BlitShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "PixelMain", PShaderStage::Pixel);
 
     return {};
 }
@@ -155,13 +163,29 @@ void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
             {
                 DrawTriangle(Engine, Context);
             });
-    Graph.AddRasterPass("Blit")
+    Graph.AddComputePass("Vignette", VignetteShader)
+        .ReadWrite(PSampleResource::SceneColor)
+        .Execute(
+            [](PRenderGraphContext& Context)
+            {
+                PVignetteConstants Constants;
+                Constants.ColorIndex = Context.GetIndex(PSampleResource::SceneColor);
+                const PGraphTextureDesc& Desc = Context.GetDesc(PSampleResource::SceneColor);
+                PCommandList& List = Context.GetCommandList();
+                List.SetDrawConstants(Constants);
+                List.Dispatch(
+                    (Desc.Width + VignetteGroupSize - 1) / VignetteGroupSize,
+                    (Desc.Height + VignetteGroupSize - 1) / VignetteGroupSize);
+            });
+    Graph.AddFullscreenPass("Blit", BlitShader)
         .Read(PSampleResource::SceneColor)
         .Write(PFrameResource::BackBuffer)
         .Execute(
-            [this, &Engine](PRenderGraphContext& Context)
+            [](PRenderGraphContext& Context)
             {
-                Blit(Engine, Context);
+                PBlitConstants Constants;
+                Constants.SourceIndex = Context.GetIndex(PSampleResource::SceneColor);
+                Context.GetCommandList().SetDrawConstants(Constants);
             });
 }
 
@@ -200,22 +224,4 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
     List.SetDrawConstants(Constants);
     List.SetIndexBuffer(Indices);
     List.DrawIndexed(3);
-}
-
-void PSampleApplication::Blit(PEngine& Engine, PRenderGraphContext& Context)
-{
-    BlitKey.ColorFormat = Context.GetColorFormat();
-    const PPipelineHandle Pipeline = Engine.GetPipelineCache().GetPipeline(BlitKey);
-    if (!Pipeline.IsValid())
-    {
-        return;
-    }
-
-    PBlitConstants Constants;
-    Constants.SourceIndex = Context.GetIndex(PSampleResource::SceneColor);
-
-    PCommandList& List = Context.GetCommandList();
-    List.SetPipeline(Pipeline);
-    List.SetDrawConstants(Constants);
-    List.Draw(3);
 }

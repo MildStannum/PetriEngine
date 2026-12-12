@@ -110,6 +110,20 @@ void DrawShader(const PShader& Shader)
     ImGui::TreePop();
 }
 
+const char* GetTypeName(PRenderGraphPassType Type)
+{
+    switch (Type)
+    {
+        case PRenderGraphPassType::Raster:
+            return "raster";
+        case PRenderGraphPassType::Fullscreen:
+            return "fullscreen";
+        case PRenderGraphPassType::Compute:
+            return "compute";
+    }
+    return "";
+}
+
 // Such as "SceneColor, SceneDepth".
 PString JoinNames(const PArray<PName>& Names)
 {
@@ -271,9 +285,10 @@ void PDebugUi::DrawRenderGraph(const PEngine& Engine)
 
     const PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
     ImGui::Text("Passes: %d, Pooled textures: %d", Pool.GetPasses().Num(), Pool.GetTextureCount());
-    if (ImGui::BeginTable("Passes", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    if (ImGui::BeginTable("Passes", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
     {
         ImGui::TableSetupColumn("Pass");
+        ImGui::TableSetupColumn("Type");
         ImGui::TableSetupColumn("Reads");
         ImGui::TableSetupColumn("Writes");
         ImGui::TableSetupColumn("State");
@@ -282,6 +297,8 @@ void PDebugUi::DrawRenderGraph(const PEngine& Engine)
         {
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(Pass.Name.ToString().CStr());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(GetTypeName(Pass.Type));
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(JoinNames(Pass.Reads).CStr());
             ImGui::TableNextColumn();

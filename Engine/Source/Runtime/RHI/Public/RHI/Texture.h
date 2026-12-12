@@ -29,6 +29,9 @@ enum class PTextureState : uint8
     DepthWrite,
     ShaderResource,
     CopyDest,
+
+    // Shaders read and write the texture.
+    UnorderedAccess,
 };
 
 struct PTextureDesc

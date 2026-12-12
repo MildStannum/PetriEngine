@@ -384,6 +384,12 @@ PDevice::~PDevice()
             PE_LOG(LogRHI, Warning, "Pipeline '{}' was not destroyed", Pipeline.GetName());
         });
     Pipelines = PHandlePool<PGraphicsPipeline>();
+    ComputePipelines.ForEach(
+        [](const PComputePipeline& Pipeline)
+        {
+            PE_LOG(LogRHI, Warning, "Pipeline '{}' was not destroyed", Pipeline.GetName());
+        });
+    ComputePipelines = PHandlePool<PComputePipeline>();
     RootSignature.Reset();
     DepthStencilHeap.Reset();
     RenderTargetHeap.Reset();
@@ -580,16 +586,11 @@ PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipeline
     }
 
     PComPtr<ID3D12PipelineState> State;
-    const HRESULT Result = Device->CreateGraphicsPipelineState(&NativeDesc, IID_PPV_ARGS(State.GetAddressOf()));
-    if (FAILED(Result))
+    const PResult<void> Result = CheckPipelineResult(
+        Device->CreateGraphicsPipelineState(&NativeDesc, IID_PPV_ARGS(State.GetAddressOf())), Name);
+    if (!Result.IsOk())
     {
-        if (FAILED(Device->GetDeviceRemovedReason()))
-        {
-            ReportDeviceRemoved();
-        }
-        PError Error{PString::Format("Failed to create pipeline '{}': {}", Name, PHResult::ToString(Result))};
-        PE_LOG(LogRHI, Error, "{}", Error.Message);
-        return Error;
+        return PError{Result.GetError()};
     }
     State->SetName(PWideString(Name).CStr());
     return Pipelines.Add(PGraphicsPipeline(std::move(State), Name));
@@ -604,6 +605,37 @@ void PDevice::DestroyGraphicsPipeline(PPipelineHandle Handle)
 PGraphicsPipeline& PDevice::GetGraphicsPipeline(PPipelineHandle Handle)
 {
     return Pipelines.Get(Handle);
+}
+
+PResult<PComputePipelineHandle> PDevice::CreateComputePipeline(const PComputePipelineDesc& Desc, PStringView Name)
+{
+    PE_ASSERT(Desc.ComputeShader.Data);
+    PE_ASSERT(!Name.IsEmpty());
+
+    D3D12_COMPUTE_PIPELINE_STATE_DESC NativeDesc = {};
+    NativeDesc.pRootSignature = RootSignature.Get();
+    NativeDesc.CS = {Desc.ComputeShader.Data, Desc.ComputeShader.Size};
+
+    PComPtr<ID3D12PipelineState> State;
+    const PResult<void> Result = CheckPipelineResult(
+        Device->CreateComputePipelineState(&NativeDesc, IID_PPV_ARGS(State.GetAddressOf())), Name);
+    if (!Result.IsOk())
+    {
+        return PError{Result.GetError()};
+    }
+    State->SetName(PWideString(Name).CStr());
+    return ComputePipelines.Add(PComputePipeline(std::move(State), Name));
+}
+
+void PDevice::DestroyComputePipeline(PComputePipelineHandle Handle)
+{
+    Frames[FrameIndex].PendingComputePipelines.Add(std::move(ComputePipelines.Get(Handle)));
+    ComputePipelines.Remove(Handle);
+}
+
+PComputePipeline& PDevice::GetComputePipeline(PComputePipelineHandle Handle)
+{
+    return ComputePipelines.Get(Handle);
 }
 
 PUploadAllocation PDevice::AllocateUpload(uint64 Size, uint64 Alignment)
@@ -908,6 +940,21 @@ void PDevice::FreeDescriptors(const PBuffer& Buffer)
     FreeDescriptor(*ResourceHeap, Buffer.UnorderedAccessIndex);
 }
 
+PResult<void> PDevice::CheckPipelineResult(long Result, PStringView Name)
+{
+    if (SUCCEEDED(Result))
+    {
+        return {};
+    }
+    if (FAILED(Device->GetDeviceRemovedReason()))
+    {
+        ReportDeviceRemoved();
+    }
+    PError Error{PString::Format("Failed to create pipeline '{}': {}", Name, PHResult::ToString(Result))};
+    PE_LOG(LogRHI, Error, "{}", Error.Message);
+    return Error;
+}
+
 PBuffer PDevice::MakeBuffer(const PBufferDesc& Desc, PStringView Name)
 {
     const bool bUnorderedAccess = PEnumFlags::HasAny(Desc.Usage, PBufferUsage::UnorderedAccess);
@@ -983,4 +1030,5 @@ void PDevice::ReleasePendingResources(PFrame& Frame)
     }
     Frame.PendingBuffers.Clear();
     Frame.PendingPipelines.Clear();
+    Frame.PendingComputePipelines.Clear();
 }

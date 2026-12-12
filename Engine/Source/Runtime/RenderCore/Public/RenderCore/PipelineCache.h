@@ -26,6 +26,14 @@ struct PGraphicsPipelineKey
     friend bool operator==(const PGraphicsPipelineKey&, const PGraphicsPipelineKey&) = default;
 };
 
+struct PComputePipelineKey
+{
+    PShaderHandle ComputeShader;
+
+    uint64 GetHash() const;
+    friend bool operator==(const PComputePipelineKey&, const PComputePipelineKey&) = default;
+};
+
 struct PPipelineError
 {
     PString PipelineName;
@@ -47,6 +55,10 @@ public:
     // one stays. The handle is invalid if there was none or a shader has never compiled. Skip the draw then.
     PPipelineHandle GetPipeline(const PGraphicsPipelineKey& Key);
 
+    // Follows the same rules as GetPipeline().
+    PComputePipelineHandle GetComputePipeline(const PComputePipelineKey& Key);
+
+    // Graphics and compute.
     int32 GetPipelineCount() const;
 
     // The pipelines that could not be created from the current shaders.
@@ -66,11 +78,24 @@ private:
         PString Error;
     };
 
+    struct PComputeEntry
+    {
+        PComputePipelineHandle Pipeline;
+
+        // The version of the shader at the last attempt to create the pipeline.
+        uint32 Version = 0;
+
+        // Empty if the last attempt succeeded.
+        PString Error;
+    };
+
     PString GetName(const PGraphicsPipelineKey& Key) const;
+    PString GetName(const PComputePipelineKey& Key) const;
     void UpdateErrors();
 
     PDevice& Device;
     const PShaderLibrary& ShaderLibrary;
     PMap<PGraphicsPipelineKey, PEntry> Entries;
+    PMap<PComputePipelineKey, PComputeEntry> ComputeEntries;
     PArray<PPipelineError> Errors;
 };
