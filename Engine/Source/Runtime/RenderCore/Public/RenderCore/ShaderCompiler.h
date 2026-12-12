@@ -18,6 +18,8 @@ struct PShaderDefine
 
     // May be empty.
     PString Value;
+
+    friend bool operator==(const PShaderDefine&, const PShaderDefine&) = default;
 };
 
 struct PShaderCompileDesc

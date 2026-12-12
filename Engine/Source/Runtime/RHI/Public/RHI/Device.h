@@ -5,6 +5,7 @@
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Memory/UniquePtr.h"
+#include "Core/Result.h"
 #include "RHI/Buffer.h"
 #include "RHI/ComPtr.h"
 #include "RHI/Pipeline.h"
@@ -101,7 +102,8 @@ public:
     PBuffer* FindBuffer(PBufferHandle Handle);
 
     // These follow the same rules as the texture functions.
-    PPipelineHandle CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name);
+    // Fails if the shaders do not match each other or the root signature. The debug layer logs the reason.
+    PResult<PPipelineHandle> CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name);
     void DestroyGraphicsPipeline(PPipelineHandle Handle);
     PGraphicsPipeline& GetGraphicsPipeline(PPipelineHandle Handle);
 

@@ -9,7 +9,9 @@
 #include "Gui/Gui.h"
 #include "Launch/Application.h"
 #include "Launch/LaunchLog.h"
+#include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderCompiler.h"
+#include "RenderCore/ShaderLibrary.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
@@ -62,12 +64,16 @@ PEngine::PEngine(const PEngineDesc& Desc)
 
     Gui = PUniquePtr<PGui>::Make(*Window, *Device);
     ShaderCompiler = PUniquePtr<PShaderCompiler>::Make();
+    ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler);
+    PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
     DebugUi = PUniquePtr<PDebugUi>::Make(bVSync, bGpuBasedValidation, bLoadRenderDoc);
 }
 
 PEngine::~PEngine()
 {
     DebugUi.Reset();
+    PipelineCache.Reset();
+    ShaderLibrary.Reset();
     ShaderCompiler.Reset();
     Gui.Reset();
     SwapChain.Reset();
@@ -111,6 +117,16 @@ const PShaderCompiler& PEngine::GetShaderCompiler() const
     return *ShaderCompiler;
 }
 
+PShaderLibrary& PEngine::GetShaderLibrary()
+{
+    return *ShaderLibrary;
+}
+
+PPipelineCache& PEngine::GetPipelineCache()
+{
+    return *PipelineCache;
+}
+
 void PEngine::RunFrames(PApplication& Application)
 {
     double LastSeconds = 0.0;
@@ -143,6 +159,7 @@ void PEngine::RunFrames(PApplication& Application)
         Gui->BeginFrame();
         DebugUi->Draw(*this, DeltaSeconds);
         Application.Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));
+        DebugUi->DrawShaderErrors(*this);
 
         RenderFrame(Application);
         SwapChain->Present();

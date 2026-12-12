@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/CoreTypes.h"
+#include "Core/Misc/Hash.h"
 
 // Refers to an item in a PHandlePool<T>.
 template <typename T>
@@ -15,6 +16,11 @@ struct PHandle
     bool IsValid() const
     {
         return Index != InvalidIndex;
+    }
+
+    uint64 GetHash() const
+    {
+        return PHash::Combine(Index, Generation);
     }
 
     friend bool operator==(PHandle, PHandle) = default;

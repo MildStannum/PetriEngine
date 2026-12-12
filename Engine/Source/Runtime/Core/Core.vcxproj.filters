@@ -45,6 +45,9 @@
     <ClCompile Include="Private\Log.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Misc\Hash.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Misc\Json.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
@@ -95,6 +98,9 @@
     <ClInclude Include="Public\Core\Containers\HandlePool.h">
       <Filter>Public\Core\Containers</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Core\Containers\Map.h">
+      <Filter>Public\Core\Containers</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Core\Containers\String.h">
       <Filter>Public\Core\Containers</Filter>
     </ClInclude>
@@ -118,6 +124,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Memory\UniquePtr.h">
       <Filter>Public\Core\Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Misc\Hash.h">
+      <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\Window.h">
       <Filter>Public\Core\Platform</Filter>

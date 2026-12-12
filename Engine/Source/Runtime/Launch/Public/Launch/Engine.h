@@ -9,7 +9,9 @@ class PApplication;
 class PDebugUi;
 class PDevice;
 class PGui;
+class PPipelineCache;
 class PShaderCompiler;
+class PShaderLibrary;
 class PSwapChain;
 class PWindow;
 
@@ -42,6 +44,8 @@ public:
     PDevice& GetDevice();
     PSwapChain& GetSwapChain();
     const PShaderCompiler& GetShaderCompiler() const;
+    PShaderLibrary& GetShaderLibrary();
+    PPipelineCache& GetPipelineCache();
 
 private:
     void RunFrames(PApplication& Application);
@@ -52,5 +56,7 @@ private:
     PUniquePtr<PSwapChain> SwapChain;
     PUniquePtr<PGui> Gui;
     PUniquePtr<PShaderCompiler> ShaderCompiler;
+    PUniquePtr<PShaderLibrary> ShaderLibrary;
+    PUniquePtr<PPipelineCache> PipelineCache;
     PUniquePtr<PDebugUi> DebugUi;
 };

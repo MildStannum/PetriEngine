@@ -182,6 +182,11 @@ public:
         return GetData() + Num();
     }
 
+    friend bool operator==(const PArray& Left, const PArray& Right)
+    {
+        return Left.Storage == Right.Storage;
+    }
+
     friend T* begin(PArray& Array)
     {
         return Array.Begin();

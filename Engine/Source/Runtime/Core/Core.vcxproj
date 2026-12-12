@@ -30,6 +30,7 @@
     <ClCompile Include="Private\Assert.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Log.cpp" />
+    <ClCompile Include="Private\Misc\Hash.cpp" />
     <ClCompile Include="Private\Misc\Json.cpp" />
     <ClCompile Include="Private\Misc\Path.cpp" />
     <ClCompile Include="Private\Misc\Paths.cpp" />
@@ -48,6 +49,7 @@
     <ClInclude Include="Public\Core\Containers\Array.h" />
     <ClInclude Include="Public\Core\Containers\Handle.h" />
     <ClInclude Include="Public\Core\Containers\HandlePool.h" />
+    <ClInclude Include="Public\Core\Containers\Map.h" />
     <ClInclude Include="Public\Core\Containers\String.h" />
     <ClInclude Include="Public\Core\Containers\StringView.h" />
     <ClInclude Include="Public\Core\Containers\WideString.h" />
@@ -56,6 +58,7 @@
     <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Math\LinearColor.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
+    <ClInclude Include="Public\Core\Misc\Hash.h" />
     <ClInclude Include="Public\Core\Misc\Json.h" />
     <ClInclude Include="Public\Core\Misc\Path.h" />
     <ClInclude Include="Public\Core\Misc\Paths.h" />

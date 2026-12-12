@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Launch/Application.h"
+#include "RenderCore/PipelineCache.h"
 #include "RHI/Buffer.h"
-#include "RHI/Pipeline.h"
 
 class PDevice;
 
@@ -24,7 +24,7 @@ private:
     PTextureHandle Checker;
     PBufferHandle Vertices;
     PBufferHandle Indices;
-    PPipelineHandle TrianglePipeline;
-    PPipelineHandle BlitPipeline;
+    PGraphicsPipelineKey TriangleKey;
+    PGraphicsPipelineKey BlitKey;
     bool bUploaded = false;
 };

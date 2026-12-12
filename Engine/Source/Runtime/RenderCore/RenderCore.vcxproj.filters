@@ -12,15 +12,27 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Private\PipelineCache.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\ShaderCompiler.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\ShaderLibrary.cpp">
       <Filter>Private</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Public\RenderCore\PipelineCache.h">
+      <Filter>Public\RenderCore</Filter>
+    </ClInclude>
     <ClInclude Include="Public\RenderCore\RenderCoreLog.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
     <ClInclude Include="Public\RenderCore\ShaderCompiler.h">
+      <Filter>Public\RenderCore</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\RenderCore\ShaderLibrary.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
   </ItemGroup>

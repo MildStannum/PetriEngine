@@ -14,11 +14,15 @@ public:
     // Call it between PGui::BeginFrame() and PGui::Render().
     void Draw(PEngine& Engine, double DeltaSeconds);
 
+    // Call it after the windows of the application, so that they do not cover this one when it opens.
+    void DrawShaderErrors(PEngine& Engine);
+
 private:
     static constexpr double AveragePeriod = 0.5;
 
     void UpdateFrameTime(double DeltaSeconds);
     void DrawCaptureButton();
+    void DrawShaders(PEngine& Engine);
 
     // The average of the last finished period.
     double FrameSeconds = 0.0;

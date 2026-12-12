@@ -11,13 +11,11 @@ void PHResult::Check(long Result, const char* Expression, const char* File, int3
     {
         return;
     }
-    PE_LOG(
-        LogCore,
-        Fatal,
-        "{} failed: 0x{:08X} {} ({}:{})",
-        Expression,
-        static_cast<uint32>(Result),
-        PSystemMessage::Get(static_cast<uint32>(Result)),
-        File,
-        Line);
+    PE_LOG(LogCore, Fatal, "{} failed: {} ({}:{})", Expression, ToString(Result), File, Line);
+}
+
+PString PHResult::ToString(long Result)
+{
+    const uint32 Code = static_cast<uint32>(Result);
+    return PString::Format("0x{:08X} {}", Code, PSystemMessage::Get(Code));
 }

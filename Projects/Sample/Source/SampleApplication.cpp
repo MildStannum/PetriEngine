@@ -1,7 +1,7 @@
 #include "SampleApplication.h"
 
 #include "Launch/Engine.h"
-#include "RenderCore/ShaderCompiler.h"
+#include "RenderCore/ShaderLibrary.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "RHI/SwapChain.h"
@@ -53,20 +53,13 @@ struct PBlitConstants
     uint32 SourceIndex;
 };
 
-PResult<PCompiledShader>
-CompileShader(const PShaderCompiler& Compiler, const char* VirtualPath, const char* EntryPoint, PShaderStage Stage)
+PShaderHandle LoadShader(PEngine& Engine, const char* VirtualPath, const char* EntryPoint, PShaderStage Stage)
 {
-    PShaderCompileDesc Desc;
+    PShaderDesc Desc;
     Desc.VirtualPath = VirtualPath;
     Desc.EntryPoint = EntryPoint;
     Desc.Stage = Stage;
-    return Compiler.Compile(Desc);
-}
-
-PShaderBytecode GetBytecode(const PResult<PCompiledShader>& Shader)
-{
-    const PArray<uint8>& Bytecode = Shader.GetValue().Bytecode;
-    return {Bytecode.GetData(), static_cast<uint64>(Bytecode.Num())};
+    return Engine.GetShaderLibrary().Load(Desc);
 }
 
 void ShowUi()
@@ -92,21 +85,6 @@ void ShowUi()
 
 PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 {
-    const PShaderCompiler& Compiler = Engine.GetShaderCompiler();
-    const PResult<PCompiledShader> TriangleVertex = CompileShader(
-        Compiler, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
-    const PResult<PCompiledShader> TrianglePixel = CompileShader(
-        Compiler, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
-    const PResult<PCompiledShader> BlitVertex = CompileShader(
-        Compiler, "/Project/Shaders/Blit.hlsl", "VertexMain", PShaderStage::Vertex);
-    const PResult<PCompiledShader> BlitPixel = CompileShader(
-        Compiler, "/Project/Shaders/Blit.hlsl", "PixelMain", PShaderStage::Pixel);
-    if (!TriangleVertex.IsOk() || !TrianglePixel.IsOk() || !BlitVertex.IsOk() || !BlitPixel.IsOk())
-    {
-        // The compiler has logged the details.
-        return PError{"A shader does not compile"};
-    }
-
     PDevice& Device = Engine.GetDevice();
     CreateSceneTextures(Device, Engine.GetSwapChain().GetWidth(), Engine.GetSwapChain().GetHeight());
 
@@ -127,39 +105,27 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     IndexDesc.Stride = sizeof(IndexData[0]);
     Indices = Device.CreateBuffer(IndexDesc, "TriangleIndices");
 
-    PGraphicsPipelineDesc TriangleDesc;
-    TriangleDesc.VertexShader = GetBytecode(TriangleVertex);
-    TriangleDesc.PixelShader = GetBytecode(TrianglePixel);
-    TriangleDesc.ColorFormat = PPixelFormat::R16G16B16A16Float;
-    TriangleDesc.DepthFormat = PPixelFormat::D32Float;
-    TrianglePipeline = Device.CreateGraphicsPipeline(TriangleDesc, "Triangle");
+    TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
+    TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
+    TriangleKey.ColorFormat = PPixelFormat::R16G16B16A16Float;
+    TriangleKey.DepthFormat = PPixelFormat::D32Float;
 
-    PGraphicsPipelineDesc BlitDesc;
-    BlitDesc.VertexShader = GetBytecode(BlitVertex);
-    BlitDesc.PixelShader = GetBytecode(BlitPixel);
-    BlitDesc.ColorFormat = PPixelFormat::R8G8B8A8UnormSrgb;
-    BlitDesc.CullMode = PCullMode::None;
-    BlitPipeline = Device.CreateGraphicsPipeline(BlitDesc, "Blit");
+    BlitKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "VertexMain", PShaderStage::Vertex);
+    BlitKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Blit.hlsl", "PixelMain", PShaderStage::Pixel);
+    BlitKey.ColorFormat = PPixelFormat::R8G8B8A8UnormSrgb;
+    BlitKey.CullMode = PCullMode::None;
 
     return {};
 }
 
 void PSampleApplication::Shutdown(PEngine& Engine)
 {
-    // Initialize() creates every resource or none.
-    if (!SceneColor.IsValid())
-    {
-        return;
-    }
-
     PDevice& Device = Engine.GetDevice();
     Device.DestroyTexture(SceneColor);
     Device.DestroyTexture(SceneDepth);
     Device.DestroyTexture(Checker);
     Device.DestroyBuffer(Vertices);
     Device.DestroyBuffer(Indices);
-    Device.DestroyGraphicsPipeline(TrianglePipeline);
-    Device.DestroyGraphicsPipeline(BlitPipeline);
 }
 
 void PSampleApplication::OnResize(PEngine& Engine, int32 Width, int32 Height)
@@ -200,20 +166,29 @@ void PSampleApplication::Render(PEngine& Engine, PCommandList& List, PTextureHan
     PTriangleConstants TriangleConstants;
     TriangleConstants.VertexBufferIndex = Device.GetBuffer(Vertices).GetShaderResourceIndex();
     TriangleConstants.TextureIndex = Device.GetTexture(Checker).GetShaderResourceIndex();
-    List.SetPipeline(TrianglePipeline);
-    List.SetFrameConstants(FrameConstants.GpuAddress);
-    List.SetDrawConstants(TriangleConstants);
-    List.SetIndexBuffer(Indices);
-    List.DrawIndexed(3);
+    // Invalid until the shaders compile for the first time.
+    const PPipelineHandle TrianglePipeline = Engine.GetPipelineCache().GetPipeline(TriangleKey);
+    if (TrianglePipeline.IsValid())
+    {
+        List.SetPipeline(TrianglePipeline);
+        List.SetFrameConstants(FrameConstants.GpuAddress);
+        List.SetDrawConstants(TriangleConstants);
+        List.SetIndexBuffer(Indices);
+        List.DrawIndexed(3);
+    }
 
     List.Transition(SceneColor, PTextureState::ShaderResource);
     List.SetRenderTargets(BackBuffer);
 
     PBlitConstants BlitConstants;
     BlitConstants.SourceIndex = Device.GetTexture(SceneColor).GetShaderResourceIndex();
-    List.SetPipeline(BlitPipeline);
-    List.SetDrawConstants(BlitConstants);
-    List.Draw(3);
+    const PPipelineHandle BlitPipeline = Engine.GetPipelineCache().GetPipeline(BlitKey);
+    if (BlitPipeline.IsValid())
+    {
+        List.SetPipeline(BlitPipeline);
+        List.SetDrawConstants(BlitConstants);
+        List.Draw(3);
+    }
 }
 
 void PSampleApplication::CreateSceneTextures(PDevice& Device, int32 Width, int32 Height)

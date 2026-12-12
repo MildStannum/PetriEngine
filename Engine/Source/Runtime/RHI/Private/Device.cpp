@@ -537,7 +537,7 @@ PBuffer* PDevice::FindBuffer(PBufferHandle Handle)
     return Buffers.Find(Handle);
 }
 
-PPipelineHandle PDevice::CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name)
+PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name)
 {
     PE_ASSERT(Desc.VertexShader.Data && Desc.PixelShader.Data);
     PE_ASSERT(Desc.ColorFormat != PPixelFormat::Unknown);
@@ -569,7 +569,17 @@ PPipelineHandle PDevice::CreateGraphicsPipeline(const PGraphicsPipelineDesc& Des
     }
 
     PComPtr<ID3D12PipelineState> State;
-    PE_CHECK_HR(Device->CreateGraphicsPipelineState(&NativeDesc, IID_PPV_ARGS(State.GetAddressOf())));
+    const HRESULT Result = Device->CreateGraphicsPipelineState(&NativeDesc, IID_PPV_ARGS(State.GetAddressOf()));
+    if (FAILED(Result))
+    {
+        if (FAILED(Device->GetDeviceRemovedReason()))
+        {
+            ReportDeviceRemoved();
+        }
+        PError Error{PString::Format("Failed to create pipeline '{}': {}", Name, PHResult::ToString(Result))};
+        PE_LOG(LogRHI, Error, "{}", Error.Message);
+        return Error;
+    }
     State->SetName(PWideString(Name).CStr());
     return Pipelines.Add(PGraphicsPipeline(std::move(State), Name));
 }

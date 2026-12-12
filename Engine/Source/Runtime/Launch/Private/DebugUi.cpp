@@ -2,12 +2,23 @@
 
 #include "Core/Misc/Settings.h"
 #include "Launch/Engine.h"
+#include "RenderCore/PipelineCache.h"
+#include "RenderCore/ShaderLibrary.h"
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
 #include "RHI/SwapChain.h"
 #include "SettingKeys.h"
 
 #include <imgui.h>
+
+namespace
+{
+// Empty if there are no errors.
+PString FormatErrorCount(int32 Count)
+{
+    return Count == 0 ? PString() : PString::Format(" ({} {})", Count, Count == 1 ? "error" : "errors");
+}
+}
 
 PDebugUi::PDebugUi(bool bInVSync, bool bInGpuBasedValidation, bool bInLoadRenderDoc)
     : bVSync(bInVSync),
@@ -70,6 +81,7 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
         ImGui::EndDisabled();
 
         DrawCaptureButton();
+        DrawShaders(Engine);
     }
     ImGui::End();
 }
@@ -100,4 +112,61 @@ void PDebugUi::DrawCaptureButton()
         ImGui::SetItemTooltip(
             "%s", PRenderDoc::IsInstalled() ? "Enable \"Load RenderDoc\" and restart" : "RenderDoc is not installed");
     }
+}
+
+void PDebugUi::DrawShaders(PEngine& Engine)
+{
+    PShaderLibrary& Library = Engine.GetShaderLibrary();
+    const PPipelineCache& Cache = Engine.GetPipelineCache();
+    ImGui::Text(
+        "Shaders: %d%s, Pipelines: %d%s",
+        Library.GetShaderCount(),
+        FormatErrorCount(Library.GetErrorCount()).CStr(),
+        Cache.GetPipelineCount(),
+        FormatErrorCount(Cache.GetErrorCount()).CStr());
+
+    if (ImGui::Button("Recompile Shaders"))
+    {
+        Library.RecompileAll();
+    }
+}
+
+void PDebugUi::DrawShaderErrors(PEngine& Engine)
+{
+    const PShaderLibrary& Library = Engine.GetShaderLibrary();
+    const PPipelineCache& Cache = Engine.GetPipelineCache();
+    if (Library.GetErrorCount() == 0 && Cache.GetErrorCount() == 0)
+    {
+        return;
+    }
+
+    // The bottom right corner, next to the "Engine" window.
+    const ImGuiViewport* Viewport = ImGui::GetMainViewport();
+    const float Margin = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(
+        ImVec2(
+            Viewport->WorkPos.x + Viewport->WorkSize.x - Margin, Viewport->WorkPos.y + Viewport->WorkSize.y - Margin),
+        ImGuiCond_FirstUseEver,
+        ImVec2(1.0f, 1.0f));
+    ImGui::SetNextWindowSize(ImVec2(Viewport->WorkSize.x * 0.5f, Viewport->WorkSize.y * 0.4f), ImGuiCond_FirstUseEver);
+
+    if (ImGui::Begin("Shader Errors", nullptr, ImGuiWindowFlags_HorizontalScrollbar))
+    {
+        for (const PShaderHandle Handle : Library.GetShaders())
+        {
+            const PShader& Shader = Library.GetShader(Handle);
+            if (!Shader.GetError().IsEmpty())
+            {
+                ImGui::SeparatorText(
+                    PString::Format("{} ({})", Shader.GetDesc().VirtualPath, Shader.GetDesc().EntryPoint).CStr());
+                ImGui::TextUnformatted(Shader.GetError().CStr());
+            }
+        }
+        for (const PPipelineError& Error : Cache.GetErrors())
+        {
+            ImGui::SeparatorText(Error.PipelineName.CStr());
+            ImGui::TextWrapped("%s", Error.Message.CStr());
+        }
+    }
+    ImGui::End();
 }

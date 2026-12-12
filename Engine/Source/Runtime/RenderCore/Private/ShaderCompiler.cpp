@@ -118,20 +118,31 @@ private:
     PArray<PString> Includes;
 };
 
-// DXC writes a file found from the virtual root as "./Project/A.hlsl".
+// DXC writes a file found from the virtual root as "./Project/A.hlsl",
+// and one found from the include directory as ".//Engine/Shaders/Public\\A.hlsl".
 PString FixPaths(PStringView Text)
 {
     PString Result;
     Result.Reserve(Text.Length());
     bool bNameCanStart = true;
+    bool bInName = false;
     for (int32 Index = 0; Index < Text.Length(); ++Index)
     {
         const PStringView Rest = Text.RightChop(Index);
-        if (!bNameCanStart || !(Rest.StartsWith("./Engine/") || Rest.StartsWith("./Project/")))
+        if (bNameCanStart)
         {
-            Result.Append(PStringView(Rest.GetData(), 1));
+            const int32 PrefixLength = Rest.StartsWith(".//") ? 2 : 1;
+            const PStringView Name = Rest.StartsWith("./") ? Rest.RightChop(PrefixLength) : PStringView();
+            if (Name.StartsWith("/Engine/") || Name.StartsWith("/Project/"))
+            {
+                bInName = true;
+                Index += PrefixLength;
+            }
         }
-        bNameCanStart = Text[Index] == '\n' || Text[Index] == ' ';
+        const char Character = Text[Index];
+        bInName = bInName && Character != ':' && Character != '\n';
+        bNameCanStart = Character == '\n' || Character == ' ';
+        Result.Append(bInName && Character == '\\' ? PStringView("/") : PStringView(Text.GetData() + Index, 1));
     }
     return Result;
 }
