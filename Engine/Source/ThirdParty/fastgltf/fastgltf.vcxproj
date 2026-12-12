@@ -30,7 +30,6 @@
   <ItemGroup>
     <ClCompile Include="src\base64.cpp" />
     <ClCompile Include="src\crc32.cpp" />
-    <ClCompile Include="src\exporter.cpp" />
     <ClCompile Include="src\io.cpp" />
     <ClCompile Include="src\parser.cpp" />
     <ClCompile Include="src\uri.cpp" />

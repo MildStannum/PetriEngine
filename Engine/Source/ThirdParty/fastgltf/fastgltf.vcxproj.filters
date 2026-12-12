@@ -21,9 +21,6 @@
     <ClCompile Include="src\crc32.cpp">
       <Filter>src</Filter>
     </ClCompile>
-    <ClCompile Include="src\exporter.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
     <ClCompile Include="src\io.cpp">
       <Filter>src</Filter>
     </ClCompile>
