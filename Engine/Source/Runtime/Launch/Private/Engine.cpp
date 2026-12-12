@@ -126,6 +126,7 @@ void PEngine::RunFrames(PApplication& Application)
         if (Window->IsMinimized())
         {
             Window->WaitForMessage();
+            LastSeconds = PPlatformTime::GetSeconds();
             continue;
         }
 
