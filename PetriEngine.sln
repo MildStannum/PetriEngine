@@ -8,6 +8,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RHI", "Engine\Source\Runtim
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RenderCore", "Engine\Source\Runtime\RenderCore\RenderCore.vcxproj", "{C0865A13-49BD-556B-9965-E05EEEB1593C}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Scene", "Engine\Source\Runtime\Scene\Scene.vcxproj", "{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Gui", "Engine\Source\Runtime\Gui\Gui.vcxproj", "{8782FBAE-CE33-5BBF-9E5C-7D7F3E501C39}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Launch", "Engine\Source\Runtime\Launch\Launch.vcxproj", "{8865AB80-9265-5ED3-85B1-8E5A0B565645}"
@@ -44,6 +46,10 @@ Global
 		{C0865A13-49BD-556B-9965-E05EEEB1593C}.Debug|x64.Build.0 = Debug|x64
 		{C0865A13-49BD-556B-9965-E05EEEB1593C}.Release|x64.ActiveCfg = Release|x64
 		{C0865A13-49BD-556B-9965-E05EEEB1593C}.Release|x64.Build.0 = Release|x64
+		{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}.Debug|x64.ActiveCfg = Debug|x64
+		{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}.Debug|x64.Build.0 = Debug|x64
+		{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}.Release|x64.ActiveCfg = Release|x64
+		{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}.Release|x64.Build.0 = Release|x64
 		{8782FBAE-CE33-5BBF-9E5C-7D7F3E501C39}.Debug|x64.ActiveCfg = Debug|x64
 		{8782FBAE-CE33-5BBF-9E5C-7D7F3E501C39}.Debug|x64.Build.0 = Debug|x64
 		{8782FBAE-CE33-5BBF-9E5C-7D7F3E501C39}.Release|x64.ActiveCfg = Release|x64

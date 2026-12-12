@@ -23,7 +23,7 @@
   <Import Project="$(PetriEngineDir)Engine\Source\ThirdParty\ImGui\ImGui.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\Runtime\RenderCore\Public;$(PetriEngineDir)Engine\Source\Runtime\Gui\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\Runtime\RenderCore\Public;$(PetriEngineDir)Engine\Source\Runtime\Scene\Public;$(PetriEngineDir)Engine\Source\Runtime\Gui\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -47,6 +47,9 @@
     </ProjectReference>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\RenderCore\RenderCore.vcxproj">
       <Project>{C0865A13-49BD-556B-9965-E05EEEB1593C}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Scene\Scene.vcxproj">
+      <Project>{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}</Project>
     </ProjectReference>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Gui\Gui.vcxproj">
       <Project>{8782FBAE-CE33-5BBF-9E5C-7D7F3E501C39}</Project>
