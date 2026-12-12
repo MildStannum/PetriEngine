@@ -1,6 +1,7 @@
 #include "Launch/Engine.h"
 
 #include "Asset/AssetImportManager.h"
+#include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
 #include "Asset/GltfImporter.h"
 #include "Asset/TextureImporter.h"
@@ -111,6 +112,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     AssetRegistry = PUniquePtr<PAssetRegistry>::Make();
     AssetRegistry->ScanDirectory(PPaths::GetEngineContentDir());
     AssetRegistry->ScanDirectory(PPaths::GetProjectContentDir());
+    AssetManager = PUniquePtr<PAssetManager>::Make(*Device, *AssetRegistry, *AssetImportManager);
 
     PSceneComponents::Register();
     Scene = PUniquePtr<PScene>::Make();
@@ -119,6 +121,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
 PEngine::~PEngine()
 {
     Scene.Reset();
+    AssetManager.Reset();
     AssetRegistry.Reset();
     AssetImportManager.Reset();
     DebugUi.Reset();
@@ -240,6 +243,11 @@ PAssetImportManager& PEngine::GetAssetImportManager()
     return *AssetImportManager;
 }
 
+PAssetManager& PEngine::GetAssetManager()
+{
+    return *AssetManager;
+}
+
 PScene& PEngine::GetScene()
 {
     return *Scene;
@@ -316,6 +324,7 @@ void PEngine::RunFrames(PApplication& Application)
 void PEngine::RenderFrame(PApplication& Application)
 {
     PCommandList& List = Device->BeginFrame();
+    AssetManager->UploadPending(List);
     const PTextureHandle BackBuffer = SwapChain->GetCurrentBackBuffer();
     List.Transition(BackBuffer, PTextureState::RenderTarget);
     List.ClearRenderTarget(BackBuffer, {0.0f, 0.0f, 0.0f, 1.0f});

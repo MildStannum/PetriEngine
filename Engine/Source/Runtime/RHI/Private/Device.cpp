@@ -541,6 +541,11 @@ void PDevice::EndFrame()
     Frame.FenceValue = GraphicsQueue->Execute(*CommandList);
 }
 
+bool PDevice::IsInFrame() const
+{
+    return bInFrame;
+}
+
 int32 PDevice::GetFrameIndex() const
 {
     return FrameIndex;

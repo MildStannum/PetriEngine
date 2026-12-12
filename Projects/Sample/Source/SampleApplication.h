@@ -1,11 +1,11 @@
 #pragma once
 
+#include "Asset/TextureAsset.h"
 #include "Launch/Application.h"
 #include "Launch/FreeCamera.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RHI/Buffer.h"
-#include "RHI/Texture.h"
 #include "Scene/Entity.h"
 
 class PRenderGraphContext;
@@ -24,7 +24,7 @@ private:
     void AddVignettePass(PEngine& Engine, PRenderGraph& Graph);
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
 
-    PTextureHandle Checker;
+    PTextureAssetHandle Checker;
     PBufferHandle Vertices;
     PBufferHandle Indices;
     PGraphicsPipelineKey TriangleKey;

@@ -40,5 +40,5 @@ PVertexOutput VertexMain(uint VertexId : SV_VertexID)
 float4 PixelMain(PVertexOutput Input) : SV_Target
 {
     Texture2D<float4> Checker = ResourceDescriptorHeap[TextureIndex];
-    return float4(Input.Color, 1.0) * Checker.Sample(PointWrapSampler, Input.TexCoord);
+    return float4(Input.Color, 1.0) * Checker.Sample(LinearWrapSampler, Input.TexCoord);
 }

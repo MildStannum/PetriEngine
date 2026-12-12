@@ -1,5 +1,6 @@
 #include "DebugUi.h"
 
+#include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
 #include "Core/Misc/Json.h"
 #include "Core/Misc/Path.h"
@@ -655,10 +656,12 @@ void PDebugUi::DrawAssets(PEngine& Engine)
         return;
     }
 
-    if (ImGui::BeginTable("Assets", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+    const PAssetManager& Manager = Engine.GetAssetManager();
+    if (ImGui::BeginTable("Assets", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
     {
         ImGui::TableSetupColumn("Type");
         ImGui::TableSetupColumn("Path");
+        ImGui::TableSetupColumn("Loaded");
         ImGui::TableHeadersRow();
         for (const PAssetInfo& Info : Registry.GetAssets())
         {
@@ -666,6 +669,14 @@ void PDebugUi::DrawAssets(PEngine& Engine)
             ImGui::TextUnformatted(Info.Type.ToString().CStr());
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(Info.VirtualPath.CStr());
+            ImGui::TableNextColumn();
+            const PTextureAssetHandle Texture = Manager.FindTexture(Info.Guid);
+            if (Texture.IsValid())
+            {
+                const PTextureAsset& Asset = Manager.GetTexture(Texture);
+                const char* FormatName = PPixelFormatInfo::Get(Asset.Format).Name;
+                ImGui::Text("%dx%d %s %d mips", Asset.Width, Asset.Height, FormatName, Asset.MipCount);
+            }
         }
         ImGui::EndTable();
     }

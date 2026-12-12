@@ -95,6 +95,9 @@ public:
     PCommandList& BeginFrame();
     void EndFrame();
 
+    // Between BeginFrame() and EndFrame().
+    bool IsInFrame() const;
+
     // From 0 to FrameCount - 1.
     int32 GetFrameIndex() const;
 

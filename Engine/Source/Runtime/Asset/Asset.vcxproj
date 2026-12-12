@@ -28,6 +28,7 @@
   <ItemGroup>
     <ClCompile Include="Private\AssetCacheFile.cpp" />
     <ClCompile Include="Private\AssetImportManager.cpp" />
+    <ClCompile Include="Private\AssetManager.cpp" />
     <ClCompile Include="Private\AssetMeta.cpp" />
     <ClCompile Include="Private\AssetRegistry.cpp" />
     <ClCompile Include="Private\GltfImporter.cpp" />
@@ -42,10 +43,12 @@
     <ClInclude Include="Public\Asset\AssetImporter.h" />
     <ClInclude Include="Public\Asset\AssetImportManager.h" />
     <ClInclude Include="Public\Asset\AssetLog.h" />
+    <ClInclude Include="Public\Asset\AssetManager.h" />
     <ClInclude Include="Public\Asset\AssetMeta.h" />
     <ClInclude Include="Public\Asset\AssetRegistry.h" />
     <ClInclude Include="Public\Asset\GltfImporter.h" />
     <ClInclude Include="Public\Asset\MeshData.h" />
+    <ClInclude Include="Public\Asset\TextureAsset.h" />
     <ClInclude Include="Public\Asset\TextureData.h" />
     <ClInclude Include="Public\Asset\TextureImporter.h" />
   </ItemGroup>

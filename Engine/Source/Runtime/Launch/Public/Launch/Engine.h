@@ -10,6 +10,7 @@
 
 class PApplication;
 class PAssetImportManager;
+class PAssetManager;
 class PAssetRegistry;
 class PDebugUi;
 class PDevice;
@@ -79,6 +80,9 @@ public:
     PAssetRegistry& GetAssetRegistry();
     PAssetImportManager& GetAssetImportManager();
 
+    // Load assets in PApplication::Initialize() and Update(), not while the frame is recorded.
+    PAssetManager& GetAssetManager();
+
     PScene& GetScene();
 
     // The camera that the frame is drawn from. An invalid handle, a destroyed entity or an entity without
@@ -114,6 +118,7 @@ private:
     PShaderHandle OutputShader;
     PUniquePtr<PAssetImportManager> AssetImportManager;
     PUniquePtr<PAssetRegistry> AssetRegistry;
+    PUniquePtr<PAssetManager> AssetManager;
     PUniquePtr<PScene> Scene;
     PEntityHandle ViewCamera;
     PViewConstants ViewConstants;

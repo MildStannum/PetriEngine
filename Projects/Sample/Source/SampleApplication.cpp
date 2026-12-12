@@ -1,5 +1,7 @@
 #include "SampleApplication.h"
 
+#include "Asset/AssetManager.h"
+#include "Asset/AssetRegistry.h"
 #include "Launch/Engine.h"
 #include "Launch/FrameNames.h"
 #include "RenderCore/RenderExtensions.h"
@@ -17,6 +19,9 @@
 
 namespace
 {
+// Used instead of the checker made by code if the project has it.
+constexpr const char* CheckerPath = "/Project/Content/Checker.png:Texture/Checker";
+
 constexpr uint32 White = 0xFFFFFFFF;
 constexpr uint32 Black = 0xFF000000;
 
@@ -61,17 +66,47 @@ PShaderHandle LoadShader(PEngine& Engine, const char* VirtualPath, const char* E
     Desc.Stage = Stage;
     return Engine.GetShaderLibrary().Load(Desc);
 }
+
+PTextureAssetHandle LoadChecker(PEngine& Engine)
+{
+    PAssetManager& Assets = Engine.GetAssetManager();
+    if (const PAssetInfo* Imported = Engine.GetAssetRegistry().FindByPath(CheckerPath))
+    {
+        const PTextureAssetHandle Handle = Assets.LoadTexture(Imported->Guid);
+        if (Handle.IsValid())
+        {
+            return Handle;
+        }
+    }
+
+    PTextureMip Mip;
+    Mip.Width = 4;
+    Mip.Height = 4;
+    Mip.RowPitch = 16;
+    Mip.Size = sizeof(CheckerPixels);
+
+    PTextureData Data;
+    Data.Width = Mip.Width;
+    Data.Height = Mip.Height;
+    Data.Format = PPixelFormat::R8G8B8A8UnormSrgb;
+    Data.Mips.Add(Mip);
+    Data.Bytes.SetNum(sizeof(CheckerPixels));
+    std::memcpy(Data.Bytes.GetData(), CheckerPixels, sizeof(CheckerPixels));
+
+    PAssetInfo Info;
+    Info.Guid = {0x5d0c6f1e9a3b4c27, 0x8e41b7d2f3650a98};
+    Info.Type = PTextureData::TypeName;
+    Info.Name = "Checker";
+    Info.VirtualPath = "/Project/Textures/Checker";
+    return Assets.CreateTexture(Info, Data);
+}
 }
 
 PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 {
     PDevice& Device = Engine.GetDevice();
 
-    PTextureDesc CheckerDesc;
-    CheckerDesc.Width = 4;
-    CheckerDesc.Height = 4;
-    CheckerDesc.Format = PPixelFormat::R8G8B8A8UnormSrgb;
-    Checker = Device.CreateTexture(CheckerDesc, "Checker");
+    Checker = LoadChecker(Engine);
 
     PBufferDesc VertexDesc;
     VertexDesc.Size = sizeof(VertexData);
@@ -111,7 +146,6 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 void PSampleApplication::Shutdown(PEngine& Engine)
 {
     PDevice& Device = Engine.GetDevice();
-    Device.DestroyTexture(Checker);
     Device.DestroyBuffer(Vertices);
     Device.DestroyBuffer(Indices);
 }
@@ -189,8 +223,6 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
 
     if (!bUploaded)
     {
-        List.UploadTexture(Checker, 0, CheckerPixels, 16);
-        List.Transition(Checker, PTextureState::ShaderResource);
         List.UploadBuffer(Vertices, 0, VertexData, sizeof(VertexData));
         List.UploadBuffer(Indices, 0, IndexData, sizeof(IndexData));
         bUploaded = true;
@@ -211,7 +243,8 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
     std::memcpy(FrameConstants.Data, &ObjectToWorld, sizeof(PMatrix));
     PTriangleConstants Constants;
     Constants.VertexBufferIndex = Device.GetBuffer(Vertices).GetShaderResourceIndex();
-    Constants.TextureIndex = Device.GetTexture(Checker).GetShaderResourceIndex();
+    const PTextureHandle Texture = Engine.GetAssetManager().GetTexture(Checker).Texture;
+    Constants.TextureIndex = Device.GetTexture(Texture).GetShaderResourceIndex();
 
     List.SetPipeline(Pipeline);
     List.SetFrameConstants(FrameConstants.GpuAddress);
