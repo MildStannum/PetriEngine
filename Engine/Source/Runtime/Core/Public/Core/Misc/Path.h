@@ -18,7 +18,7 @@ public:
     bool IsEmpty() const;
     bool IsAbsolute() const;
 
-    // An absolute Other replaces the left side.
+    // An Other that starts with a root, such as "C:/" or "/", replaces the left side.
     PPath operator/(const PPath& Other) const;
 
     // Empty when there is no parent.
