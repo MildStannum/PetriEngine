@@ -9,6 +9,9 @@
 #include "RenderCore/ShaderCompiler.h"
 #include "RHI/Pipeline.h"
 
+#include <condition_variable>
+#include <mutex>
+
 struct PShaderDesc
 {
     PString VirtualPath;
@@ -43,42 +46,74 @@ public:
     // The files read by the last successful compile.
     const PArray<PShaderDependency>& GetDependencies() const;
 
+    // True while a compile of this shader is queued or running.
+    bool IsCompiling() const;
+
+    // True while a new bytecode waits to be applied.
+    bool HasPendingBytecode() const;
+
 private:
     friend class PShaderLibrary;
 
     PShaderDesc Desc;
     PArray<uint8> Bytecode;
+    PArray<uint8> PendingBytecode;
     PArray<PShaderDependency> Dependencies;
     PString Error;
     uint32 Version = 0;
+    bool bCompiling = false;
+
+    // The files changed after the running compile was requested, so its result is useless.
+    bool bCompileAgain = false;
 };
 
 using PShaderHandle = PHandle<PShader>;
 
+class PJobQueue;
 class PShaderCache;
 
-// Owns the shaders of the engine and compiles them again when asked. Results are kept on the disk. Not thread-safe.
+// Owns the shaders of the engine and compiles them in the background. Results are kept on the disk. Use it only on the
+// thread that runs the frames.
 class PShaderLibrary
 {
 public:
-    // Compiler must outlive the library.
-    explicit PShaderLibrary(const PShaderCompiler& InCompiler);
+    // Both must outlive the library.
+    PShaderLibrary(const PShaderCompiler& InCompiler, PJobQueue& InJobQueue);
+
+    // Waits for the compiles that are queued or running.
     ~PShaderLibrary();
 
     PShaderLibrary(const PShaderLibrary&) = delete;
     PShaderLibrary& operator=(const PShaderLibrary&) = delete;
 
-    // Compiles the shader now, or returns the handle of the same one. The handle is valid even if the compile fails.
+    // Returns at once, with the handle of the same shader if there is one. The handle is valid even if the compile
+    // fails. The shader has no bytecode until its compile is applied.
     PShaderHandle Load(const PShaderDesc& Desc);
 
     // Shaders are never unloaded, so the reference stays valid.
     const PShader& GetShader(PShaderHandle Handle) const;
 
-    // Shaders that fail keep the last bytecode.
+    // Returns at once. Shaders that fail keep the last bytecode.
     void RecompileAll();
 
-    // Recompiles the shaders that read any of these files, and the shaders that failed the last time.
+    // Recompiles the shaders that read any of these files, and the shaders that failed the last time. Returns at once.
     void RecompileChanged(const PArray<PString>& VirtualPaths);
+
+    // Call once per frame, outside PDevice::BeginFrame() and EndFrame().
+    void Tick();
+
+    // Waits for every compile, then applies the results whatever the apply mode is.
+    void Flush();
+
+    // Results that replace a bytecode are applied together when no compile is running, or wait for ApplyPending().
+    void SetAutoApply(bool bInAutoApply);
+    bool IsAutoApply() const;
+
+    // Applies the waiting results once no compile is running.
+    void ApplyPending();
+
+    int32 GetCompilingCount() const;
+    int32 GetPendingCount() const;
 
     int32 GetShaderCount() const;
 
@@ -93,19 +128,51 @@ public:
     const PArray<PShaderHandle>& GetShaders() const;
 
 private:
-    void Recompile(const PArray<PShader*>& Targets, PStringView Reason);
+    struct PCompileResult
+    {
+        PShaderHandle Handle;
+        PResult<PCompiledShader> Shader;
+        bool bFromCache = false;
+    };
 
-    // Returns whether the bytecode changed.
-    bool Compile(PShader& Shader);
+    void RequestCompile(PShaderHandle Handle);
+    void AddJob(PShaderHandle Handle);
 
-    // Reads the result from the cache if the sources have not changed.
-    PResult<PCompiledShader> FindOrCompile(const PShaderDesc& Desc);
+    // Reads the shader from the cache if the sources have not changed. Runs on the threads of the job queue.
+    PCompileResult Compile(PShaderHandle Handle, const PShaderCompileDesc& Desc) const;
+
+    // Empty if there is no new result. With bWait, waits for one.
+    PArray<PCompileResult> TakeResults(bool bWait);
+    void ProcessResults(PArray<PCompileResult> NewResults);
+    void ProcessResult(PShader& Shader, PResult<PCompiledShader> Result);
+    void ApplyIfReady();
 
     const PShaderCompiler& Compiler;
+    PJobQueue& JobQueue;
     PUniquePtr<PShaderCache> Cache;
     PArray<PUniquePtr<PShader>> Shaders;
     PArray<PShaderHandle> Handles;
     PMap<PShaderDesc, PShaderHandle> HandlesByDesc;
     int32 CompileCount = 0;
     int32 CacheHitCount = 0;
+
+    bool bAutoApply = true;
+    bool bApplyRequested = false;
+    int32 CompilingCount = 0;
+
+    // For the log, since a compile was requested while there was none.
+    struct PBatch
+    {
+        double StartSeconds = 0.0;
+        int32 CompileCount = 0;
+        int32 CacheHitCount = 0;
+        int32 ChangedCount = 0;
+        int32 FailedCount = 0;
+    };
+    PBatch Batch;
+
+    // The only members that the threads of the job queue write.
+    std::mutex ResultMutex;
+    std::condition_variable ResultAdded;
+    PArray<PCompileResult> Results;
 };

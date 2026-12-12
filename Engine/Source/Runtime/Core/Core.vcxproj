@@ -28,6 +28,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Private\Assert.cpp" />
+    <ClCompile Include="Private\Async\JobQueue.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Log.cpp" />
     <ClCompile Include="Private\Misc\Hash.cpp" />
@@ -39,6 +40,7 @@
     <ClCompile Include="Private\Platform\FileWatcher.cpp" />
     <ClCompile Include="Private\Platform\HResult.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
+    <ClCompile Include="Private\Platform\PlatformThread.cpp" />
     <ClCompile Include="Private\Platform\PlatformTime.cpp" />
     <ClCompile Include="Private\Platform\SystemMessage.cpp" />
     <ClCompile Include="Private\Platform\WideString.cpp" />
@@ -47,6 +49,7 @@
   <ItemGroup>
     <ClInclude Include="Private\Platform\SystemMessage.h" />
     <ClInclude Include="Public\Core\Assert.h" />
+    <ClInclude Include="Public\Core\Async\JobQueue.h" />
     <ClInclude Include="Public\Core\Containers\Array.h" />
     <ClInclude Include="Public\Core\Containers\Handle.h" />
     <ClInclude Include="Public\Core\Containers\HandlePool.h" />
@@ -68,9 +71,11 @@
     <ClInclude Include="Public\Core\Platform\FileWatcher.h" />
     <ClInclude Include="Public\Core\Platform\HResult.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
+    <ClInclude Include="Public\Core\Platform\PlatformThread.h" />
     <ClInclude Include="Public\Core\Platform\PlatformTime.h" />
     <ClInclude Include="Public\Core\Platform\Window.h" />
     <ClInclude Include="Public\Core\Result.h" />
+    <ClInclude Include="Public\Core\Templates\Function.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\simdjson\simdjson.vcxproj">

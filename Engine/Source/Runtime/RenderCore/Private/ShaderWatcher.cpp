@@ -36,11 +36,6 @@ void PShaderWatcher::Tick()
         }
         Library.RecompileChanged(ChangedFiles);
     }
-    PE_LOG(
-        LogShader,
-        Info,
-        "Reloaded {:.0f} ms after the first change",
-        (PPlatformTime::GetSeconds() - FirstChangeSeconds) * 1000.0);
     ChangedFiles.Clear();
     bAllChanged = false;
 }
@@ -58,7 +53,6 @@ void PShaderWatcher::Watch(const PPath& Directory)
 
 void PShaderWatcher::CollectChanges()
 {
-    const bool bWasWaiting = !ChangedFiles.IsEmpty() || bAllChanged;
     bool bChanged = false;
     for (const PUniquePtr<PFileWatcher>& Watcher : Watchers)
     {
@@ -86,9 +80,5 @@ void PShaderWatcher::CollectChanges()
     if (bChanged)
     {
         LastChangeSeconds = PPlatformTime::GetSeconds();
-        if (!bWasWaiting)
-        {
-            FirstChangeSeconds = LastChangeSeconds;
-        }
     }
 }

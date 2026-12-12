@@ -1,6 +1,7 @@
 #include "Launch/Engine.h"
 
 #include "Core/Assert.h"
+#include "Core/Async/JobQueue.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Misc/Settings.h"
 #include "Core/Platform/PlatformTime.h"
@@ -65,7 +66,10 @@ PEngine::PEngine(const PEngineDesc& Desc)
 
     Gui = PUniquePtr<PGui>::Make(*Window, *Device);
     ShaderCompiler = PUniquePtr<PShaderCompiler>::Make();
-    ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler);
+    JobQueue = PUniquePtr<PJobQueue>::Make();
+    PE_LOG(LogLaunch, Info, "Job threads: {}", JobQueue->GetThreadCount());
+    ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler, *JobQueue);
+    ShaderLibrary->SetAutoApply(PSettings::GetBool(PSettingKeys::AutoApplyShaders, true));
     PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
     ShaderWatcher = PUniquePtr<PShaderWatcher>::Make(*ShaderLibrary);
     DebugUi = PUniquePtr<PDebugUi>::Make(bVSync, bGpuBasedValidation, bLoadRenderDoc);
@@ -77,6 +81,7 @@ PEngine::~PEngine()
     ShaderWatcher.Reset();
     PipelineCache.Reset();
     ShaderLibrary.Reset();
+    JobQueue.Reset();
     ShaderCompiler.Reset();
     Gui.Reset();
     SwapChain.Reset();
@@ -120,6 +125,11 @@ const PShaderCompiler& PEngine::GetShaderCompiler() const
     return *ShaderCompiler;
 }
 
+PJobQueue& PEngine::GetJobQueue()
+{
+    return *JobQueue;
+}
+
 PShaderLibrary& PEngine::GetShaderLibrary()
 {
     return *ShaderLibrary;
@@ -160,6 +170,7 @@ void PEngine::RunFrames(PApplication& Application)
         bFirstFrame = false;
 
         ShaderWatcher->Tick();
+        ShaderLibrary->Tick();
         Gui->BeginFrame();
         DebugUi->Draw(*this, DeltaSeconds);
         Application.Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));

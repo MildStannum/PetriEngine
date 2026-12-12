@@ -34,6 +34,5 @@ private:
     // Some changes are unknown.
     bool bAllChanged = false;
 
-    double FirstChangeSeconds = 0.0;
     double LastChangeSeconds = 0.0;
 };

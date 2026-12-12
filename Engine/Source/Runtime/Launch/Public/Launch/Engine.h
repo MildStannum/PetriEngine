@@ -9,6 +9,7 @@ class PApplication;
 class PDebugUi;
 class PDevice;
 class PGui;
+class PJobQueue;
 class PPipelineCache;
 class PShaderCompiler;
 class PShaderLibrary;
@@ -45,6 +46,7 @@ public:
     PDevice& GetDevice();
     PSwapChain& GetSwapChain();
     const PShaderCompiler& GetShaderCompiler() const;
+    PJobQueue& GetJobQueue();
     PShaderLibrary& GetShaderLibrary();
     PPipelineCache& GetPipelineCache();
 
@@ -57,6 +59,7 @@ private:
     PUniquePtr<PSwapChain> SwapChain;
     PUniquePtr<PGui> Gui;
     PUniquePtr<PShaderCompiler> ShaderCompiler;
+    PUniquePtr<PJobQueue> JobQueue;
     PUniquePtr<PShaderLibrary> ShaderLibrary;
     PUniquePtr<PPipelineCache> PipelineCache;
     PUniquePtr<PShaderWatcher> ShaderWatcher;

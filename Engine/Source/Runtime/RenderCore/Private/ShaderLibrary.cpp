@@ -1,6 +1,7 @@
 #include "RenderCore/ShaderLibrary.h"
 
 #include "Core/Assert.h"
+#include "Core/Async/JobQueue.h"
 #include "Core/Misc/Hash.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Platform/PlatformTime.h"
@@ -81,13 +82,32 @@ const PArray<PShaderDependency>& PShader::GetDependencies() const
     return Dependencies;
 }
 
-PShaderLibrary::PShaderLibrary(const PShaderCompiler& InCompiler)
+bool PShader::IsCompiling() const
+{
+    return bCompiling;
+}
+
+bool PShader::HasPendingBytecode() const
+{
+    return !PendingBytecode.IsEmpty();
+}
+
+PShaderLibrary::PShaderLibrary(const PShaderCompiler& InCompiler, PJobQueue& InJobQueue)
     : Compiler(InCompiler),
+      JobQueue(InJobQueue),
       Cache(PUniquePtr<PShaderCache>::Make(PPaths::GetShaderCacheDir()))
 {
 }
 
-PShaderLibrary::~PShaderLibrary() = default;
+PShaderLibrary::~PShaderLibrary()
+{
+    // Each compiling shader has one job.
+    std::unique_lock Lock(ResultMutex);
+    while (Results.Num() < CompilingCount)
+    {
+        ResultAdded.wait(Lock);
+    }
+}
 
 PShaderHandle PShaderLibrary::Load(const PShaderDesc& Desc)
 {
@@ -97,9 +117,10 @@ PShaderHandle PShaderLibrary::Load(const PShaderDesc& Desc)
     }
 
     const PShaderHandle Handle = {static_cast<uint32>(Shaders.Num()), 0};
-    Compile(*Shaders.Emplace(PUniquePtr<PShader>::Make(Desc)));
+    Shaders.Add(PUniquePtr<PShader>::Make(Desc));
     Handles.Add(Handle);
     HandlesByDesc.Add(Desc, Handle);
+    RequestCompile(Handle);
     return Handle;
 }
 
@@ -111,28 +132,69 @@ const PShader& PShaderLibrary::GetShader(PShaderHandle Handle) const
 
 void PShaderLibrary::RecompileAll()
 {
-    PArray<PShader*> Targets;
-    for (const PUniquePtr<PShader>& Shader : Shaders)
+    for (const PShaderHandle Handle : Handles)
     {
-        Targets.Add(Shader.Get());
+        RequestCompile(Handle);
     }
-    Recompile(Targets, "");
 }
 
 void PShaderLibrary::RecompileChanged(const PArray<PString>& VirtualPaths)
 {
-    PArray<PShader*> Targets;
-    for (const PUniquePtr<PShader>& Shader : Shaders)
+    for (const PShaderHandle Handle : Handles)
     {
-        if (!Shader->Error.IsEmpty() || ContainsAny(Shader->Dependencies, VirtualPaths))
+        // The files of a running compile are not known yet.
+        const PShader& Shader = GetShader(Handle);
+        if (Shader.bCompiling || !Shader.Error.IsEmpty() || ContainsAny(Shader.Dependencies, VirtualPaths))
         {
-            Targets.Add(Shader.Get());
+            RequestCompile(Handle);
         }
     }
-    if (!Targets.IsEmpty())
+}
+
+void PShaderLibrary::Tick()
+{
+    ProcessResults(TakeResults(false));
+    ApplyIfReady();
+}
+
+void PShaderLibrary::Flush()
+{
+    while (CompilingCount > 0)
     {
-        Recompile(Targets, PString::Format(" for {} changed file(s)", VirtualPaths.Num()));
+        ProcessResults(TakeResults(true));
     }
+    bApplyRequested = true;
+    ApplyIfReady();
+}
+
+void PShaderLibrary::SetAutoApply(bool bInAutoApply)
+{
+    bAutoApply = bInAutoApply;
+}
+
+bool PShaderLibrary::IsAutoApply() const
+{
+    return bAutoApply;
+}
+
+void PShaderLibrary::ApplyPending()
+{
+    bApplyRequested = true;
+}
+
+int32 PShaderLibrary::GetCompilingCount() const
+{
+    return CompilingCount;
+}
+
+int32 PShaderLibrary::GetPendingCount() const
+{
+    int32 Count = 0;
+    for (const PUniquePtr<PShader>& Shader : Shaders)
+    {
+        Count += Shader->HasPendingBytecode() ? 1 : 0;
+    }
+    return Count;
 }
 
 int32 PShaderLibrary::GetShaderCount() const
@@ -165,67 +227,51 @@ const PArray<PShaderHandle>& PShaderLibrary::GetShaders() const
     return Handles;
 }
 
-void PShaderLibrary::Recompile(const PArray<PShader*>& Targets, PStringView Reason)
+void PShaderLibrary::RequestCompile(PShaderHandle Handle)
 {
-    const double StartSeconds = PPlatformTime::GetSeconds();
-    const int32 OldCacheHitCount = CacheHitCount;
-    int32 ChangedCount = 0;
-    int32 FailedCount = 0;
-    for (PShader* Shader : Targets)
+    PShader& Shader = *Shaders[static_cast<int32>(Handle.Index)];
+    if (Shader.bCompiling)
     {
-        if (Compile(*Shader))
-        {
-            ++ChangedCount;
-            PE_LOG(LogShader, Info, "Changed {} ({})", Shader->Desc.VirtualPath, Shader->Desc.EntryPoint);
-        }
-        FailedCount += Shader->Error.IsEmpty() ? 0 : 1;
+        Shader.bCompileAgain = true;
+        return;
     }
-    PE_LOG(
-        LogShader,
-        Info,
-        "Recompiled {} shaders{} in {:.1f} ms: {} from the cache, {} changed, {} failed",
-        Targets.Num(),
-        Reason,
-        (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0,
-        CacheHitCount - OldCacheHitCount,
-        ChangedCount,
-        FailedCount);
+
+    if (CompilingCount == 0)
+    {
+        Batch = {};
+        Batch.StartSeconds = PPlatformTime::GetSeconds();
+    }
+    ++CompilingCount;
+    Shader.bCompiling = true;
+    AddJob(Handle);
 }
 
-bool PShaderLibrary::Compile(PShader& Shader)
+void PShaderLibrary::AddJob(PShaderHandle Handle)
 {
-    PResult<PCompiledShader> Result = FindOrCompile(Shader.Desc);
-    if (!Result.IsOk())
-    {
-        Shader.Error = Result.GetError();
-        return false;
-    }
-
-    PCompiledShader& Compiled = Result.GetValue();
-    Shader.Error.Clear();
-    Shader.Dependencies = std::move(Compiled.Dependencies);
-    if (Shader.Bytecode == Compiled.Bytecode)
-    {
-        return false;
-    }
-    Shader.Bytecode = std::move(Compiled.Bytecode);
-    ++Shader.Version;
-    return true;
-}
-
-PResult<PCompiledShader> PShaderLibrary::FindOrCompile(const PShaderDesc& Desc)
-{
+    const PShaderDesc& Desc = GetShader(Handle).Desc;
     PShaderCompileDesc CompileDesc;
     CompileDesc.VirtualPath = Desc.VirtualPath;
     CompileDesc.EntryPoint = Desc.EntryPoint;
     CompileDesc.Stage = Desc.Stage;
     CompileDesc.Defines = Desc.Defines;
 
-    const PString CacheKey = Compiler.GetCacheKey(CompileDesc);
+    JobQueue.Add(
+        [this, Handle, CompileDesc]()
+        {
+            PCompileResult Result = Compile(Handle, CompileDesc);
+            // Notifies under the lock, because the library may be destroyed as soon as it sees the result.
+            const std::scoped_lock Lock(ResultMutex);
+            Results.Add(std::move(Result));
+            ResultAdded.notify_one();
+        });
+}
+
+PShaderLibrary::PCompileResult PShaderLibrary::Compile(PShaderHandle Handle, const PShaderCompileDesc& Desc) const
+{
+    const PString CacheKey = Compiler.GetCacheKey(Desc);
     PResult<PCachedShader> Found = Cache->Find(CacheKey);
     if (Found.IsOk())
     {
-        ++CacheHitCount;
         PCachedShader& Cached = Found.GetValue();
         if (!Cached.Warnings.IsEmpty())
         {
@@ -237,14 +283,111 @@ PResult<PCompiledShader> PShaderLibrary::FindOrCompile(const PShaderDesc& Desc)
                 Desc.EntryPoint,
                 Cached.Warnings);
         }
-        return PCompiledShader{std::move(Cached.Bytecode), std::move(Cached.Dependencies), std::move(Cached.Warnings)};
+        PCompiledShader Shader{std::move(Cached.Bytecode), std::move(Cached.Dependencies), std::move(Cached.Warnings)};
+        return {Handle, std::move(Shader), true};
     }
 
-    ++CompileCount;
-    PResult<PCompiledShader> Compiled = Compiler.Compile(CompileDesc);
-    if (Compiled.IsOk())
+    PResult<PCompiledShader> Shader = Compiler.Compile(Desc);
+    if (Shader.IsOk())
     {
-        Cache->Store(CacheKey, Compiled.GetValue());
+        Cache->Store(CacheKey, Shader.GetValue());
     }
-    return Compiled;
+    return {Handle, std::move(Shader), false};
+}
+
+PArray<PShaderLibrary::PCompileResult> PShaderLibrary::TakeResults(bool bWait)
+{
+    std::unique_lock Lock(ResultMutex);
+    while (bWait && Results.IsEmpty())
+    {
+        ResultAdded.wait(Lock);
+    }
+    return std::exchange(Results, {});
+}
+
+void PShaderLibrary::ProcessResults(PArray<PCompileResult> NewResults)
+{
+    for (PCompileResult& Result : NewResults)
+    {
+        ++(Result.bFromCache ? CacheHitCount : CompileCount);
+        ++(Result.bFromCache ? Batch.CacheHitCount : Batch.CompileCount);
+
+        PShader& Shader = *Shaders[static_cast<int32>(Result.Handle.Index)];
+        PE_ASSERT(Shader.bCompiling);
+        if (Shader.bCompileAgain)
+        {
+            Shader.bCompileAgain = false;
+            AddJob(Result.Handle);
+            continue;
+        }
+
+        Shader.bCompiling = false;
+        --CompilingCount;
+        ProcessResult(Shader, std::move(Result.Shader));
+    }
+
+    if (CompilingCount == 0 && !NewResults.IsEmpty())
+    {
+        PE_LOG(
+            LogShader,
+            Info,
+            "Finished {} shader compiles in {:.1f} ms: {} from the cache, {} changed, {} failed",
+            Batch.CompileCount + Batch.CacheHitCount,
+            (PPlatformTime::GetSeconds() - Batch.StartSeconds) * 1000.0,
+            Batch.CacheHitCount,
+            Batch.ChangedCount,
+            Batch.FailedCount);
+    }
+}
+
+void PShaderLibrary::ProcessResult(PShader& Shader, PResult<PCompiledShader> Result)
+{
+    Shader.PendingBytecode.Clear();
+    if (!Result.IsOk())
+    {
+        Shader.Error = Result.GetError();
+        ++Batch.FailedCount;
+        return;
+    }
+
+    PCompiledShader& Compiled = Result.GetValue();
+    Shader.Error.Clear();
+    Shader.Dependencies = std::move(Compiled.Dependencies);
+    if (Shader.Bytecode == Compiled.Bytecode)
+    {
+        return;
+    }
+
+    ++Batch.ChangedCount;
+    if (Shader.HasBytecode())
+    {
+        Shader.PendingBytecode = std::move(Compiled.Bytecode);
+    }
+    else
+    {
+        Shader.Bytecode = std::move(Compiled.Bytecode);
+        ++Shader.Version;
+    }
+}
+
+void PShaderLibrary::ApplyIfReady()
+{
+    // A vertex shader must not be used with a pixel shader from before the same change.
+    if (CompilingCount > 0)
+    {
+        return;
+    }
+    if (bAutoApply || bApplyRequested)
+    {
+        for (const PUniquePtr<PShader>& Shader : Shaders)
+        {
+            if (Shader->HasPendingBytecode())
+            {
+                Shader->Bytecode = std::exchange(Shader->PendingBytecode, {});
+                ++Shader->Version;
+                PE_LOG(LogShader, Info, "Applied {} ({})", Shader->Desc.VirtualPath, Shader->Desc.EntryPoint);
+            }
+        }
+    }
+    bApplyRequested = false;
 }

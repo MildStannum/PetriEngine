@@ -34,10 +34,22 @@
     <Filter Include="Public\Core\Platform">
       <UniqueIdentifier>{1511c076-28db-46ab-9596-4b71cbabf676}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Private\Async">
+      <UniqueIdentifier>{17731c0f-a8c9-4125-9ed2-f0d1a53db603}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public\Core\Async">
+      <UniqueIdentifier>{2a7e18a2-5ae7-461a-b866-988da9dc46ba}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public\Core\Templates">
+      <UniqueIdentifier>{f6d6b31c-2286-4630-9b08-42c78a50c856}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Private\Assert.cpp">
       <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\Async\JobQueue.cpp">
+      <Filter>Private\Async</Filter>
     </ClCompile>
     <ClCompile Include="Private\Containers\String.cpp">
       <Filter>Private\Containers</Filter>
@@ -72,6 +84,9 @@
     <ClCompile Include="Private\Platform\PlatformDebug.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Platform\PlatformThread.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\PlatformTime.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -91,6 +106,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Assert.h">
       <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Async\JobQueue.h">
+      <Filter>Public\Core\Async</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Containers\Array.h">
       <Filter>Public\Core\Containers</Filter>
@@ -134,6 +152,9 @@
     <ClInclude Include="Public\Core\Platform\FileWatcher.h">
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Core\Platform\PlatformThread.h">
+      <Filter>Public\Core\Platform</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Core\Platform\Window.h">
       <Filter>Public\Core\Platform</Filter>
     </ClInclude>
@@ -163,6 +184,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Result.h">
       <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Templates\Function.h">
+      <Filter>Public\Core\Templates</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

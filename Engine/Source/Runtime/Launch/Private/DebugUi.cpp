@@ -13,10 +13,20 @@
 
 namespace
 {
-// Empty if there are no errors.
-PString FormatErrorCount(int32 Count)
+// " (2 compiling, 1 error)" without the zeros. Empty if both are zero.
+PString FormatCounts(int32 CompilingCount, int32 ErrorCount)
 {
-    return Count == 0 ? PString() : PString::Format(" ({} {})", Count, Count == 1 ? "error" : "errors");
+    PString Text;
+    if (CompilingCount > 0)
+    {
+        Text = PString::Format("{} compiling", CompilingCount);
+    }
+    if (ErrorCount > 0)
+    {
+        Text += PString::Format(
+            "{}{} {}", Text.IsEmpty() ? "" : ", ", ErrorCount, ErrorCount == 1 ? "error" : "errors");
+    }
+    return Text.IsEmpty() ? Text : " (" + Text + ")";
 }
 }
 
@@ -121,15 +131,32 @@ void PDebugUi::DrawShaders(PEngine& Engine)
     ImGui::Text(
         "Shaders: %d%s, Pipelines: %d%s",
         Library.GetShaderCount(),
-        FormatErrorCount(Library.GetErrorCount()).CStr(),
+        FormatCounts(Library.GetCompilingCount(), Library.GetErrorCount()).CStr(),
         Cache.GetPipelineCount(),
-        FormatErrorCount(Cache.GetErrorCount()).CStr());
+        FormatCounts(0, Cache.GetErrorCount()).CStr());
     ImGui::Text("Shader compiles: %d, cache hits: %d", Library.GetCompileCount(), Library.GetCacheHitCount());
+
+    bool bAutoApply = Library.IsAutoApply();
+    if (ImGui::Checkbox("Auto Apply Shaders", &bAutoApply))
+    {
+        Library.SetAutoApply(bAutoApply);
+        PSettings::SetBool(PSettingKeys::AutoApplyShaders, bAutoApply);
+    }
 
     if (ImGui::Button("Recompile Shaders"))
     {
         Library.RecompileAll();
     }
+    ImGui::SameLine();
+
+    // The part after ### keeps the button the same while the count changes.
+    const int32 PendingCount = Library.GetPendingCount();
+    ImGui::BeginDisabled(PendingCount == 0);
+    if (ImGui::Button(PString::Format("Apply Shaders ({})###ApplyShaders", PendingCount).CStr()))
+    {
+        Library.ApplyPending();
+    }
+    ImGui::EndDisabled();
 }
 
 void PDebugUi::DrawShaderErrors(PEngine& Engine)
