@@ -8,12 +8,16 @@
 
 struct ID3D12Resource;
 
-// Vertex, index, and constant buffers need no flag.
+// Vertex and index buffers, and constant buffers that are set by their address, need no flag.
 enum class PBufferUsage : uint8
 {
     None = 0,
     ShaderResource = 1 << 0,
     UnorderedAccess = 1 << 1,
+
+    // Shaders read it as a ConstantBuffer from ResourceDescriptorHeap. Size must be a multiple of
+    // PDevice::ConstantBufferAlignment.
+    ConstantBuffer = 1 << 2,
 };
 PE_ENUM_FLAGS(PBufferUsage);
 
@@ -41,6 +45,7 @@ public:
     // Index into ResourceDescriptorHeap in shaders, or PDevice::InvalidDescriptorIndex without the matching usage.
     uint32 GetShaderResourceIndex() const;
     uint32 GetUnorderedAccessIndex() const;
+    uint32 GetConstantBufferIndex() const;
 
     uint64 GetGpuAddress() const;
 
@@ -65,6 +70,7 @@ private:
     uint64 LastUploadFrame = 0;
     uint32 ShaderResourceIndex;
     uint32 UnorderedAccessIndex;
+    uint32 ConstantBufferIndex;
 };
 
 using PBufferHandle = PHandle<PBuffer>;

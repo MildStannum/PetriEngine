@@ -34,6 +34,7 @@
     <ClCompile Include="Private\ShaderCache.cpp" />
     <ClCompile Include="Private\ShaderCompiler.cpp" />
     <ClCompile Include="Private\ShaderLibrary.cpp" />
+    <ClCompile Include="Private\ShaderParameters.cpp" />
     <ClCompile Include="Private\ShaderWatcher.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -46,6 +47,7 @@
     <ClInclude Include="Public\RenderCore\RenderGraphPool.h" />
     <ClInclude Include="Public\RenderCore\ShaderCompiler.h" />
     <ClInclude Include="Public\RenderCore\ShaderLibrary.h" />
+    <ClInclude Include="Public\RenderCore\ShaderParameters.h" />
     <ClInclude Include="Public\RenderCore\ShaderReflection.h" />
     <ClInclude Include="Public\RenderCore\ShaderWatcher.h" />
   </ItemGroup>

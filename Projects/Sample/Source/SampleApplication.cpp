@@ -5,6 +5,7 @@
 #include "RenderCore/RenderExtensions.h"
 #include "RenderCore/RenderGraph.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "RenderCore/ShaderParameters.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 
@@ -55,6 +56,7 @@ struct PTriangleConstants
 struct PVignetteConstants
 {
     uint32 ColorIndex;
+    uint32 ParameterIndex;
 };
 
 PShaderHandle LoadShader(PEngine& Engine, const char* VirtualPath, const char* EntryPoint, PShaderStage Stage)
@@ -115,9 +117,9 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);
     Engine.GetRenderExtensions().AddHook(
         PHook::BeforePostProcess,
-        [this](PRenderGraph& Graph)
+        [this, &Engine](PRenderGraph& Graph)
         {
-            AddVignettePass(Graph);
+            AddVignettePass(Engine, Graph);
         });
 
     return {};
@@ -154,17 +156,18 @@ void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
             });
 }
 
-void PSampleApplication::AddVignettePass(PRenderGraph& Graph)
+void PSampleApplication::AddVignettePass(PEngine& Engine, PRenderGraph& Graph)
 {
     Graph.AddComputePass("Vignette", VignetteShader)
         .ReadWrite(PSceneResource::SceneColor)
         .Execute(
-            [](PRenderGraphContext& Context)
+            [this, &Engine](PRenderGraphContext& Context)
             {
                 PVignetteConstants Constants;
                 Constants.ColorIndex = Context.GetIndex(PSceneResource::SceneColor);
                 const PGraphTextureDesc& Desc = Context.GetDesc(PSceneResource::SceneColor);
                 PCommandList& List = Context.GetCommandList();
+                Constants.ParameterIndex = Engine.GetShaderParameters().GetIndex(VignetteShader, List);
                 List.SetDrawConstants(Constants);
                 List.Dispatch(
                     (Desc.Width + VignetteGroupSize - 1) / VignetteGroupSize,

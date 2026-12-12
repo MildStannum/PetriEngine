@@ -40,7 +40,7 @@ public:
     // Of the bytecode GetBytecode() returns. Empty until the first compile is applied.
     const PShaderReflection& GetReflection() const;
 
-    // Starts at 0 and grows each time the bytecode changes.
+    // Starts at 0 and grows each time the bytecode or the reflection changes.
     uint32 GetVersion() const;
 
     // Empty if the last compile succeeded.

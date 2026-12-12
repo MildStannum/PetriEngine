@@ -362,8 +362,8 @@ void PShaderLibrary::ProcessResult(PShader& Shader, PResult<PCompiledShader> Res
     PCompiledShader& Compiled = Result.GetValue();
     Shader.Error.Clear();
     Shader.Dependencies = std::move(Compiled.Dependencies);
-    // The same bytecode has the same reflection, because DXC keeps the names and the types in it.
-    if (Shader.Bytecode == Compiled.Bytecode)
+    // The defaults and the ranges of the parameters are not in the bytecode.
+    if (Shader.Bytecode == Compiled.Bytecode && Shader.Reflection == Compiled.Reflection)
     {
         return;
     }

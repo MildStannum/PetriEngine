@@ -1,5 +1,6 @@
 #include "DebugUi.h"
 
+#include "Core/Misc/Json.h"
 #include "Core/Misc/Path.h"
 #include "Core/Misc/Settings.h"
 #include "Launch/Engine.h"
@@ -7,12 +8,19 @@
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "RenderCore/ShaderParameters.h"
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
 #include "RHI/SwapChain.h"
 #include "SettingKeys.h"
 
 #include <imgui.h>
+
+#include <algorithm>
+#include <cstring>
+#include <limits>
+#include <type_traits>
+#include <utility>
 
 namespace
 {
@@ -89,13 +97,168 @@ void DrawConstantBuffer(const PShaderConstantBuffer& Buffer)
     ImGui::TreePop();
 }
 
-void DrawShader(const PShader& Shader)
+// A scalar or a vector of up to four numbers.
+bool HasNumberWidget(const PShaderVariable& Variable)
+{
+    const bool bNumber = Variable.BaseType == PShaderBaseType::Float || Variable.BaseType == PShaderBaseType::Int ||
+                         Variable.BaseType == PShaderBaseType::Uint;
+    return bNumber && Variable.Rows == 1 && Variable.Columns <= 4;
+}
+
+bool HasWidget(const PShaderParameter& Parameter)
+{
+    const PShaderVariable& Variable = Parameter.Variable;
+    if (Variable.BaseType == PShaderBaseType::Bool)
+    {
+        return Variable.Rows == 1 && Variable.Columns == 1;
+    }
+    if (Parameter.Kind == PShaderParameterKind::Color)
+    {
+        return Variable.BaseType == PShaderBaseType::Float && Variable.Rows == 1 &&
+               (Variable.Columns == 3 || Variable.Columns == 4);
+    }
+    return HasNumberWidget(Variable);
+}
+
+// A slider for Range, and a drag field for the rest. ImGui only supports half of the range of T in sliders.
+template <typename T>
+bool DrawNumbers(const PShaderParameter& Parameter, ImGuiDataType Type, float Speed, const char* Format, T* Values)
+{
+    const char* Label = Parameter.Variable.Name.CStr();
+    const int Count = Parameter.Variable.Columns;
+    const double Largest = static_cast<double>(std::numeric_limits<T>::max() / 2);
+    const double Smallest = std::is_unsigned_v<T> ? 0.0 : -Largest;
+    if (Parameter.Kind == PShaderParameterKind::Range)
+    {
+        const T Min = static_cast<T>(std::clamp(Parameter.Min, Smallest, Largest));
+        const T Max = static_cast<T>(std::clamp(Parameter.Max, Smallest, Largest));
+        return ImGui::SliderScalarN(Label, Type, Values, Count, &Min, &Max, Format);
+    }
+    const T Min = static_cast<T>(Smallest);
+    const T Max = static_cast<T>(Largest);
+    const bool bLimited = std::is_unsigned_v<T>;
+    return ImGui::DragScalarN(
+        Label, Type, Values, Count, Speed, bLimited ? &Min : nullptr, bLimited ? &Max : nullptr, Format);
+}
+
+// Returns true if the value changed.
+bool DrawParameter(const PShaderParameter& Parameter, uint8* Value)
+{
+    const PShaderVariable& Variable = Parameter.Variable;
+    if (!HasWidget(Parameter))
+    {
+        ImGui::Text("%s %s", Variable.TypeName.CStr(), Variable.Name.CStr());
+        return false;
+    }
+    if (Variable.BaseType == PShaderBaseType::Bool)
+    {
+        uint32 Bits = 0;
+        std::memcpy(&Bits, Value, sizeof(Bits));
+        bool bValue = Bits != 0;
+        const bool bChanged = ImGui::Checkbox(Variable.Name.CStr(), &bValue);
+        Bits = bValue ? 1 : 0;
+        std::memcpy(Value, &Bits, sizeof(Bits));
+        return bChanged;
+    }
+    if (Parameter.Kind == PShaderParameterKind::Color)
+    {
+        constexpr ImGuiColorEditFlags Flags = ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float;
+        float* Color = reinterpret_cast<float*>(Value);
+        return Variable.Columns == 3 ? ImGui::ColorEdit3(Variable.Name.CStr(), Color, Flags)
+                                     : ImGui::ColorEdit4(Variable.Name.CStr(), Color, Flags);
+    }
+    switch (Variable.BaseType)
+    {
+        case PShaderBaseType::Float:
+            return DrawNumbers(Parameter, ImGuiDataType_Float, 0.01f, "%.3f", reinterpret_cast<float*>(Value));
+        case PShaderBaseType::Int:
+            return DrawNumbers(Parameter, ImGuiDataType_S32, 1.0f, "%d", reinterpret_cast<int32*>(Value));
+        default:
+            return DrawNumbers(Parameter, ImGuiDataType_U32, 1.0f, "%u", reinterpret_cast<uint32*>(Value));
+    }
+}
+
+PJsonValue ComponentToJson(PShaderBaseType Type, const uint8* Value)
+{
+    if (Type == PShaderBaseType::Float)
+    {
+        float Number = 0.0f;
+        std::memcpy(&Number, Value, sizeof(Number));
+        // Through the shortest text, so that 0.7 does not become 0.699999988.
+        const PResult<PJsonValue> Parsed = PJson::Parse(PString::Format("{}", Number));
+        return Parsed.IsOk() ? Parsed.GetValue() : PJsonValue(0.0);
+    }
+    uint32 Bits = 0;
+    std::memcpy(&Bits, Value, sizeof(Bits));
+    if (Type == PShaderBaseType::Bool)
+    {
+        return Bits != 0;
+    }
+    return Type == PShaderBaseType::Int ? PJsonValue(static_cast<int32>(Bits)) : PJsonValue(static_cast<int64>(Bits));
+}
+
+// The parameters with a widget, as "Parameters" of a pass file.
+PString FormatValues(const PArray<PShaderParameter>& Parameters, const uint8* Values)
+{
+    PJsonValue Json = PJsonValue::MakeObject();
+    for (const PShaderParameter& Parameter : Parameters)
+    {
+        if (!HasWidget(Parameter))
+        {
+            continue;
+        }
+        const PShaderVariable& Variable = Parameter.Variable;
+        const uint8* Value = Values + Variable.Offset;
+        if (Variable.Columns == 1)
+        {
+            Json.Set(Variable.Name, ComponentToJson(Variable.BaseType, Value));
+            continue;
+        }
+        PJsonValue Components = PJsonValue::MakeArray();
+        for (int32 Index = 0; Index < Variable.Columns; ++Index)
+        {
+            Components.Add(ComponentToJson(Variable.BaseType, Value + Index * sizeof(uint32)));
+        }
+        Json.Set(Variable.Name, std::move(Components));
+    }
+    return PJson::Write(Json);
+}
+
+void DrawParameters(PShaderHandle Shader, PShaderParameters& ShaderParameters)
+{
+    const PArray<PShaderParameter>& Parameters = ShaderParameters.GetParameters(Shader);
+    if (Parameters.IsEmpty() || !ImGui::TreeNode("Parameters"))
+    {
+        return;
+    }
+    uint8* Values = ShaderParameters.GetValues(Shader);
+    for (const PShaderParameter& Parameter : Parameters)
+    {
+        if (DrawParameter(Parameter, Values + Parameter.Variable.Offset))
+        {
+            ShaderParameters.MarkChanged(Shader);
+        }
+    }
+    if (ImGui::Button("Reset"))
+    {
+        ShaderParameters.ResetValues(Shader);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Copy Values"))
+    {
+        ImGui::SetClipboardText(FormatValues(Parameters, Values).CStr());
+    }
+    ImGui::TreePop();
+}
+
+void DrawShader(PShaderHandle Handle, const PShader& Shader, PShaderParameters& ShaderParameters)
 {
     const PString Label = GetShaderLabel(Shader) + "###Shader";
     if (!ImGui::TreeNode(Label.CStr()))
     {
         return;
     }
+    DrawParameters(Handle, ShaderParameters);
     if (ImGui::TreeNode("Dependencies"))
     {
         for (const PShaderDependency& Dependency : Shader.GetDependencies())
@@ -305,7 +468,7 @@ void PDebugUi::DrawShaders(PEngine& Engine)
         for (const PShaderHandle Handle : Library.GetShaders())
         {
             ImGui::PushID(static_cast<int>(Handle.Index));
-            DrawShader(Library.GetShader(Handle));
+            DrawShader(Handle, Library.GetShader(Handle), Engine.GetShaderParameters());
             ImGui::PopID();
         }
     }

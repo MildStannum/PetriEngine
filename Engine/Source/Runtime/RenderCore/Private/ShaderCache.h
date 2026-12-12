@@ -20,7 +20,7 @@ class PShaderCache
 {
 public:
     // Increase it when the layout of the files changes.
-    static constexpr uint32 FormatVersion = 3;
+    static constexpr uint32 FormatVersion = 4;
 
     explicit PShaderCache(const PPath& InDirectory);
 

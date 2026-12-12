@@ -569,6 +569,8 @@ PBufferHandle PDevice::CreateBuffer(const PBufferDesc& Desc, PStringView Name)
 {
     PE_ASSERT(Desc.Size > 0 && Desc.Size % (Desc.Stride > 0 ? Desc.Stride : sizeof(uint32)) == 0);
     PE_ASSERT(!(Desc.bCpuWritable && PEnumFlags::HasAny(Desc.Usage, PBufferUsage::UnorderedAccess)));
+    PE_ASSERT(
+        !PEnumFlags::HasAny(Desc.Usage, PBufferUsage::ConstantBuffer) || Desc.Size % ConstantBufferAlignment == 0);
     PE_ASSERT(!Name.IsEmpty());
     return Buffers.Add(MakeBuffer(Desc, Name));
 }
@@ -1025,6 +1027,7 @@ void PDevice::FreeDescriptors(const PBuffer& Buffer)
 {
     FreeDescriptor(*ResourceHeap, Buffer.ShaderResourceIndex);
     FreeDescriptor(*ResourceHeap, Buffer.UnorderedAccessIndex);
+    FreeDescriptor(*ResourceHeap, Buffer.ConstantBufferIndex);
 }
 
 PResult<void> PDevice::CheckPipelineResult(long Result, PStringView Name)
@@ -1099,6 +1102,12 @@ PBuffer PDevice::MakeBuffer(const PBufferDesc& Desc, PStringView Name)
         Buffer.UnorderedAccessIndex = ResourceHeap->Allocate();
         Device->CreateUnorderedAccessView(
             Buffer.GetNative(), nullptr, &ViewDesc, ResourceHeap->GetCpuHandle(Buffer.UnorderedAccessIndex));
+    }
+    if (PEnumFlags::HasAny(Desc.Usage, PBufferUsage::ConstantBuffer))
+    {
+        const D3D12_CONSTANT_BUFFER_VIEW_DESC ViewDesc = {Buffer.GetGpuAddress(), static_cast<uint32>(Desc.Size)};
+        Buffer.ConstantBufferIndex = ResourceHeap->Allocate();
+        Device->CreateConstantBufferView(&ViewDesc, ResourceHeap->GetCpuHandle(Buffer.ConstantBufferIndex));
     }
     return Buffer;
 }

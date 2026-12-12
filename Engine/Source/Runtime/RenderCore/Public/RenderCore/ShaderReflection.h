@@ -53,6 +53,35 @@ struct PShaderConstantBuffer
     friend bool operator==(const PShaderConstantBuffer&, const PShaderConstantBuffer&) = default;
 };
 
+enum class PShaderParameterKind : uint8
+{
+    // PE_PARAMETER
+    Value,
+
+    // PE_PARAMETER_RANGE
+    Range,
+
+    // PE_PARAMETER_COLOR
+    Color,
+};
+
+// Declared with ShaderParameters.hlsl.
+struct PShaderParameter
+{
+    // The offset is from the start of the parameter buffer.
+    PShaderVariable Variable;
+    PShaderParameterKind Kind = PShaderParameterKind::Value;
+
+    // One per component of the variable.
+    PArray<double> Default;
+
+    // Only for Range.
+    double Min = 0.0;
+    double Max = 0.0;
+
+    friend bool operator==(const PShaderParameter&, const PShaderParameter&) = default;
+};
+
 // The inputs of a compiled shader.
 struct PShaderReflection
 {
@@ -61,6 +90,13 @@ struct PShaderReflection
 
     // numthreads of a compute shader. Zero for the other stages.
     uint32 ThreadGroupSize[3] = {};
+
+    // What the shader declares between PE_PARAMETERS_BEGIN and PE_PARAMETERS_END, in that order. Empty if the shader
+    // declares none or does not use them.
+    PArray<PShaderParameter> Parameters;
+
+    // Of the buffer that holds them, up to the end of the last one. 0 if there are none.
+    uint32 ParameterSize = 0;
 
     friend bool operator==(const PShaderReflection&, const PShaderReflection&) = default;
 };

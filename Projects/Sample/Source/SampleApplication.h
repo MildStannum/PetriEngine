@@ -18,7 +18,7 @@ public:
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
-    void AddVignettePass(PRenderGraph& Graph);
+    void AddVignettePass(PEngine& Engine, PRenderGraph& Graph);
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
 
     PTextureHandle Checker;

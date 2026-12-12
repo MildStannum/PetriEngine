@@ -17,6 +17,7 @@ class PRenderExtensions;
 class PRenderGraph;
 class PRenderGraphPool;
 class PShaderCompiler;
+class PShaderParameters;
 class PShaderWatcher;
 class PSwapChain;
 class PWindow;
@@ -52,6 +53,7 @@ public:
     const PShaderCompiler& GetShaderCompiler() const;
     PJobQueue& GetJobQueue();
     PShaderLibrary& GetShaderLibrary();
+    PShaderParameters& GetShaderParameters();
     PPipelineCache& GetPipelineCache();
 
     // Register hooks and passes here in PApplication::Initialize(). See Launch/FrameNames.h for the names.
@@ -71,6 +73,7 @@ private:
     PUniquePtr<PShaderCompiler> ShaderCompiler;
     PUniquePtr<PJobQueue> JobQueue;
     PUniquePtr<PShaderLibrary> ShaderLibrary;
+    PUniquePtr<PShaderParameters> ShaderParameters;
     PUniquePtr<PPipelineCache> PipelineCache;
     PUniquePtr<PRenderExtensions> RenderExtensions;
     PUniquePtr<PPassFiles> PassFiles;

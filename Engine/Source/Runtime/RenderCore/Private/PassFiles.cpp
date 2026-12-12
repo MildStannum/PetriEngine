@@ -8,6 +8,7 @@
 #include "RenderCore/RenderCoreLog.h"
 #include "RenderCore/RenderExtensions.h"
 #include "RenderCore/RenderGraph.h"
+#include "RenderCore/ShaderParameters.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 
@@ -19,7 +20,8 @@ namespace
 constexpr const char* FileExtension = ".ppass";
 constexpr const char* IndexSuffix = "Index";
 constexpr const char* WriteIndexSuffix = "WriteIndex";
-constexpr const char* Keys[] = {"Type", "Shader", "EntryPoint", "Hook", "Order", "Read", "Write", "ReadWrite"};
+constexpr const char* Keys[] = {
+    "Type", "Shader", "EntryPoint", "Hook", "Order", "Read", "Write", "ReadWrite", "Parameters"};
 
 struct PFilePassConstants
 {
@@ -94,8 +96,10 @@ int32 GetGroupCount(int32 Size, int32 GroupSize)
 }
 }
 
-PPassFiles::PPassFiles(PShaderLibrary& InShaderLibrary, PRenderExtensions& InExtensions)
+PPassFiles::PPassFiles(
+    PShaderLibrary& InShaderLibrary, PShaderParameters& InParameters, PRenderExtensions& InExtensions)
     : ShaderLibrary(InShaderLibrary),
+      Parameters(InParameters),
       Extensions(InExtensions),
       Directory(PPaths::GetProjectShaderDir()),
       Watcher(Directory)
@@ -180,6 +184,19 @@ void PPassFiles::ReadFiles()
         NewPasses.Add(std::move(Pass));
     }
 
+    // Passes may share a shader, so clear all values first.
+    for (const PUniquePtr<PFilePass>& Pass : NewPasses)
+    {
+        Parameters.ClearValues(Pass->Shader);
+    }
+    for (const PUniquePtr<PFilePass>& Pass : NewPasses)
+    {
+        for (const PParameterValue& Value : Pass->ParameterValues)
+        {
+            Parameters.SetValue(Pass->Shader, Value.Name, Value.Components.GetData(), Value.Components.Num());
+        }
+    }
+
     // The old hooks point to the old passes, so replace them first.
     Extensions.SetFileHooks(Hooks);
     Passes = std::move(NewPasses);
@@ -233,6 +250,7 @@ PString PPassFiles::ParseFile(const PPath& Path, PPassFileInfo& OutInfo, PShader
         ParseText(Json, "EntryPoint", OutShader.EntryPoint),
         ParseText(Json, "Hook", Hook),
         ParseInteger(Json, "Order", OutInfo.Order),
+        ParseParameters(Json, OutPass),
     };
     for (const PString& Error : Errors)
     {
@@ -243,6 +261,48 @@ PString PPassFiles::ParseFile(const PPath& Path, PPassFileInfo& OutInfo, PShader
     }
     OutInfo.Hook = PName(PStringView(Hook));
     return ParseTextures(Json, OutInfo, OutPass);
+}
+
+PString PPassFiles::ParseParameters(const PJsonValue& Json, PFilePass& OutPass)
+{
+    if (!Json.Contains("Parameters"))
+    {
+        return PString();
+    }
+    const PJsonValue& Values = Json["Parameters"];
+    if (!Values.IsObject())
+    {
+        return "\"Parameters\" must be an object";
+    }
+    for (const PJsonMember& Member : Values.GetMembers())
+    {
+        PParameterValue& Value = OutPass.ParameterValues.Emplace();
+        Value.Name = Member.Key;
+        if (Member.Value.IsBool())
+        {
+            Value.Components.Add(Member.Value.GetBool() ? 1.0 : 0.0);
+        }
+        else if (Member.Value.IsNumber())
+        {
+            Value.Components.Add(Member.Value.GetNumber());
+        }
+
+        bool bNumbers = true;
+        for (int32 Index = 0; Member.Value.IsArray() && Index < Member.Value.Num(); ++Index)
+        {
+            bNumbers &= Member.Value[Index].IsNumber();
+            Value.Components.Add(Member.Value[Index].GetNumber());
+        }
+        constexpr int32 MaxCount = PShaderParameters::MaxComponentCount;
+        if (!bNumbers || Value.Components.IsEmpty() || Value.Components.Num() > MaxCount)
+        {
+            return PString::Format(
+                "The parameter \"{}\" must be a number, true, false, or an array of up to {} numbers",
+                Member.Key,
+                MaxCount);
+        }
+    }
+    return PString();
 }
 
 PString PPassFiles::ParseTextures(const PJsonValue& Json, const PPassFileInfo& Info, PFilePass& OutPass)
@@ -393,6 +453,7 @@ PArray<PPassFiles::PValue> PPassFiles::GetValues(const PFilePass& Pass) const
         {"Time", PValueType::Time, PName()},
         {"DeltaTime", PValueType::DeltaTime, PName()},
         {"FrameIndex", PValueType::FrameIndex, PName()},
+        {"ParameterIndex", PValueType::ParameterIndex, PName()},
     };
     for (const PName Name : Pass.Reads)
     {
@@ -464,6 +525,9 @@ void PPassFiles::RunPass(PRenderGraphContext& Context, const PFilePass& Pass) co
                 break;
             case PValueType::FrameIndex:
                 Value = FrameIndex;
+                break;
+            case PValueType::ParameterIndex:
+                Value = Parameters.GetIndex(Pass.Shader, Context.GetCommandList());
                 break;
         }
     }

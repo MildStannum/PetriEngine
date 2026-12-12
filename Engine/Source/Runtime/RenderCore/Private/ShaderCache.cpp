@@ -128,6 +128,36 @@ bool ReadVariable(PCacheReader& Reader, PShaderVariable& OutVariable)
            Reader.ReadValue(OutVariable.Offset) && Reader.ReadValue(OutVariable.Size);
 }
 
+bool ReadParameters(PCacheReader& Reader, PShaderReflection& OutReflection)
+{
+    uint32 Count = 0;
+    if (!Reader.ReadValue(OutReflection.ParameterSize) || !Reader.ReadValue(Count))
+    {
+        return false;
+    }
+    for (uint32 Index = 0; Index < Count; ++Index)
+    {
+        PShaderParameter Parameter;
+        uint32 ComponentCount = 0;
+        if (!ReadVariable(Reader, Parameter.Variable) || !Reader.ReadValue(Parameter.Kind) ||
+            !Reader.ReadValue(Parameter.Min) || !Reader.ReadValue(Parameter.Max) || !Reader.ReadValue(ComponentCount))
+        {
+            return false;
+        }
+        for (uint32 Component = 0; Component < ComponentCount; ++Component)
+        {
+            double Value = 0.0;
+            if (!Reader.ReadValue(Value))
+            {
+                return false;
+            }
+            Parameter.Default.Add(Value);
+        }
+        OutReflection.Parameters.Add(std::move(Parameter));
+    }
+    return true;
+}
+
 bool ReadReflection(PCacheReader& Reader, PShaderReflection& OutReflection)
 {
     uint32 BufferCount = 0;
@@ -155,7 +185,19 @@ bool ReadReflection(PCacheReader& Reader, PShaderReflection& OutReflection)
         }
         OutReflection.ConstantBuffers.Add(std::move(Buffer));
     }
-    return Reader.ReadValue(OutReflection.ThreadGroupSize);
+    return Reader.ReadValue(OutReflection.ThreadGroupSize) && ReadParameters(Reader, OutReflection);
+}
+
+void WriteVariable(PCacheWriter& Writer, const PShaderVariable& Variable)
+{
+    Writer.WriteText(Variable.Name);
+    Writer.WriteText(Variable.TypeName);
+    Writer.WriteValue(Variable.BaseType);
+    Writer.WriteValue(Variable.Rows);
+    Writer.WriteValue(Variable.Columns);
+    Writer.WriteValue(Variable.ArrayCount);
+    Writer.WriteValue(Variable.Offset);
+    Writer.WriteValue(Variable.Size);
 }
 
 void WriteReflection(PCacheWriter& Writer, const PShaderReflection& Reflection)
@@ -169,17 +211,25 @@ void WriteReflection(PCacheWriter& Writer, const PShaderReflection& Reflection)
         Writer.WriteValue(static_cast<uint32>(Buffer.Variables.Num()));
         for (const PShaderVariable& Variable : Buffer.Variables)
         {
-            Writer.WriteText(Variable.Name);
-            Writer.WriteText(Variable.TypeName);
-            Writer.WriteValue(Variable.BaseType);
-            Writer.WriteValue(Variable.Rows);
-            Writer.WriteValue(Variable.Columns);
-            Writer.WriteValue(Variable.ArrayCount);
-            Writer.WriteValue(Variable.Offset);
-            Writer.WriteValue(Variable.Size);
+            WriteVariable(Writer, Variable);
         }
     }
     Writer.Write(Reflection.ThreadGroupSize, sizeof(Reflection.ThreadGroupSize));
+
+    Writer.WriteValue(Reflection.ParameterSize);
+    Writer.WriteValue(static_cast<uint32>(Reflection.Parameters.Num()));
+    for (const PShaderParameter& Parameter : Reflection.Parameters)
+    {
+        WriteVariable(Writer, Parameter.Variable);
+        Writer.WriteValue(Parameter.Kind);
+        Writer.WriteValue(Parameter.Min);
+        Writer.WriteValue(Parameter.Max);
+        Writer.WriteValue(static_cast<uint32>(Parameter.Default.Num()));
+        for (const double Value : Parameter.Default)
+        {
+            Writer.WriteValue(Value);
+        }
+    }
 }
 
 bool IsUnchanged(const PShaderDependency& Dependency)

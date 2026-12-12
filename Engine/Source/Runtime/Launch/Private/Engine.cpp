@@ -18,6 +18,7 @@
 #include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderCompiler.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "RenderCore/ShaderParameters.h"
 #include "RenderCore/ShaderWatcher.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
@@ -80,9 +81,10 @@ PEngine::PEngine(const PEngineDesc& Desc)
     PE_LOG(LogLaunch, Info, "Job threads: {}", JobQueue->GetThreadCount());
     ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler, *JobQueue);
     ShaderLibrary->SetAutoApply(PSettings::GetBool(PSettingKeys::AutoApplyShaders, true));
+    ShaderParameters = PUniquePtr<PShaderParameters>::Make(*Device, *ShaderLibrary);
     PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
     RenderExtensions = PUniquePtr<PRenderExtensions>::Make();
-    PassFiles = PUniquePtr<PPassFiles>::Make(*ShaderLibrary, *RenderExtensions);
+    PassFiles = PUniquePtr<PPassFiles>::Make(*ShaderLibrary, *ShaderParameters, *RenderExtensions);
     RenderGraphPool = PUniquePtr<PRenderGraphPool>::Make(*Device, *ShaderLibrary, *PipelineCache);
     ShaderWatcher = PUniquePtr<PShaderWatcher>::Make(*ShaderLibrary);
     DebugUi = PUniquePtr<PDebugUi>::Make(bVSync, bGpuBasedValidation, bLoadRenderDoc);
@@ -102,6 +104,7 @@ PEngine::~PEngine()
     PassFiles.Reset();
     RenderExtensions.Reset();
     PipelineCache.Reset();
+    ShaderParameters.Reset();
     ShaderLibrary.Reset();
     JobQueue.Reset();
     ShaderCompiler.Reset();
@@ -155,6 +158,11 @@ PJobQueue& PEngine::GetJobQueue()
 PShaderLibrary& PEngine::GetShaderLibrary()
 {
     return *ShaderLibrary;
+}
+
+PShaderParameters& PEngine::GetShaderParameters()
+{
+    return *ShaderParameters;
 }
 
 PPipelineCache& PEngine::GetPipelineCache()

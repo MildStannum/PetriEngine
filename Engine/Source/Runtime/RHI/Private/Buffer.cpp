@@ -12,7 +12,8 @@ PBuffer::PBuffer(PComPtr<ID3D12Resource> InResource, const PBufferDesc& InDesc, 
       Name(InName),
       GpuAddress(Resource->GetGPUVirtualAddress()),
       ShaderResourceIndex(PDevice::InvalidDescriptorIndex),
-      UnorderedAccessIndex(PDevice::InvalidDescriptorIndex)
+      UnorderedAccessIndex(PDevice::InvalidDescriptorIndex),
+      ConstantBufferIndex(PDevice::InvalidDescriptorIndex)
 {
     if (Desc.bCpuWritable)
     {
@@ -40,6 +41,11 @@ uint32 PBuffer::GetShaderResourceIndex() const
 uint32 PBuffer::GetUnorderedAccessIndex() const
 {
     return UnorderedAccessIndex;
+}
+
+uint32 PBuffer::GetConstantBufferIndex() const
+{
+    return ConstantBufferIndex;
 }
 
 uint64 PBuffer::GetGpuAddress() const

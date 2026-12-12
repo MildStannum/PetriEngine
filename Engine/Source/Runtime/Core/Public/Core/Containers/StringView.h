@@ -47,7 +47,6 @@ public:
         return std::ranges::equal(View, Other.View, {}, &ToLower, &ToLower);
     }
 
-    // Everything after the first Count bytes.
     bool EndsWith(PStringView Suffix) const
     {
         return View.ends_with(Suffix.View);
@@ -60,6 +59,7 @@ public:
         return PStringView(GetData(), Length() - Count);
     }
 
+    // Everything after the first Count bytes.
     PStringView RightChop(int32 Count) const
     {
         PE_ASSERT(Count >= 0 && Count <= Length());

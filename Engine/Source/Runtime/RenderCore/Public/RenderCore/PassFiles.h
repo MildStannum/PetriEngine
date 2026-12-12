@@ -14,6 +14,7 @@ class PJsonValue;
 class PRenderExtensions;
 class PRenderGraph;
 class PRenderGraphContext;
+class PShaderParameters;
 
 struct PPassFileInfo
 {
@@ -38,8 +39,8 @@ public:
     // Editors change a file several times for one save.
     static constexpr double SettleSeconds = 0.1;
 
-    // Both must outlive it. Reads the files.
-    PPassFiles(PShaderLibrary& InShaderLibrary, PRenderExtensions& InExtensions);
+    // All must outlive it. Reads the files.
+    PPassFiles(PShaderLibrary& InShaderLibrary, PShaderParameters& InParameters, PRenderExtensions& InExtensions);
 
     PPassFiles(const PPassFiles&) = delete;
     PPassFiles& operator=(const PPassFiles&) = delete;
@@ -59,6 +60,7 @@ private:
         Time,
         DeltaTime,
         FrameIndex,
+        ParameterIndex,
     };
 
     // A value that the shader of a pass can ask for.
@@ -81,6 +83,13 @@ private:
         int32 ConstantIndex = 0;
     };
 
+    // A value for a parameter of the shader.
+    struct PParameterValue
+    {
+        PString Name;
+        PArray<double> Components;
+    };
+
     struct PFilePass
     {
         // Index into Files.
@@ -89,6 +98,7 @@ private:
         PArray<PName> Reads;
         PArray<PName> Writes;
         PArray<PName> ReadWrites;
+        PArray<PParameterValue> ParameterValues;
 
         // Of the shader with this version.
         uint32 ShaderVersion = 0;
@@ -103,6 +113,7 @@ private:
 
     // These return the error, or an empty text.
     static PString ParseFile(const PPath& Path, PPassFileInfo& OutInfo, PShaderDesc& OutShader, PFilePass& OutPass);
+    static PString ParseParameters(const PJsonValue& Json, PFilePass& OutPass);
     static PString ParseTextures(const PJsonValue& Json, const PPassFileInfo& Info, PFilePass& OutPass);
     PString FindBindings(const PShaderReflection& Reflection, PFilePass& Pass) const;
     PString GetMissingValueError(PStringView Variable, const PArray<PString>& ValueNames, const PFilePass& Pass) const;
@@ -115,6 +126,7 @@ private:
     void RunPass(PRenderGraphContext& Context, const PFilePass& Pass) const;
 
     PShaderLibrary& ShaderLibrary;
+    PShaderParameters& Parameters;
     PRenderExtensions& Extensions;
     PPath Directory;
     PFileWatcher Watcher;
