@@ -1,0 +1,34 @@
+Checks: >
+  -*,
+  bugprone-use-after-move,
+  modernize-use-override,
+  readability-identifier-naming
+WarningsAsErrors: '*'
+HeaderFilterRegex: '[/\\](Engine[/\\]Source[/\\](Runtime|Editor)|Projects)[/\\]'
+CheckOptions:
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.ClassPrefix: P
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.StructPrefix: P
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.UnionPrefix: P
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumPrefix: P
+  readability-identifier-naming.ConceptCase: CamelCase
+  readability-identifier-naming.ConceptPrefix: P
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypeAliasPrefix: P
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.TypedefPrefix: P
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.NamespaceCase: CamelCase
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.VariableCase: CamelCase
+  readability-identifier-naming.VariableIgnoredRegexp: 'b[A-Z][A-Za-z0-9]*'
+  readability-identifier-naming.MemberCase: CamelCase
+  readability-identifier-naming.MemberIgnoredRegexp: 'b[A-Z][A-Za-z0-9]*'
+  readability-identifier-naming.ParameterCase: CamelCase
+  readability-identifier-naming.ParameterIgnoredRegexp: 'b[A-Z][A-Za-z0-9]*'
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionPrefix: PE_
