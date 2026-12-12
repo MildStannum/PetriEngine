@@ -118,10 +118,10 @@ void PGui::LoadFonts()
     {
         ImGui::GetIO().Fonts->AddFontDefault();
     }
-    AddFont(FontDir / "NotoSansKR-Regular.otf", true);
+    AddFont(FontDir / "NotoSansKR-Regular.otf", true, KoreanFontScale);
 }
 
-bool PGui::AddFont(const PPath& Path, bool bMerge)
+bool PGui::AddFont(const PPath& Path, bool bMerge, float Scale)
 {
     PResult<PArray<uint8>> File = PFileSystem::ReadBytes(Path);
     if (!File.IsOk())
@@ -135,6 +135,7 @@ bool PGui::AddFont(const PPath& Path, bool bMerge)
     ImFontConfig Config;
     Config.FontDataOwnedByAtlas = false;
     Config.MergeMode = bMerge;
+    Config.ExtraSizeScale = Scale;
     if (!ImGui::GetIO().Fonts->AddFontFromMemoryTTF(Data.GetData(), Data.Num(), 0.0f, &Config))
     {
         PE_LOG(LogGui, Warning, "Not a valid font: {}", Path);

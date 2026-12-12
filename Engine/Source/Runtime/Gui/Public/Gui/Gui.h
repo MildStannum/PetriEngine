@@ -17,6 +17,9 @@ public:
     // In pixels at 100% DPI scale.
     static constexpr float FontSize = 16.0f;
 
+    // Line height per em of Noto Sans KR divided by that of Inter. ImGui sizes fonts by line height, not by em.
+    static constexpr float KoreanFontScale = 1.20f;
+
     PGui(PWindow& Window, PDevice& Device);
     ~PGui();
 
@@ -35,7 +38,7 @@ private:
     void LoadFonts();
 
     // Merged fonts only add the glyphs that the fonts before them lack.
-    bool AddFont(const PPath& Path, bool bMerge);
+    bool AddFont(const PPath& Path, bool bMerge, float Scale = 1.0f);
     void ApplyDpiScale();
 
     PWindow& Window;
