@@ -59,6 +59,12 @@
     <ClInclude Include="Public\Core\Containers\Array.h">
       <Filter>Public\Core\Containers</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Core\Containers\Handle.h">
+      <Filter>Public\Core\Containers</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Containers\HandlePool.h">
+      <Filter>Public\Core\Containers</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Core\Containers\String.h">
       <Filter>Public\Core\Containers</Filter>
     </ClInclude>
@@ -69,6 +75,9 @@
       <Filter>Public\Core\Containers</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\CoreTypes.h">
+      <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\EnumFlags.h">
       <Filter>Public\Core</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Log.h">

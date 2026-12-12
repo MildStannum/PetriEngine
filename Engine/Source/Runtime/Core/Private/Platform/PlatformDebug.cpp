@@ -5,6 +5,7 @@
 #include <Windows.h>
 
 #include <cstdio>
+#include <cstdlib>
 
 void PPlatformDebug::Output(PStringView Text)
 {
@@ -27,4 +28,11 @@ void PPlatformDebug::Output(PStringView Text)
 bool PPlatformDebug::IsDebuggerAttached()
 {
     return IsDebuggerPresent() != FALSE;
+}
+
+void PPlatformDebug::Terminate(int32 ExitCode)
+{
+    TerminateProcess(GetCurrentProcess(), static_cast<UINT>(ExitCode));
+    // Unreachable, but the compiler does not know that the call above does not return.
+    std::abort();
 }

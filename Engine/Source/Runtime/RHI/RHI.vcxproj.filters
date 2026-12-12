@@ -18,15 +18,27 @@
     <ClCompile Include="Private\CommandQueue.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\DescriptorHeap.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Device.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\SwapChain.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Texture.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\D3D12Common.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\D3D12Convert.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\DescriptorHeap.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\CommandList.h">
@@ -41,10 +53,16 @@
     <ClInclude Include="Public\RHI\Device.h">
       <Filter>Public\RHI</Filter>
     </ClInclude>
+    <ClInclude Include="Public\RHI\PixelFormat.h">
+      <Filter>Public\RHI</Filter>
+    </ClInclude>
     <ClInclude Include="Public\RHI\RHILog.h">
       <Filter>Public\RHI</Filter>
     </ClInclude>
     <ClInclude Include="Public\RHI\SwapChain.h">
+      <Filter>Public\RHI</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\RHI\Texture.h">
       <Filter>Public\RHI</Filter>
     </ClInclude>
   </ItemGroup>

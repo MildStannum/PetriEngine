@@ -5,11 +5,14 @@
 #include "Core/Platform/HResult.h"
 #include "Core/Platform/PlatformDebug.h"
 #include "D3D12Common.h"
+#include "D3D12Convert.h"
+#include "DescriptorHeap.h"
 #include "RHI/CommandList.h"
 #include "RHI/CommandQueue.h"
 #include "RHI/RHILog.h"
 
 #include <cstdlib>
+#include <utility>
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -330,6 +333,12 @@ PDevice::PDevice(const PDeviceDesc& Desc)
     PE_LOG(LogRHI, Info, "Resource binding tier: {}", static_cast<int32>(Features.BindingTier));
     PE_LOG(LogRHI, Info, "Enhanced barriers: {}", bEnhancedBarriers ? "yes" : "no");
 
+    ResourceHeap = PUniquePtr<PDescriptorHeap>::Make(
+        *this, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, ResourceDescriptorCount, true, "Resource Descriptor Heap");
+    RenderTargetHeap = PUniquePtr<PDescriptorHeap>::Make(
+        *this, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, RenderTargetDescriptorCount, false, "Render Target Descriptor Heap");
+    DepthStencilHeap = PUniquePtr<PDescriptorHeap>::Make(
+        *this, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, DepthStencilDescriptorCount, false, "Depth Stencil Descriptor Heap");
     CreateFrames();
 }
 
@@ -338,8 +347,18 @@ PDevice::~PDevice()
     GraphicsQueue->WaitIdle();
     for (PFrame& Frame : Frames)
     {
+        ReleasePendingTextures(Frame);
         Frame.Allocator.Reset();
     }
+    Textures.ForEach(
+        [](const PTexture& Texture)
+        {
+            PE_LOG(LogRHI, Warning, "Texture '{}' was not destroyed", Texture.GetName());
+        });
+    Textures = PHandlePool<PTexture>();
+    DepthStencilHeap.Reset();
+    RenderTargetHeap.Reset();
+    ResourceHeap.Reset();
     CommandList.Reset();
     GraphicsQueue.Reset();
 
@@ -367,9 +386,14 @@ PCommandList& PDevice::BeginFrame()
     FrameIndex = (FrameIndex + 1) % FrameCount;
     PFrame& Frame = Frames[FrameIndex];
     GraphicsQueue->WaitForFence(Frame.FenceValue);
+    ReleasePendingTextures(Frame);
 
     PE_CHECK_HR(Frame.Allocator->Reset());
     CommandList->Reset(Frame.Allocator.Get());
+
+    // A root signature that indexes the heap directly must be set after the heap.
+    ID3D12DescriptorHeap* const Heap = ResourceHeap->GetNative();
+    CommandList->GetNative()->SetDescriptorHeaps(1, &Heap);
     return *CommandList;
 }
 
@@ -385,6 +409,85 @@ void PDevice::EndFrame()
 int32 PDevice::GetFrameIndex() const
 {
     return FrameIndex;
+}
+
+PTextureHandle PDevice::CreateTexture(const PTextureDesc& Desc, PStringView Name)
+{
+    const bool bRenderTarget = PEnumFlags::HasAny(Desc.Usage, PTextureUsage::RenderTarget);
+    const bool bDepthStencil = PEnumFlags::HasAny(Desc.Usage, PTextureUsage::DepthStencil);
+    PE_ASSERT(Desc.Width > 0 && Desc.Height > 0 && Desc.MipCount > 0);
+    PE_ASSERT(Desc.Format != PPixelFormat::Unknown);
+    PE_ASSERT(!(bRenderTarget && bDepthStencil));
+    PE_ASSERT(!Name.IsEmpty());
+
+    D3D12_RESOURCE_DESC1 NativeDesc = {};
+    NativeDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    NativeDesc.Width = static_cast<uint64>(Desc.Width);
+    NativeDesc.Height = static_cast<uint32>(Desc.Height);
+    NativeDesc.DepthOrArraySize = 1;
+    NativeDesc.MipLevels = static_cast<uint16>(Desc.MipCount);
+    NativeDesc.Format = PD3D12Convert::ToResourceFormat(Desc.Format, Desc.Usage);
+    NativeDesc.SampleDesc.Count = 1;
+
+    D3D12_CLEAR_VALUE ClearValue = {};
+    ClearValue.Format = PD3D12Convert::ToFormat(Desc.Format);
+    if (bRenderTarget)
+    {
+        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        ClearValue.Color[0] = Desc.ClearColor.R;
+        ClearValue.Color[1] = Desc.ClearColor.G;
+        ClearValue.Color[2] = Desc.ClearColor.B;
+        ClearValue.Color[3] = Desc.ClearColor.A;
+    }
+    if (bDepthStencil)
+    {
+        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        if (!PEnumFlags::HasAny(Desc.Usage, PTextureUsage::ShaderResource))
+        {
+            NativeDesc.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
+        }
+        ClearValue.DepthStencil.Depth = Desc.ClearDepth;
+    }
+    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::UnorderedAccess))
+    {
+        NativeDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    }
+
+    D3D12_HEAP_PROPERTIES HeapProperties = {};
+    HeapProperties.Type = D3D12_HEAP_TYPE_DEFAULT;
+    PComPtr<ID3D12Resource> Resource;
+    PE_CHECK_HR(Device->CreateCommittedResource3(
+        &HeapProperties,
+        D3D12_HEAP_FLAG_NONE,
+        &NativeDesc,
+        PD3D12Convert::ToBarrierState(PTextureState::Common).Layout,
+        bRenderTarget || bDepthStencil ? &ClearValue : nullptr,
+        nullptr,
+        0,
+        nullptr,
+        IID_PPV_ARGS(Resource.GetAddressOf())));
+    return AddTexture(std::move(Resource), Desc, Name);
+}
+
+void PDevice::DestroyTexture(PTextureHandle Handle)
+{
+    Frames[FrameIndex].PendingTextures.Add(std::move(Textures.Get(Handle)));
+    Textures.Remove(Handle);
+}
+
+PTexture& PDevice::GetTexture(PTextureHandle Handle)
+{
+    return Textures.Get(Handle);
+}
+
+PTexture* PDevice::FindTexture(PTextureHandle Handle)
+{
+    return Textures.Find(Handle);
+}
+
+ID3D12DescriptorHeap* PDevice::GetResourceDescriptorHeap() const
+{
+    return ResourceHeap->GetNative();
 }
 
 void PDevice::ReportDeviceRemoved()
@@ -537,4 +640,78 @@ void PDevice::CreateFrames()
             Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(Allocator.GetAddressOf())));
         Allocator->SetName(PWideString(PString::Format("Frame {} Allocator", Index)).CStr());
     }
+}
+
+PTextureHandle PDevice::AddTexture(PComPtr<ID3D12Resource> Resource, const PTextureDesc& Desc, PStringView Name)
+{
+    PTexture Texture(std::move(Resource), Desc, Name);
+    ID3D12Resource* const Native = Texture.GetNative();
+    Native->SetName(PWideString(Name).CStr());
+
+    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::ShaderResource))
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC ViewDesc = {};
+        ViewDesc.Format = PD3D12Convert::ToShaderResourceFormat(Desc.Format);
+        ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        ViewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        ViewDesc.Texture2D.MipLevels = static_cast<uint32>(Desc.MipCount);
+        Texture.ShaderResourceIndex = ResourceHeap->Allocate();
+        Device->CreateShaderResourceView(Native, &ViewDesc, ResourceHeap->GetCpuHandle(Texture.ShaderResourceIndex));
+    }
+    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::UnorderedAccess))
+    {
+        D3D12_UNORDERED_ACCESS_VIEW_DESC ViewDesc = {};
+        ViewDesc.Format = PD3D12Convert::ToFormat(Desc.Format);
+        ViewDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+        Texture.UnorderedAccessIndex = ResourceHeap->Allocate();
+        Device->CreateUnorderedAccessView(
+            Native, nullptr, &ViewDesc, ResourceHeap->GetCpuHandle(Texture.UnorderedAccessIndex));
+    }
+    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::RenderTarget))
+    {
+        D3D12_RENDER_TARGET_VIEW_DESC ViewDesc = {};
+        ViewDesc.Format = PD3D12Convert::ToFormat(Desc.Format);
+        ViewDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+        Texture.RenderTargetIndex = RenderTargetHeap->Allocate();
+        Device->CreateRenderTargetView(Native, &ViewDesc, RenderTargetHeap->GetCpuHandle(Texture.RenderTargetIndex));
+    }
+    if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::DepthStencil))
+    {
+        D3D12_DEPTH_STENCIL_VIEW_DESC ViewDesc = {};
+        ViewDesc.Format = PD3D12Convert::ToFormat(Desc.Format);
+        ViewDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+        Texture.DepthStencilIndex = DepthStencilHeap->Allocate();
+        Device->CreateDepthStencilView(Native, &ViewDesc, DepthStencilHeap->GetCpuHandle(Texture.DepthStencilIndex));
+    }
+    return Textures.Add(std::move(Texture));
+}
+
+void PDevice::DestroyTextureNow(PTextureHandle Handle)
+{
+    FreeDescriptors(Textures.Get(Handle));
+    Textures.Remove(Handle);
+}
+
+void PDevice::FreeDescriptors(const PTexture& Texture)
+{
+    auto Free = [](PDescriptorHeap& Heap, uint32 Index)
+    {
+        if (Index != InvalidDescriptorIndex)
+        {
+            Heap.Free(Index);
+        }
+    };
+    Free(*ResourceHeap, Texture.ShaderResourceIndex);
+    Free(*ResourceHeap, Texture.UnorderedAccessIndex);
+    Free(*RenderTargetHeap, Texture.RenderTargetIndex);
+    Free(*DepthStencilHeap, Texture.DepthStencilIndex);
+}
+
+void PDevice::ReleasePendingTextures(PFrame& Frame)
+{
+    for (const PTexture& Texture : Frame.PendingTextures)
+    {
+        FreeDescriptors(Texture);
+    }
+    Frame.PendingTextures.Clear();
 }

@@ -1,0 +1,76 @@
+#pragma once
+
+#include "Core/Containers/Handle.h"
+#include "Core/Containers/String.h"
+#include "Core/CoreTypes.h"
+#include "Core/EnumFlags.h"
+#include "Core/Math/LinearColor.h"
+#include "RHI/ComPtr.h"
+#include "RHI/PixelFormat.h"
+
+struct ID3D12Resource;
+
+enum class PTextureUsage : uint8
+{
+    None = 0,
+    ShaderResource = 1 << 0,
+    RenderTarget = 1 << 1,
+    DepthStencil = 1 << 2,
+    UnorderedAccess = 1 << 3,
+};
+PE_ENUM_FLAGS(PTextureUsage);
+
+enum class PTextureState : uint8
+{
+    // Also the state for presenting a back buffer.
+    Common,
+    RenderTarget,
+    DepthWrite,
+    ShaderResource,
+    CopyDest,
+};
+
+struct PTextureDesc
+{
+    int32 Width = 1;
+    int32 Height = 1;
+    int32 MipCount = 1;
+    PPixelFormat Format = PPixelFormat::Unknown;
+    PTextureUsage Usage = PTextureUsage::ShaderResource;
+
+    // Clearing to these values is fast. The debug layer warns about other values.
+    PLinearColor ClearColor = {0.0f, 0.0f, 0.0f, 1.0f};
+    float ClearDepth = 0.0f;
+};
+
+// 2D texture. Created and destroyed by PDevice.
+class PTexture
+{
+public:
+    const PTextureDesc& GetDesc() const;
+    const PString& GetName() const;
+    PTextureState GetState() const;
+
+    // Index into ResourceDescriptorHeap in shaders, or PDevice::InvalidDescriptorIndex without the matching usage.
+    uint32 GetShaderResourceIndex() const;
+    uint32 GetUnorderedAccessIndex() const;
+
+    ID3D12Resource* GetNative() const;
+
+private:
+    friend class PCommandList;
+    friend class PDevice;
+
+    PTexture(PComPtr<ID3D12Resource> Resource, const PTextureDesc& Desc, PStringView Name);
+
+    PComPtr<ID3D12Resource> Resource;
+    PTextureDesc Desc;
+    PString Name;
+    PTextureState State = PTextureState::Common;
+    uint32 ShaderResourceIndex;
+    uint32 UnorderedAccessIndex;
+    uint32 RenderTargetIndex;
+    uint32 DepthStencilIndex;
+};
+
+using PTextureHandle = PHandle<PTexture>;

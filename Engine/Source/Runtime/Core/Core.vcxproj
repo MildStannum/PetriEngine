@@ -37,10 +37,13 @@
   <ItemGroup>
     <ClInclude Include="Public\Core\Assert.h" />
     <ClInclude Include="Public\Core\Containers\Array.h" />
+    <ClInclude Include="Public\Core\Containers\Handle.h" />
+    <ClInclude Include="Public\Core\Containers\HandlePool.h" />
     <ClInclude Include="Public\Core\Containers\String.h" />
     <ClInclude Include="Public\Core\Containers\StringView.h" />
     <ClInclude Include="Public\Core\Containers\WideString.h" />
     <ClInclude Include="Public\Core\CoreTypes.h" />
+    <ClInclude Include="Public\Core\EnumFlags.h" />
     <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Math\LinearColor.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />

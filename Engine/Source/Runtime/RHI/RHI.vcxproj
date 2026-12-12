@@ -28,17 +28,23 @@
   <ItemGroup>
     <ClCompile Include="Private\CommandList.cpp" />
     <ClCompile Include="Private\CommandQueue.cpp" />
+    <ClCompile Include="Private\DescriptorHeap.cpp" />
     <ClCompile Include="Private\Device.cpp" />
     <ClCompile Include="Private\SwapChain.cpp" />
+    <ClCompile Include="Private\Texture.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\D3D12Common.h" />
+    <ClInclude Include="Private\D3D12Convert.h" />
+    <ClInclude Include="Private\DescriptorHeap.h" />
     <ClInclude Include="Public\RHI\CommandList.h" />
     <ClInclude Include="Public\RHI\CommandQueue.h" />
     <ClInclude Include="Public\RHI\ComPtr.h" />
     <ClInclude Include="Public\RHI\Device.h" />
+    <ClInclude Include="Public\RHI\PixelFormat.h" />
     <ClInclude Include="Public\RHI\RHILog.h" />
     <ClInclude Include="Public\RHI\SwapChain.h" />
+    <ClInclude Include="Public\RHI\Texture.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.vcxproj">

@@ -4,7 +4,6 @@
 #include "Core/Platform/PlatformDebug.h"
 
 #include <atomic>
-#include <cstdlib>
 #include <mutex>
 
 namespace
@@ -61,7 +60,7 @@ void PLog::Write(const PLogCategory& Category, PLogLevel Level, PStringView Text
         {
             PE_DEBUG_BREAK();
         }
-        // std::abort() would open a dialog in Debug.
-        std::_Exit(1);
+        // A normal exit would let the D3D12 debug layer bury this message under its live object report.
+        PPlatformDebug::Terminate(1);
     }
 }

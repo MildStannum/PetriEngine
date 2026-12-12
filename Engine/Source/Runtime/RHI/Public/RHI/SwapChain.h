@@ -1,13 +1,10 @@
 #pragma once
 
 #include "Core/CoreTypes.h"
-#include "Core/Math/LinearColor.h"
 #include "RHI/ComPtr.h"
+#include "RHI/Texture.h"
 
-class PCommandList;
 class PDevice;
-struct ID3D12DescriptorHeap;
-struct ID3D12Resource;
 struct IDXGISwapChain4;
 
 struct PSwapChainDesc
@@ -30,26 +27,29 @@ public:
     PSwapChain(const PSwapChain&) = delete;
     PSwapChain& operator=(const PSwapChain&) = delete;
 
-    // Waits for the GPU if the size changes. Call it outside BeginFrame() and EndFrame().
-    void Resize(int32 NewWidth, int32 NewHeight);
+    // Returns true if the size changed, which waits for the GPU and replaces the back buffers.
+    // Call it outside BeginFrame() and EndFrame().
+    bool Resize(int32 NewWidth, int32 NewHeight);
     int32 GetWidth() const;
     int32 GetHeight() const;
 
     void SetVSync(bool bEnable);
 
-    void BeginRender(PCommandList& List, const PLinearColor& ClearColor);
-    void EndRender(PCommandList& List);
+    // Changes after Present() and Resize().
+    PTextureHandle GetCurrentBackBuffer() const;
+
+    // The current back buffer must be in the Common state.
     void Present();
 
     IDXGISwapChain4* GetNative() const;
 
 private:
-    void CreateBackBufferViews();
+    void AddBackBuffers();
+    void DestroyBackBuffers();
 
     PDevice& Device;
     PComPtr<IDXGISwapChain4> SwapChain;
-    PComPtr<ID3D12DescriptorHeap> RenderTargetViewHeap;
-    PComPtr<ID3D12Resource> BackBuffers[BackBufferCount];
+    PTextureHandle BackBuffers[BackBufferCount];
     int32 Width = 0;
     int32 Height = 0;
     bool bVSync = true;

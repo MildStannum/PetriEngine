@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Core/Containers/StringView.h"
+#include "Core/Math/LinearColor.h"
 #include "RHI/ComPtr.h"
+#include "RHI/Texture.h"
 
 class PDevice;
 struct ID3D12CommandAllocator;
@@ -17,6 +19,18 @@ public:
     PCommandList(const PCommandList&) = delete;
     PCommandList& operator=(const PCommandList&) = delete;
 
+    // Issues a barrier for the whole texture. Does nothing if it is already in the state.
+    void Transition(PTextureHandle Texture, PTextureState State);
+
+    // The texture must be in the RenderTarget state.
+    void ClearRenderTarget(PTextureHandle Texture, const PLinearColor& Color);
+
+    // The texture must be in the DepthWrite state.
+    void ClearDepth(PTextureHandle Texture, float Depth);
+
+    // Also sets the viewport and the scissor rectangle to the size of Color.
+    void SetRenderTargets(PTextureHandle Color, PTextureHandle Depth = PTextureHandle());
+
     ID3D12GraphicsCommandList7* GetNative() const;
 
 private:
@@ -25,5 +39,6 @@ private:
     void Reset(ID3D12CommandAllocator* Allocator);
     void Close();
 
+    PDevice& Device;
     PComPtr<ID3D12GraphicsCommandList7> List;
 };

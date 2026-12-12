@@ -1,59 +1,19 @@
 #include "RHI/SwapChain.h"
 
-#include "Core/Containers/WideString.h"
+#include "Core/Containers/String.h"
 #include "Core/Platform/HResult.h"
 #include "D3D12Common.h"
-#include "RHI/CommandList.h"
 #include "RHI/CommandQueue.h"
 #include "RHI/Device.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace
 {
 // The flip model rejects sRGB buffers, so only the view is sRGB.
 constexpr DXGI_FORMAT BackBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
-constexpr DXGI_FORMAT BackBufferViewFormat = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
-
-struct PBarrierState
-{
-    D3D12_BARRIER_SYNC Sync;
-    D3D12_BARRIER_ACCESS Access;
-    D3D12_BARRIER_LAYOUT Layout;
-};
-
-constexpr PBarrierState PresentState = {
-    D3D12_BARRIER_SYNC_NONE, D3D12_BARRIER_ACCESS_NO_ACCESS, D3D12_BARRIER_LAYOUT_PRESENT};
-constexpr PBarrierState RenderTargetState = {
-    D3D12_BARRIER_SYNC_RENDER_TARGET, D3D12_BARRIER_ACCESS_RENDER_TARGET, D3D12_BARRIER_LAYOUT_RENDER_TARGET};
-
-void TransitionBackBuffer(
-    PCommandList& List, ID3D12Resource* BackBuffer, const PBarrierState& Before, const PBarrierState& After)
-{
-    D3D12_TEXTURE_BARRIER Barrier = {};
-    Barrier.SyncBefore = Before.Sync;
-    Barrier.SyncAfter = After.Sync;
-    Barrier.AccessBefore = Before.Access;
-    Barrier.AccessAfter = After.Access;
-    Barrier.LayoutBefore = Before.Layout;
-    Barrier.LayoutAfter = After.Layout;
-    Barrier.pResource = BackBuffer;
-    Barrier.Subresources.IndexOrFirstMipLevel = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-
-    D3D12_BARRIER_GROUP Group = {};
-    Group.Type = D3D12_BARRIER_TYPE_TEXTURE;
-    Group.NumBarriers = 1;
-    Group.pTextureBarriers = &Barrier;
-    List.GetNative()->Barrier(1, &Group);
-}
-
-D3D12_CPU_DESCRIPTOR_HANDLE GetRenderTargetView(const PDevice& Device, ID3D12DescriptorHeap* Heap, uint32 Index)
-{
-    const uint32 Stride = Device.GetNative()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-    D3D12_CPU_DESCRIPTOR_HANDLE Handle = Heap->GetCPUDescriptorHandleForHeapStart();
-    Handle.ptr += static_cast<SIZE_T>(Index) * Stride;
-    return Handle;
-}
+constexpr PPixelFormat BackBufferViewFormat = PPixelFormat::R8G8B8A8UnormSrgb;
 
 bool IsTearingSupported(IDXGIFactory7* Factory)
 {
@@ -93,40 +53,33 @@ PSwapChain::PSwapChain(PDevice& InDevice, const PSwapChainDesc& Desc)
     PE_CHECK_HR(Created->QueryInterface(IID_PPV_ARGS(SwapChain.GetAddressOf())));
     PE_CHECK_HR(Device.GetFactory()->MakeWindowAssociation(Window, DXGI_MWA_NO_ALT_ENTER));
 
-    D3D12_DESCRIPTOR_HEAP_DESC HeapDesc = {};
-    HeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    HeapDesc.NumDescriptors = BackBufferCount;
-    PE_CHECK_HR(Device.GetNative()->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(RenderTargetViewHeap.GetAddressOf())));
-    RenderTargetViewHeap->SetName(L"BackBuffer RTV Heap");
-
-    CreateBackBufferViews();
+    AddBackBuffers();
 }
 
 PSwapChain::~PSwapChain()
 {
     Device.GetGraphicsQueue().WaitIdle();
+    DestroyBackBuffers();
 }
 
-void PSwapChain::Resize(int32 NewWidth, int32 NewHeight)
+bool PSwapChain::Resize(int32 NewWidth, int32 NewHeight)
 {
     NewWidth = std::max(NewWidth, 1);
     NewHeight = std::max(NewHeight, 1);
     if (NewWidth == Width && NewHeight == Height)
     {
-        return;
+        return false;
     }
 
     // ResizeBuffers() fails while the GPU or this class still uses a back buffer.
     Device.GetGraphicsQueue().WaitIdle();
-    for (PComPtr<ID3D12Resource>& BackBuffer : BackBuffers)
-    {
-        BackBuffer.Reset();
-    }
+    DestroyBackBuffers();
     PE_CHECK_HR(SwapChain->ResizeBuffers(
         BackBufferCount, NewWidth, NewHeight, BackBufferFormat, GetSwapChainFlags(bTearingSupported)));
     Width = NewWidth;
     Height = NewHeight;
-    CreateBackBufferViews();
+    AddBackBuffers();
+    return true;
 }
 
 int32 PSwapChain::GetWidth() const
@@ -144,31 +97,15 @@ void PSwapChain::SetVSync(bool bEnable)
     bVSync = bEnable;
 }
 
-void PSwapChain::BeginRender(PCommandList& List, const PLinearColor& ClearColor)
+PTextureHandle PSwapChain::GetCurrentBackBuffer() const
 {
-    const uint32 Index = SwapChain->GetCurrentBackBufferIndex();
-    TransitionBackBuffer(List, BackBuffers[Index].Get(), PresentState, RenderTargetState);
-
-    ID3D12GraphicsCommandList7* NativeList = List.GetNative();
-    const D3D12_CPU_DESCRIPTOR_HANDLE View = GetRenderTargetView(Device, RenderTargetViewHeap.Get(), Index);
-    const float Color[] = {ClearColor.R, ClearColor.G, ClearColor.B, ClearColor.A};
-    NativeList->ClearRenderTargetView(View, Color, 0, nullptr);
-    NativeList->OMSetRenderTargets(1, &View, FALSE, nullptr);
-
-    const D3D12_VIEWPORT Viewport = {0.0f, 0.0f, static_cast<float>(Width), static_cast<float>(Height), 0.0f, 1.0f};
-    const D3D12_RECT Scissor = {0, 0, Width, Height};
-    NativeList->RSSetViewports(1, &Viewport);
-    NativeList->RSSetScissorRects(1, &Scissor);
-}
-
-void PSwapChain::EndRender(PCommandList& List)
-{
-    const uint32 Index = SwapChain->GetCurrentBackBufferIndex();
-    TransitionBackBuffer(List, BackBuffers[Index].Get(), RenderTargetState, PresentState);
+    return BackBuffers[SwapChain->GetCurrentBackBufferIndex()];
 }
 
 void PSwapChain::Present()
 {
+    PE_ASSERT(Device.GetTexture(GetCurrentBackBuffer()).GetState() == PTextureState::Common);
+
     const UINT Flags = !bVSync && bTearingSupported ? DXGI_PRESENT_ALLOW_TEARING : 0;
     const HRESULT Result = SwapChain->Present(bVSync ? 1 : 0, Flags);
     if (Result == DXGI_ERROR_DEVICE_REMOVED || Result == DXGI_ERROR_DEVICE_RESET)
@@ -183,17 +120,26 @@ IDXGISwapChain4* PSwapChain::GetNative() const
     return SwapChain.Get();
 }
 
-void PSwapChain::CreateBackBufferViews()
+void PSwapChain::AddBackBuffers()
 {
-    D3D12_RENDER_TARGET_VIEW_DESC ViewDesc = {};
-    ViewDesc.Format = BackBufferViewFormat;
-    ViewDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+    PTextureDesc Desc;
+    Desc.Width = Width;
+    Desc.Height = Height;
+    Desc.Format = BackBufferViewFormat;
+    Desc.Usage = PTextureUsage::RenderTarget;
 
     for (int32 Index = 0; Index < BackBufferCount; ++Index)
     {
-        PE_CHECK_HR(SwapChain->GetBuffer(Index, IID_PPV_ARGS(BackBuffers[Index].GetAddressOf())));
-        BackBuffers[Index]->SetName(PWideString(PString::Format("BackBuffer {}", Index)).CStr());
-        Device.GetNative()->CreateRenderTargetView(
-            BackBuffers[Index].Get(), &ViewDesc, GetRenderTargetView(Device, RenderTargetViewHeap.Get(), Index));
+        PComPtr<ID3D12Resource> Resource;
+        PE_CHECK_HR(SwapChain->GetBuffer(Index, IID_PPV_ARGS(Resource.GetAddressOf())));
+        BackBuffers[Index] = Device.AddTexture(std::move(Resource), Desc, PString::Format("BackBuffer {}", Index));
+    }
+}
+
+void PSwapChain::DestroyBackBuffers()
+{
+    for (const PTextureHandle BackBuffer : BackBuffers)
+    {
+        Device.DestroyTextureNow(BackBuffer);
     }
 }
