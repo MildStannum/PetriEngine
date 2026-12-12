@@ -22,6 +22,7 @@ public:
     bool IsOpen() const;
 
     // Appends the files that were added, written, renamed or removed since the last call.
+    // A renamed file is reported with both names.
     // Returns false if the system dropped changes. Treat every file as changed then.
     bool Poll(PArray<PPath>& OutChanged);
 

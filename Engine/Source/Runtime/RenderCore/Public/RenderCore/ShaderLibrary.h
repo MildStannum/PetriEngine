@@ -49,6 +49,9 @@ public:
     // The files read by the last successful compile.
     const PArray<PShaderDependency>& GetDependencies() const;
 
+    // False after every PShaderLibrary::Load() of the shader was matched by a Release().
+    bool IsUsed() const;
+
     // True while a compile of this shader is queued or running.
     bool IsCompiling() const;
 
@@ -66,6 +69,7 @@ private:
     PArray<PShaderDependency> Dependencies;
     PString Error;
     uint32 Version = 0;
+    int32 UserCount = 0;
     bool bCompiling = false;
 
     // The files changed after the running compile was requested, so its result is useless.
@@ -91,9 +95,13 @@ public:
     PShaderLibrary(const PShaderLibrary&) = delete;
     PShaderLibrary& operator=(const PShaderLibrary&) = delete;
 
-    // Returns at once, with the handle of the same shader if there is one. The handle is valid even if the compile
-    // fails. The shader has no bytecode until its compile is applied.
+    // Counts one user of the shader. Returns at once, with the handle of the same shader if there is one. The handle is
+    // valid even if the compile fails. The shader has no bytecode until its compile is applied.
     PShaderHandle Load(const PShaderDesc& Desc);
+
+    // Ends one use. A shader without users is not compiled again and its error is not counted, until Load() is called
+    // with the same description. Its handle and its bytecode stay.
+    void Release(PShaderHandle Handle);
 
     // Shaders are never unloaded, so the reference stays valid.
     const PShader& GetShader(PShaderHandle Handle) const;
@@ -120,16 +128,17 @@ public:
     int32 GetCompilingCount() const;
     int32 GetPendingCount() const;
 
+    // Includes the shaders without users.
     int32 GetShaderCount() const;
 
-    // The number of shaders that failed to compile the last time.
+    // The number of used shaders that failed to compile the last time.
     int32 GetErrorCount() const;
 
     // Since the library was created.
     int32 GetCompileCount() const;
     int32 GetCacheHitCount() const;
 
-    // In the order of Load().
+    // In the order of the first Load(). Includes the shaders without users.
     const PArray<PShaderHandle>& GetShaders() const;
 
 private:

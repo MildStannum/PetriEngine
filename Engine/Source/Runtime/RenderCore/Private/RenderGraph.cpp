@@ -426,12 +426,12 @@ bool PRenderGraph::FindPipeline(PRenderGraphPass& Pass)
         Key.PixelShader = Pass.Shader;
         Key.ColorFormat = GetTextureDesc(Pass.Writes[0].Name).Format;
         Key.CullMode = PCullMode::None;
-        Pass.GraphicsPipeline = Pool.PipelineCache.GetPipeline(Key);
+        Pass.GraphicsPipeline = Pool.PipelineCache.GetCurrentPipeline(Key);
         return Pass.GraphicsPipeline.IsValid();
     }
     if (Pass.Type == PRenderGraphPassType::Compute)
     {
-        Pass.ComputePipeline = Pool.PipelineCache.GetComputePipeline({Pass.Shader});
+        Pass.ComputePipeline = Pool.PipelineCache.GetCurrentComputePipeline({Pass.Shader});
         return Pass.ComputePipeline.IsValid();
     }
     return true;

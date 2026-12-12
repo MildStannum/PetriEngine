@@ -107,6 +107,11 @@ PPassFiles::PPassFiles(
     ReadFiles();
 }
 
+PPassFiles::~PPassFiles()
+{
+    ReleaseShaders();
+}
+
 bool PPassFiles::Tick(double TimeSeconds, double DeltaSeconds)
 {
     Time = static_cast<float>(TimeSeconds);
@@ -199,7 +204,17 @@ void PPassFiles::ReadFiles()
 
     // The old hooks point to the old passes, so replace them first.
     Extensions.SetFileHooks(Hooks);
+    // After the new passes loaded their shaders, so that the shaders that stay are not compiled again.
+    ReleaseShaders();
     Passes = std::move(NewPasses);
+}
+
+void PPassFiles::ReleaseShaders()
+{
+    for (const PUniquePtr<PFilePass>& Pass : Passes)
+    {
+        ShaderLibrary.Release(Pass->Shader);
+    }
 }
 
 PString PPassFiles::ParseFile(const PPath& Path, PPassFileInfo& OutInfo, PShaderDesc& OutShader, PFilePass& OutPass)

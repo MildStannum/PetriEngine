@@ -87,6 +87,11 @@ const PArray<PShaderDependency>& PShader::GetDependencies() const
     return Dependencies;
 }
 
+bool PShader::IsUsed() const
+{
+    return UserCount > 0;
+}
+
 bool PShader::IsCompiling() const
 {
     return bCompiling;
@@ -118,15 +123,29 @@ PShaderHandle PShaderLibrary::Load(const PShaderDesc& Desc)
 {
     if (const PShaderHandle* Found = HandlesByDesc.Find(Desc))
     {
+        PShader& Shader = *Shaders[static_cast<int32>(Found->Index)];
+        ++Shader.UserCount;
+        // The files may have changed while nothing used it.
+        if (Shader.UserCount == 1)
+        {
+            RequestCompile(*Found);
+        }
         return *Found;
     }
 
     const PShaderHandle Handle = {static_cast<uint32>(Shaders.Num()), 0};
     Shaders.Add(PUniquePtr<PShader>::Make(Desc));
+    Shaders.Last()->UserCount = 1;
     Handles.Add(Handle);
     HandlesByDesc.Add(Desc, Handle);
     RequestCompile(Handle);
     return Handle;
+}
+
+void PShaderLibrary::Release(PShaderHandle Handle)
+{
+    PE_ASSERT(GetShader(Handle).IsUsed());
+    --Shaders[static_cast<int32>(Handle.Index)]->UserCount;
 }
 
 const PShader& PShaderLibrary::GetShader(PShaderHandle Handle) const
@@ -139,7 +158,10 @@ void PShaderLibrary::RecompileAll()
 {
     for (const PShaderHandle Handle : Handles)
     {
-        RequestCompile(Handle);
+        if (GetShader(Handle).IsUsed())
+        {
+            RequestCompile(Handle);
+        }
     }
 }
 
@@ -147,8 +169,12 @@ void PShaderLibrary::RecompileChanged(const PArray<PString>& VirtualPaths)
 {
     for (const PShaderHandle Handle : Handles)
     {
-        // The files of a running compile are not known yet.
         const PShader& Shader = GetShader(Handle);
+        if (!Shader.IsUsed())
+        {
+            continue;
+        }
+        // The files of a running compile are not known yet.
         if (Shader.bCompiling || !Shader.Error.IsEmpty() || ContainsAny(Shader.Dependencies, VirtualPaths))
         {
             RequestCompile(Handle);
@@ -212,7 +238,7 @@ int32 PShaderLibrary::GetErrorCount() const
     int32 Count = 0;
     for (const PUniquePtr<PShader>& Shader : Shaders)
     {
-        Count += Shader->Error.IsEmpty() ? 0 : 1;
+        Count += Shader->IsUsed() && !Shader->Error.IsEmpty() ? 1 : 0;
     }
     return Count;
 }

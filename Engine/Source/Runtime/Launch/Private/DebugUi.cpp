@@ -467,6 +467,10 @@ void PDebugUi::DrawShaders(PEngine& Engine)
     {
         for (const PShaderHandle Handle : Library.GetShaders())
         {
+            if (!Library.GetShader(Handle).IsUsed())
+            {
+                continue;
+            }
             ImGui::PushID(static_cast<int>(Handle.Index));
             DrawShader(Handle, Library.GetShader(Handle), Engine.GetShaderParameters());
             ImGui::PopID();
@@ -588,7 +592,7 @@ void PDebugUi::DrawShaderErrors(PEngine& Engine)
         for (const PShaderHandle Handle : Library.GetShaders())
         {
             const PShader& Shader = Library.GetShader(Handle);
-            if (!Shader.GetError().IsEmpty())
+            if (Shader.IsUsed() && !Shader.GetError().IsEmpty())
             {
                 ImGui::SeparatorText(
                     PString::Format("{} ({})", Shader.GetDesc().VirtualPath, Shader.GetDesc().EntryPoint).CStr());

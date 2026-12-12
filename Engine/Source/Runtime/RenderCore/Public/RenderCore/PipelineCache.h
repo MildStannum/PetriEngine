@@ -58,12 +58,17 @@ public:
     // Follows the same rules as GetPipeline().
     PComputePipelineHandle GetComputePipeline(const PComputePipelineKey& Key);
 
+    // Like the functions above, but invalid if the last pipeline stayed. Use them if the values given to the shaders
+    // follow the reflection, which the last pipeline does not match.
+    PPipelineHandle GetCurrentPipeline(const PGraphicsPipelineKey& Key);
+    PComputePipelineHandle GetCurrentComputePipeline(const PComputePipelineKey& Key);
+
     // Graphics and compute.
     int32 GetPipelineCount() const;
 
-    // The pipelines that could not be created from the current shaders.
+    // The pipelines that could not be created from the current shaders. Not the ones with a shader without users.
     int32 GetErrorCount() const;
-    const PArray<PPipelineError>& GetErrors() const;
+    PArray<PPipelineError> GetErrors() const;
 
 private:
     struct PEntry
@@ -91,11 +96,11 @@ private:
 
     PString GetName(const PGraphicsPipelineKey& Key) const;
     PString GetName(const PComputePipelineKey& Key) const;
-    void UpdateErrors();
+    bool HasError(const PGraphicsPipelineKey& Key, const PEntry& Entry) const;
+    bool HasError(const PComputePipelineKey& Key, const PComputeEntry& Entry) const;
 
     PDevice& Device;
     const PShaderLibrary& ShaderLibrary;
     PMap<PGraphicsPipelineKey, PEntry> Entries;
     PMap<PComputePipelineKey, PComputeEntry> ComputeEntries;
-    PArray<PPipelineError> Errors;
 };

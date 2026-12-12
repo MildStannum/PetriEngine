@@ -104,14 +104,11 @@ void PFileWatcher::ReadChanges(uint32 Size, PArray<PPath>& OutChanged) const
     while (Offset < Size)
     {
         const auto* Change = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(State->Buffer + Offset);
-        if (Change->Action != FILE_ACTION_RENAMED_OLD_NAME)
+        const int32 Length = static_cast<int32>(Change->FileNameLength / sizeof(wchar_t));
+        const PPath Path = Directory / PPath(PWideString::ToUtf8(Change->FileName, Length));
+        if (!OutChanged.Contains(Path))
         {
-            const int32 Length = static_cast<int32>(Change->FileNameLength / sizeof(wchar_t));
-            const PPath Path = Directory / PPath(PWideString::ToUtf8(Change->FileName, Length));
-            if (!OutChanged.Contains(Path))
-            {
-                OutChanged.Add(Path);
-            }
+            OutChanged.Add(Path);
         }
         if (Change->NextEntryOffset == 0)
         {

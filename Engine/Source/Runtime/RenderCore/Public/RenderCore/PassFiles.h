@@ -41,6 +41,7 @@ public:
 
     // All must outlive it. Reads the files.
     PPassFiles(PShaderLibrary& InShaderLibrary, PShaderParameters& InParameters, PRenderExtensions& InExtensions);
+    ~PPassFiles();
 
     PPassFiles(const PPassFiles&) = delete;
     PPassFiles& operator=(const PPassFiles&) = delete;
@@ -110,6 +111,7 @@ private:
     // Returns true if a pass file changed since the last call.
     bool CollectChanges();
     void ReadFiles();
+    void ReleaseShaders();
 
     // These return the error, or an empty text.
     static PString ParseFile(const PPath& Path, PPassFileInfo& OutInfo, PShaderDesc& OutShader, PFilePass& OutPass);

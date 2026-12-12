@@ -85,7 +85,6 @@ PPipelineHandle PPipelineCache::GetPipeline(const PGraphicsPipelineKey& Key)
     Entry.VertexVersion = VertexShader.GetVersion();
     Entry.PixelVersion = PixelShader.GetVersion();
     Entry.Error = Pipeline.IsOk() ? PString() : Pipeline.GetError();
-    UpdateErrors();
     if (Pipeline.IsOk())
     {
         if (Entry.Pipeline.IsValid())
@@ -117,7 +116,6 @@ PComputePipelineHandle PPipelineCache::GetComputePipeline(const PComputePipeline
 
     Entry.Version = Shader.GetVersion();
     Entry.Error = Pipeline.IsOk() ? PString() : Pipeline.GetError();
-    UpdateErrors();
     if (Pipeline.IsOk())
     {
         if (Entry.Pipeline.IsValid())
@@ -130,6 +128,20 @@ PComputePipelineHandle PPipelineCache::GetComputePipeline(const PComputePipeline
     return Entry.Pipeline;
 }
 
+PPipelineHandle PPipelineCache::GetCurrentPipeline(const PGraphicsPipelineKey& Key)
+{
+    const PPipelineHandle Pipeline = GetPipeline(Key);
+    const PEntry* Entry = Entries.Find(Key);
+    return Entry && Entry->Error.IsEmpty() ? Pipeline : PPipelineHandle();
+}
+
+PComputePipelineHandle PPipelineCache::GetCurrentComputePipeline(const PComputePipelineKey& Key)
+{
+    const PComputePipelineHandle Pipeline = GetComputePipeline(Key);
+    const PComputeEntry* Entry = ComputeEntries.Find(Key);
+    return Entry && Entry->Error.IsEmpty() ? Pipeline : PComputePipelineHandle();
+}
+
 int32 PPipelineCache::GetPipelineCount() const
 {
     return Entries.Num() + ComputeEntries.Num();
@@ -137,11 +149,35 @@ int32 PPipelineCache::GetPipelineCount() const
 
 int32 PPipelineCache::GetErrorCount() const
 {
-    return Errors.Num();
+    int32 Count = 0;
+    for (const auto& [Key, Entry] : Entries)
+    {
+        Count += HasError(Key, Entry) ? 1 : 0;
+    }
+    for (const auto& [Key, Entry] : ComputeEntries)
+    {
+        Count += HasError(Key, Entry) ? 1 : 0;
+    }
+    return Count;
 }
 
-const PArray<PPipelineError>& PPipelineCache::GetErrors() const
+PArray<PPipelineError> PPipelineCache::GetErrors() const
 {
+    PArray<PPipelineError> Errors;
+    for (const auto& [Key, Entry] : Entries)
+    {
+        if (HasError(Key, Entry))
+        {
+            Errors.Add({GetName(Key), Entry.Error});
+        }
+    }
+    for (const auto& [Key, Entry] : ComputeEntries)
+    {
+        if (HasError(Key, Entry))
+        {
+            Errors.Add({GetName(Key), Entry.Error});
+        }
+    }
     return Errors;
 }
 
@@ -158,21 +194,13 @@ PString PPipelineCache::GetName(const PComputePipelineKey& Key) const
     return GetShaderName(ShaderLibrary.GetShader(Key.ComputeShader));
 }
 
-void PPipelineCache::UpdateErrors()
+bool PPipelineCache::HasError(const PGraphicsPipelineKey& Key, const PEntry& Entry) const
 {
-    Errors.Clear();
-    for (const auto& [Key, Entry] : Entries)
-    {
-        if (!Entry.Error.IsEmpty())
-        {
-            Errors.Add({GetName(Key), Entry.Error});
-        }
-    }
-    for (const auto& [Key, Entry] : ComputeEntries)
-    {
-        if (!Entry.Error.IsEmpty())
-        {
-            Errors.Add({GetName(Key), Entry.Error});
-        }
-    }
+    return !Entry.Error.IsEmpty() && ShaderLibrary.GetShader(Key.VertexShader).IsUsed() &&
+           ShaderLibrary.GetShader(Key.PixelShader).IsUsed();
+}
+
+bool PPipelineCache::HasError(const PComputePipelineKey& Key, const PComputeEntry& Entry) const
+{
+    return !Entry.Error.IsEmpty() && ShaderLibrary.GetShader(Key.ComputeShader).IsUsed();
 }
