@@ -1,9 +1,8 @@
 #include "Core/Assert.h"
 
-#include "Core/Containers/String.h"
-#include "Core/Platform/PlatformDebug.h"
+#include "Core/Log.h"
 
 void PAssert::Fail(const char* Expression, const char* File, int Line)
 {
-    PPlatformDebug::Output(PString::Format("Assertion failed: {} ({}:{})\n", Expression, File, Line));
+    PE_LOG(LogCore, Error, "Assertion failed: {} ({}:{})", Expression, File, Line);
 }

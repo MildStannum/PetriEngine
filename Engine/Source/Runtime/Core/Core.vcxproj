@@ -28,6 +28,7 @@
   <ItemGroup>
     <ClCompile Include="Private\Assert.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
+    <ClCompile Include="Private\Log.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
     <ClCompile Include="Private\Platform\WideString.cpp" />
   </ItemGroup>
@@ -38,6 +39,7 @@
     <ClInclude Include="Public\Core\Containers\StringView.h" />
     <ClInclude Include="Public\Core\Containers\WideString.h" />
     <ClInclude Include="Public\Core\CoreTypes.h" />
+    <ClInclude Include="Public\Core\Log.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
   </ItemGroup>
