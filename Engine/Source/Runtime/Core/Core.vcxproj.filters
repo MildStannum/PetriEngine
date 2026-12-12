@@ -4,6 +4,9 @@
     <Filter Include="Private">
       <UniqueIdentifier>{d6dc976c-667c-4ce2-ad47-f25aa1116f53}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Private\Containers">
+      <UniqueIdentifier>{07419024-3d07-4db2-9109-dcd4c1f1bb44}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Private\Platform">
       <UniqueIdentifier>{7e184f37-cb10-442b-a37c-c1405122dcd5}</UniqueIdentifier>
     </Filter>
@@ -13,6 +16,12 @@
     <Filter Include="Public\Core">
       <UniqueIdentifier>{b2aba01e-20c2-4047-a30a-b765177294ff}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Public\Core\Containers">
+      <UniqueIdentifier>{eeffbff4-a446-443e-a1f3-d3beb3c1fe7e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public\Core\Memory">
+      <UniqueIdentifier>{f768a8b9-7fcb-4387-bcd4-e64a718e2a0b}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Public\Core\Platform">
       <UniqueIdentifier>{1511c076-28db-46ab-9596-4b71cbabf676}</UniqueIdentifier>
     </Filter>
@@ -21,13 +30,37 @@
     <ClCompile Include="Private\Assert.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Containers\String.cpp">
+      <Filter>Private\Containers</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\PlatformDebug.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\Platform\WideString.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Public\Core\Assert.h">
       <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Containers\Array.h">
+      <Filter>Public\Core\Containers</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Containers\String.h">
+      <Filter>Public\Core\Containers</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Containers\StringView.h">
+      <Filter>Public\Core\Containers</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Containers\WideString.h">
+      <Filter>Public\Core\Containers</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\CoreTypes.h">
+      <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Memory\UniquePtr.h">
+      <Filter>Public\Core\Memory</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h">
       <Filter>Public\Core\Platform</Filter>

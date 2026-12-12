@@ -27,10 +27,18 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Private\Assert.cpp" />
+    <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Platform\PlatformDebug.cpp" />
+    <ClCompile Include="Private\Platform\WideString.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Public\Core\Assert.h" />
+    <ClInclude Include="Public\Core\Containers\Array.h" />
+    <ClInclude Include="Public\Core\Containers\String.h" />
+    <ClInclude Include="Public\Core\Containers\StringView.h" />
+    <ClInclude Include="Public\Core\Containers\WideString.h" />
+    <ClInclude Include="Public\Core\CoreTypes.h" />
+    <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
     <ClInclude Include="Public\Core\Platform\PlatformDebug.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
