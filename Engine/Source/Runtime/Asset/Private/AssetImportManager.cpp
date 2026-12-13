@@ -15,7 +15,7 @@
 namespace
 {
 constexpr const char* RecordFileType = "PIMP";
-constexpr uint32 RecordVersion = 1;
+constexpr uint32 RecordVersion = 2;
 constexpr int32 GuidTextLength = 36;
 
 struct PImportedFile
@@ -29,6 +29,9 @@ struct PCachedAsset
 {
     PGuid Guid;
     PString Extension;
+
+    // PImportedAsset::InputHash.
+    uint64 InputHash = 0;
 };
 
 uint64 HashText(PStringView Text)
@@ -162,6 +165,7 @@ struct PImportRecord
         {
             Writer.WriteValue(Asset.Guid);
             Writer.WriteText(Asset.Extension);
+            Writer.WriteValue(Asset.InputHash);
         }
         const PArray<uint8> Bytes = PAssetCacheFile::Finish(std::move(Writer));
         return PFileSystem::WriteBytesAtomic(File, Bytes.GetData(), static_cast<uint64>(Bytes.Num()));
@@ -202,7 +206,8 @@ struct PImportRecord
         for (uint32 Index = 0; Index < AssetCount; ++Index)
         {
             PCachedAsset Asset;
-            if (!Reader.ReadValue(Asset.Guid) || !Reader.ReadText(Asset.Extension))
+            if (!Reader.ReadValue(Asset.Guid) || !Reader.ReadText(Asset.Extension) ||
+                !Reader.ReadValue(Asset.InputHash))
             {
                 return PError{};
             }
@@ -217,6 +222,43 @@ struct PImportRecord
         return Record;
     }
 };
+
+namespace
+{
+class PPreviousImport : public PImportContext
+{
+public:
+    // The record is null if the source was not imported before.
+    PPreviousImport(const PPath& InCacheDirectory, const PAssetMeta& InMeta, const PImportRecord* InRecord)
+        : CacheDirectory(InCacheDirectory),
+          Meta(InMeta),
+          Record(InRecord)
+    {
+    }
+
+    PArray<uint8> FindPrevious(PName Type, PStringView Name, uint64 InputHash) const override
+    {
+        const PAssetMetaEntry* Entry = Meta.Find(Type, Name);
+        const PCachedAsset* Cached = Entry && Record ? Record->Find(Entry->Guid) : nullptr;
+        if (!Cached || InputHash == 0 || Cached->InputHash != InputHash)
+        {
+            return {};
+        }
+        const PPath File = CacheDirectory / PPath(GetCacheFileName(Entry->Guid, Record->Key, Cached->Extension));
+        PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(File);
+        if (!Bytes.IsOk() || !PAssetCacheFile::IsIntact(Bytes.GetValue()))
+        {
+            return {};
+        }
+        return std::move(Bytes.GetValue());
+    }
+
+private:
+    const PPath& CacheDirectory;
+    const PAssetMeta& Meta;
+    const PImportRecord* Record;
+};
+}
 
 void PAssetImportManager::PCacheUsage::AddRecord(const PImportRecord& Record)
 {
@@ -325,7 +367,8 @@ bool PAssetImportManager::UpdateSource(
     const double StartSeconds = PPlatformTime::GetSeconds();
     const PArray<PAssetMetaEntry> OldEntries = Meta.Assets;
     PImportRecord Record;
-    const PResult<PString> Imported = ImportSource(Importer, SourceFile, Path, Meta, Record);
+    const PResult<PString> Imported = ImportSource(
+        Importer, SourceFile, Path, OldRecord.IsOk() ? &OldRecord.GetValue() : nullptr, Meta, Record);
     if (!Imported.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to import {}: {}", Path, Imported.GetError());
@@ -421,6 +464,7 @@ PResult<PString> PAssetImportManager::ImportSource(
     const PAssetImporter& Importer,
     const PPath& SourceFile,
     const PString& SourcePath,
+    const PImportRecord* OldRecord,
     PAssetMeta& Meta,
     PImportRecord& OutRecord) const
 {
@@ -432,7 +476,8 @@ PResult<PString> PAssetImportManager::ImportSource(
     OutRecord.Files.Add(std::move(Source.GetValue()));
 
     const bool bSettingsChanged = AddMissingSettings(Meta.Settings, Importer.MakeDefaultSettings(SourceFile));
-    const PResult<PImportResult> Result = Importer.Import(SourceFile, Meta.Settings);
+    const PResult<PImportResult> Result = Importer.Import(
+        SourceFile, Meta.Settings, PPreviousImport(CacheDirectory, Meta, OldRecord));
     if (!Result.IsOk())
     {
         return PError{Result.GetError()};
@@ -460,7 +505,7 @@ PResult<PString> PAssetImportManager::ImportSource(
         {
             return PError{Written.GetError()};
         }
-        OutRecord.Assets.Add(PCachedAsset{Guid, Asset.CacheExtension});
+        OutRecord.Assets.Add(PCachedAsset{Guid, Asset.CacheExtension, Asset.InputHash});
     }
 
     const PPath MetaFile = PAssetMeta::GetMetaFile(SourceFile);

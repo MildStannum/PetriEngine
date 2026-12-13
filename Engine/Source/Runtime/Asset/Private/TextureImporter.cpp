@@ -83,7 +83,8 @@ PJsonValue PTextureImporter::MakeDefaultSettings(const PPath& SourceFile) const
     return Settings;
 }
 
-PResult<PImportResult> PTextureImporter::Import(const PPath& SourceFile, const PJsonValue& Settings) const
+PResult<PImportResult>
+PTextureImporter::Import(const PPath& SourceFile, const PJsonValue& Settings, const PImportContext& Context) const
 {
     const PContentInfo* Info = FindContentInfo(Settings[UsageKey].GetString());
     if (!Info)
@@ -104,25 +105,36 @@ PResult<PImportResult> PTextureImporter::Import(const PPath& SourceFile, const P
     {
         return PError{Bytes.GetError()};
     }
-    const PResult<PTextureData> Texture = PTextureCompiler::Compile(
-        Bytes.GetValue().GetData(),
-        static_cast<uint64>(Bytes.GetValue().Num()),
-        GetFileType(SourceFile),
-        Info->Content,
-        Settings[CompressKey].GetBool(),
-        SourceFile.ToString(),
-        JobQueue);
-    if (!Texture.IsOk())
-    {
-        return PError{Texture.GetError()};
-    }
-    const PTextureData& Data = Texture.GetValue();
+    const uint8* FileBytes = Bytes.GetValue().GetData();
+    const uint64 FileSize = static_cast<uint64>(Bytes.GetValue().Num());
+    const bool bCompress = Settings[CompressKey].GetBool();
 
     PImportedAsset Asset;
     Asset.Type = PTextureData::TypeName;
     Asset.Name = SourceFile.GetStem();
     Asset.CacheExtension = PTextureData::CacheExtension;
-    Asset.Bytes = Data.Serialize();
+    Asset.InputHash = PTextureCompiler::ComputeInputHash(FileBytes, FileSize, Info->Content, bCompress);
+    Asset.Bytes = Context.FindPrevious(Asset.Type, Asset.Name, Asset.InputHash);
+
+    const bool bReused = !Asset.Bytes.IsEmpty();
+    const PResult<PTextureData> Texture = bReused ? PTextureData::Deserialize(Asset.Bytes)
+                                                  : PTextureCompiler::Compile(
+                                                        FileBytes,
+                                                        FileSize,
+                                                        GetFileType(SourceFile),
+                                                        Info->Content,
+                                                        bCompress,
+                                                        SourceFile.ToString(),
+                                                        JobQueue);
+    if (!Texture.IsOk())
+    {
+        return PError{Texture.GetError()};
+    }
+    const PTextureData& Data = Texture.GetValue();
+    if (!bReused)
+    {
+        Asset.Bytes = Data.Serialize();
+    }
 
     PImportResult Imported;
     Imported.Summary = PString::Format("{}x{} {}", Data.Width, Data.Height, PPixelFormatInfo::Get(Data.Format).Name);

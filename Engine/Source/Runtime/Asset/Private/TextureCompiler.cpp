@@ -3,6 +3,7 @@
 #include "Asset/AssetLog.h"
 #include "Core/Assert.h"
 #include "Core/Async/JobQueue.h"
+#include "Core/Misc/Hash.h"
 #include "Core/Platform/HResult.h"
 #include "TextureConvert.h"
 
@@ -191,6 +192,16 @@ HRESULT CompressImage(DirectX::ScratchImage& Image, DXGI_FORMAT Format, PJobQueu
     Image = std::move(Compressed);
     return S_OK;
 }
+}
+
+uint64
+PTextureCompiler::ComputeInputHash(const uint8* FileBytes, uint64 FileSize, PTextureContent Content, bool bCompress)
+{
+    uint64 Hash = PHash::HashBytes(FileBytes, FileSize);
+    Hash = PHash::Combine(Hash, static_cast<uint64>(Content));
+    Hash = PHash::Combine(Hash, bCompress ? 1 : 0);
+    Hash = PHash::Combine(Hash, PTextureData::FormatVersion);
+    return PHash::Combine(Hash, Version);
 }
 
 PResult<PTextureData> PTextureCompiler::Compile(

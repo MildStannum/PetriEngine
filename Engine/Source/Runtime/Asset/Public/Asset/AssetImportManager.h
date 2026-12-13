@@ -60,11 +60,12 @@ private:
         const PAssetImporter& Importer, const PString& SourcePath, const PAssetMeta& Meta, PImportRecord& Record) const;
 
     // Writes the cache files, the .pmeta and the record. Changes no files if the importer fails. Returns what was made,
-    // for the log.
+    // for the log. OldRecord is null if the source was not imported before.
     PResult<PString> ImportSource(
         const PAssetImporter& Importer,
         const PPath& SourceFile,
         const PString& SourcePath,
+        const PImportRecord* OldRecord,
         PAssetMeta& Meta,
         PImportRecord& OutRecord) const;
 

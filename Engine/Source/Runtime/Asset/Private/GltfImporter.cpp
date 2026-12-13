@@ -593,14 +593,17 @@ bool IsPngOrJpeg(std::span<const std::byte> Bytes)
            (std::memcmp(Bytes.data(), Png, sizeof(Png)) == 0 || std::memcmp(Bytes.data(), Jpeg, sizeof(Jpeg)) == 0);
 }
 
-// The images inside the file. Skips what it cannot read, with a warning.
-void AddTextures(
+// The images inside the file. Skips what it cannot read, with a warning. Returns how many were reused from the last
+// import.
+int32 AddTextures(
     const fastgltf::Asset& Asset,
     const PPath& SourceFile,
     bool bCompress,
+    const PImportContext& Context,
     PJobQueue& JobQueue,
     PArray<PImportedAsset>& OutAssets)
 {
+    int32 ReusedCount = 0;
     const PArray<PString> Names = MakeNames(Asset.images, "Image");
     const PArray<PTextureContent> Contents = GetImageContents(Asset, SourceFile, Names);
     for (int32 Index = 0; Index < Names.Num(); ++Index)
@@ -617,27 +620,32 @@ void AddTextures(
             PE_LOG(LogAsset, Warning, "{}: Skipped, because it is not a PNG or a JPEG", LogName);
             continue;
         }
-        const PResult<PTextureData> Texture = PTextureCompiler::Compile(
-            reinterpret_cast<const uint8*>(Bytes.data()),
-            Bytes.size(),
-            PImageFileType::Wic,
-            Contents[Index],
-            bCompress,
-            LogName,
-            JobQueue);
-        if (!Texture.IsOk())
-        {
-            PE_LOG(LogAsset, Warning, "{}: Skipped. {}", LogName, Texture.GetError());
-            continue;
-        }
+        const uint8* FileBytes = reinterpret_cast<const uint8*>(Bytes.data());
 
         PImportedAsset Imported;
         Imported.Type = PTextureData::TypeName;
         Imported.Name = Names[Index];
         Imported.CacheExtension = PTextureData::CacheExtension;
-        Imported.Bytes = Texture.GetValue().Serialize();
+        Imported.InputHash = PTextureCompiler::ComputeInputHash(FileBytes, Bytes.size(), Contents[Index], bCompress);
+        Imported.Bytes = Context.FindPrevious(Imported.Type, Imported.Name, Imported.InputHash);
+        if (!Imported.Bytes.IsEmpty())
+        {
+            ++ReusedCount;
+        }
+        else
+        {
+            const PResult<PTextureData> Texture = PTextureCompiler::Compile(
+                FileBytes, Bytes.size(), PImageFileType::Wic, Contents[Index], bCompress, LogName, JobQueue);
+            if (!Texture.IsOk())
+            {
+                PE_LOG(LogAsset, Warning, "{}: Skipped. {}", LogName, Texture.GetError());
+                continue;
+            }
+            Imported.Bytes = Texture.GetValue().Serialize();
+        }
         OutAssets.Add(std::move(Imported));
     }
+    return ReusedCount;
 }
 
 fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
@@ -767,7 +775,8 @@ PJsonValue PGltfImporter::MakeDefaultSettings(const PPath&) const
     return Settings;
 }
 
-PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings) const
+PResult<PImportResult>
+PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings, const PImportContext& Context) const
 {
     if (!Settings[CompressKey].IsBool())
     {
@@ -863,6 +872,11 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Result.Assets.Add(std::move(Imported));
     }
 
-    AddTextures(Asset, SourceFile, Settings[CompressKey].GetBool(), JobQueue, Result.Assets);
+    const bool bCompress = Settings[CompressKey].GetBool();
+    const int32 ReusedCount = AddTextures(Asset, SourceFile, bCompress, Context, JobQueue, Result.Assets);
+    if (ReusedCount > 0)
+    {
+        Result.Summary = PString::Format("{} assets, {} textures reused", Result.Assets.Num(), ReusedCount);
+    }
     return Result;
 }

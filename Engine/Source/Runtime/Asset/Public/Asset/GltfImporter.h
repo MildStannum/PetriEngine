@@ -19,7 +19,8 @@ public:
     int32 GetVersion() const override;
     PArray<PString> GetExtensions() const override;
     PJsonValue MakeDefaultSettings(const PPath& SourceFile) const override;
-    PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const override;
+    PResult<PImportResult>
+    Import(const PPath& SourceFile, const PJsonValue& Settings, const PImportContext& Context) const override;
 
 private:
     PJobQueue& JobQueue;

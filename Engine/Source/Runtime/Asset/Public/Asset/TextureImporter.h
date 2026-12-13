@@ -21,7 +21,8 @@ public:
     // Does not guess the usage from the name of the file. HDR images are not compressed by default, because BC6H is
     // slow.
     PJsonValue MakeDefaultSettings(const PPath& SourceFile) const override;
-    PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const override;
+    PResult<PImportResult>
+    Import(const PPath& SourceFile, const PJsonValue& Settings, const PImportContext& Context) const override;
 
 private:
     PJobQueue& JobQueue;
