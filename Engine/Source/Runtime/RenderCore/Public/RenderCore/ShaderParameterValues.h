@@ -16,14 +16,19 @@ public:
     // Returns nullptr if no parameter has the name.
     static const PShaderParameter* Find(const PArray<PShaderParameter>& Parameters, const PString& Name);
 
-    // Components must hold one number for each component of the parameter, or one for all of them.
-    static bool HasMatchingCount(const PShaderParameter& Parameter, const PArray<double>& Components);
+    // Whether the parameter can have the value. It is one number for each component of the parameter or one for all of
+    // them. No numbers stand for a texture.
+    static bool IsMatch(const PShaderParameter& Parameter, const PArray<double>& Components);
 
     // Writes to the place of the variable in Bytes. The count must match. Numbers become the type of the variable, and
     // bool is not zero.
     static void Write(PArray<uint8>& Bytes, const PShaderVariable& Variable, const PArray<double>& Components);
 
-    // Why Components cannot be given to the parameter with the name. Empty if it can.
+    // For texture parameters. TextureIndex is in the descriptor heap.
+    static void WriteTexture(PArray<uint8>& Bytes, const PShaderVariable& Variable, uint32 TextureIndex);
+
+    // Why Components cannot be given to the parameter with the name, as in IsMatch(). Empty if it
+    // can.
     static PString GetMismatch(
         const PArray<PShaderParameter>& Parameters,
         PStringView ShaderPath,

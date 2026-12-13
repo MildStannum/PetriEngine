@@ -60,7 +60,8 @@ bool ReadParameters(PBinaryReader& Reader, PShaderReflection& OutReflection)
         PShaderParameter Parameter;
         uint32 ComponentCount = 0;
         if (!ReadVariable(Reader, Parameter.Variable) || !Reader.ReadValue(Parameter.Kind) ||
-            !Reader.ReadValue(Parameter.Min) || !Reader.ReadValue(Parameter.Max) || !Reader.ReadValue(ComponentCount))
+            !Reader.ReadValue(Parameter.DefaultTexture) || !Reader.ReadValue(Parameter.Min) ||
+            !Reader.ReadValue(Parameter.Max) || !Reader.ReadValue(ComponentCount))
         {
             return false;
         }
@@ -142,6 +143,7 @@ void WriteReflection(PBinaryWriter& Writer, const PShaderReflection& Reflection)
     {
         WriteVariable(Writer, Parameter.Variable);
         Writer.WriteValue(Parameter.Kind);
+        Writer.WriteValue(Parameter.DefaultTexture);
         Writer.WriteValue(Parameter.Min);
         Writer.WriteValue(Parameter.Max);
         Writer.WriteValue(static_cast<uint32>(Parameter.Default.Num()));

@@ -478,19 +478,50 @@ bool ParseDefault(const PString& Text, int32 ComponentCount, PArray<double>& Out
     return true;
 }
 
+bool ParseDefaultTexture(const PString& Text, PShaderDefaultTexture& OutTexture)
+{
+    if (Text == PString("White"))
+    {
+        OutTexture = PShaderDefaultTexture::White;
+        return true;
+    }
+    if (Text == PString("Black"))
+    {
+        OutTexture = PShaderDefaultTexture::Black;
+        return true;
+    }
+    OutTexture = PShaderDefaultTexture::Normal;
+    return Text == PString("Normal");
+}
+
 // Reads one marker that ShaderParameters.hlsl writes for PE_LIST_PARAMETERS, without the @ at the ends. The variables
-// must be known. Appends a warning for each number that cannot be read.
-void ReadMarker(PStringView Marker, PArray<PShaderParameter>& Parameters, PString& OutWarnings)
+// must be known. Appends a warning for each number that cannot be read. Fails if a texture has an unknown default.
+PResult<void> ReadMarker(PStringView Marker, PArray<PShaderParameter>& Parameters, PString& OutWarnings)
 {
     // PE_PARAMETER, the kind, the name, the default, the range and an empty part.
     const PArray<PString> Parts = Split(Marker, '|');
     const bool bRange = Parts.Num() > 1 && Parts[1] == PString("Range");
     const int32 PartCount = bRange ? 7 : 5;
+    const bool bTexture = Parts.Num() == PartCount && Parts[1] == PString("Texture");
+    PShaderDefaultTexture DefaultTexture = PShaderDefaultTexture::White;
+    if (bTexture && !ParseDefaultTexture(Parts[3], DefaultTexture))
+    {
+        return PError{PString::Format(
+            "The default of the texture parameter '{}' must be White, Black or Normal, not '{}'", Parts[2], Parts[3])};
+    }
+
     for (PShaderParameter& Parameter : Parameters)
     {
         // The markers also list the parameters of a group that the shader does not use.
         if (Parts.Num() < PartCount || !(Parameter.Variable.Name == Parts[2]))
         {
+            continue;
+        }
+        if (bTexture)
+        {
+            Parameter.Kind = PShaderParameterKind::Texture;
+            Parameter.DefaultTexture = DefaultTexture;
+            Parameter.Default = {0.0};
             continue;
         }
 
@@ -518,9 +549,10 @@ void ReadMarker(PStringView Marker, PArray<PShaderParameter>& Parameters, PStrin
                 Parameter.Variable.Name);
         }
     }
+    return {};
 }
 
-void ReadMarkers(PStringView Text, PArray<PShaderParameter>& Parameters, PString& OutWarnings)
+PResult<void> ReadMarkers(PStringView Text, PArray<PShaderParameter>& Parameters, PString& OutWarnings)
 {
     constexpr const char* Start = "@PE_PARAMETER|";
     for (int32 Index = 0; Index < Text.Length(); ++Index)
@@ -535,9 +567,14 @@ void ReadMarkers(PStringView Text, PArray<PShaderParameter>& Parameters, PString
         {
             ++Length;
         }
-        ReadMarker(PStringView(Rest.GetData() + 1, Length - 1), Parameters, OutWarnings);
+        const PResult<void> Read = ReadMarker(PStringView(Rest.GetData() + 1, Length - 1), Parameters, OutWarnings);
+        if (!Read.IsOk())
+        {
+            return Read;
+        }
         Index += Length;
     }
+    return {};
 }
 
 // Runs DXC. Fails with the errors, and OutWarnings has the warnings otherwise.
@@ -621,10 +658,14 @@ PResult<void> FindParameters(
     }
     PComPtr<IDxcBlobUtf8> Text;
     PE_CHECK_HR(Listed.GetValue()->GetOutput(DXC_OUT_HLSL, IID_PPV_ARGS(Text.GetAddressOf()), nullptr));
-    ReadMarkers(
+    const PResult<void> Read = ReadMarkers(
         PStringView(Text->GetStringPointer(), static_cast<int32>(Text->GetStringLength())),
         Parameters.GetValue(),
         Shader.Warnings);
+    if (!Read.IsOk())
+    {
+        return Read;
+    }
 
     // Members that were not declared with the macros, and arrays, have no marker. They stay 0.
     for (PShaderParameter& Parameter : Parameters.GetValue())

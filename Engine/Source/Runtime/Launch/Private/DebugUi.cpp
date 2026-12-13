@@ -149,6 +149,10 @@ bool HasNumberWidget(const PShaderVariable& Variable)
 bool HasWidget(const PShaderParameter& Parameter)
 {
     const PShaderVariable& Variable = Parameter.Variable;
+    if (Parameter.Kind == PShaderParameterKind::Texture)
+    {
+        return false;
+    }
     if (Variable.BaseType == PShaderBaseType::Bool)
     {
         return Variable.Rows == 1 && Variable.Columns == 1;
@@ -188,7 +192,8 @@ bool DrawParameter(const PShaderParameter& Parameter, uint8* Value)
     const PShaderVariable& Variable = Parameter.Variable;
     if (!HasWidget(Parameter))
     {
-        ImGui::Text("%s %s", Variable.TypeName.CStr(), Variable.Name.CStr());
+        const bool bTexture = Parameter.Kind == PShaderParameterKind::Texture;
+        ImGui::Text("%s %s", bTexture ? "texture" : Variable.TypeName.CStr(), Variable.Name.CStr());
         return false;
     }
     if (Variable.BaseType == PShaderBaseType::Bool)

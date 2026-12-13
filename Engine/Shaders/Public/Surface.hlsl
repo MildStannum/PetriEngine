@@ -48,4 +48,18 @@ PSurfaceData MakeDefaultSurface()
     return Surface;
 }
 
+// For parameters declared with PE_PARAMETER_TEXTURE. Uses AnisotropicWrapSampler.
+float4 SampleTexture(uint Texture, float2 TexCoord)
+{
+    const Texture2D<float4> Resource = ResourceDescriptorHeap[Texture];
+    return Resource.Sample(AnisotropicWrapSampler, TexCoord);
+}
+
+// In tangent space. Only reads red and green, because compressed normal maps have no blue.
+float3 SampleNormalMap(uint Texture, float2 TexCoord)
+{
+    const float2 Normal = SampleTexture(Texture, TexCoord).rg * 2.0 - 1.0;
+    return float3(Normal, sqrt(saturate(1.0 - dot(Normal, Normal))));
+}
+
 #endif

@@ -155,22 +155,23 @@ void PAssetManager::SetMaterialValue(
 {
     PE_ASSERT(!Device.IsInFrame());
     PE_ASSERT(Count > 0);
-    PArray<double> Numbers;
+    PMaterialValue Value;
+    Value.Name = PString(Name);
     for (int32 Index = 0; Index < Count; ++Index)
     {
-        Numbers.Add(Components[Index]);
+        Value.Components.Add(Components[Index]);
     }
+    SetMaterialValue(Handle, std::move(Value));
+}
 
-    PMaterialAsset& Asset = Materials.Get(Handle);
-    for (PMaterialValue& Value : Asset.Values)
-    {
-        if (PStringView(Value.Name) == Name)
-        {
-            Value.Components = std::move(Numbers);
-            return;
-        }
-    }
-    Asset.Values.Add({PString(Name), std::move(Numbers)});
+void PAssetManager::SetMaterialTexture(PMaterialAssetHandle Handle, PStringView Name, const PGuid& Texture)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    PE_ASSERT(Texture.IsValid());
+    PMaterialValue Value;
+    Value.Name = PString(Name);
+    Value.Texture = Texture;
+    SetMaterialValue(Handle, std::move(Value));
 }
 
 void PAssetManager::Reload(const PArray<PGuid>& Assets)
@@ -412,4 +413,18 @@ void PAssetManager::DestroyBuffers(const PMeshAsset& Asset)
         Device.DestroyBuffer(Buffer);
     }
     Device.DestroyBuffer(Asset.IndexBuffer);
+}
+
+void PAssetManager::SetMaterialValue(PMaterialAssetHandle Handle, PMaterialValue NewValue)
+{
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    for (PMaterialValue& Value : Asset.Values)
+    {
+        if (Value.Name == NewValue.Name)
+        {
+            Value = std::move(NewValue);
+            return;
+        }
+    }
+    Asset.Values.Add(std::move(NewValue));
 }

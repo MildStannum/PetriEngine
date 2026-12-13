@@ -10,10 +10,11 @@
 
 namespace
 {
-// The value can move from one to the other.
+// The value can move from one to the other. Textures always have their default.
 bool IsSameParameter(const PShaderParameter& A, const PShaderParameter& B)
 {
-    return A.Variable.BaseType == B.Variable.BaseType && A.Variable.Rows == B.Variable.Rows &&
+    return A.Kind != PShaderParameterKind::Texture && B.Kind != PShaderParameterKind::Texture &&
+           A.Variable.BaseType == B.Variable.BaseType && A.Variable.Rows == B.Variable.Rows &&
            A.Variable.Columns == B.Variable.Columns && A.Variable.Size == B.Variable.Size && A.Default == B.Default;
 }
 }
@@ -33,6 +34,12 @@ PShaderParameters::~PShaderParameters()
             Device.DestroyBuffer(State->Buffer);
         }
     }
+}
+
+void PShaderParameters::SetDefaultTextures(const uint32* Indices, int32 Count)
+{
+    PE_ASSERT(Count == DefaultTextureCount);
+    std::memcpy(DefaultTextures, Indices, sizeof(DefaultTextures));
 }
 
 uint32 PShaderParameters::GetIndex(PShaderHandle Shader, PCommandList& CommandList)
@@ -92,7 +99,7 @@ void PShaderParameters::SetValue(PShaderHandle Shader, PStringView Name, const d
         return;
     }
     const PShaderParameter* Parameter = PShaderParameterValues::Find(State.Parameters, Value->Name);
-    if (Parameter && PShaderParameterValues::HasMatchingCount(*Parameter, Value->Components))
+    if (Parameter && PShaderParameterValues::IsMatch(*Parameter, Value->Components))
     {
         PShaderParameterValues::Write(State.Values, Parameter->Variable, Value->Components);
         State.bChanged = true;
@@ -204,10 +211,15 @@ void PShaderParameters::UpdateLayout(PShaderState& State, const PShader& Shader)
 
 void PShaderParameters::ResetValue(PShaderState& State, const PShaderParameter& Parameter)
 {
+    if (Parameter.Kind == PShaderParameterKind::Texture)
+    {
+        const uint32 TextureIndex = DefaultTextures[static_cast<int32>(Parameter.DefaultTexture)];
+        PShaderParameterValues::WriteTexture(State.Values, Parameter.Variable, TextureIndex);
+        return;
+    }
     for (const PSetValue& Value : State.SetValues)
     {
-        if (Value.Name == Parameter.Variable.Name &&
-            PShaderParameterValues::HasMatchingCount(Parameter, Value.Components))
+        if (Value.Name == Parameter.Variable.Name && PShaderParameterValues::IsMatch(Parameter, Value.Components))
         {
             PShaderParameterValues::Write(State.Values, Parameter.Variable, Value.Components);
             return;

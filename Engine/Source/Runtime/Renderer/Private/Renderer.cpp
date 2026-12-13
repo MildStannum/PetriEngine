@@ -13,6 +13,8 @@
 #include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
 
+#include <iterator>
+
 namespace
 {
 // Matches PDrawConstants in Opaque.hlsl.
@@ -55,6 +57,14 @@ PRenderer::PRenderer(
     PipelineKey.VertexShader = ShaderLibrary.Load(VertexShader);
     PipelineKey.VertexLayout = PMeshAsset::GetVertexLayout();
     CreateObjectBuffer(InitialObjectCapacity);
+
+    // In the order of PShaderDefaultTexture. They are never imported again, so the indices stay the same.
+    const PGuid Textures[] = {PEngineAssets::WhiteTexture, PEngineAssets::BlackTexture, PEngineAssets::NormalTexture};
+    static_assert(std::size(Textures) == PShaderParameters::DefaultTextureCount);
+    for (int32 Index = 0; Index < PShaderParameters::DefaultTextureCount; ++Index)
+    {
+        DefaultTextures[Index] = GetTextureIndex(AssetManager.FindTexture(Textures[Index]));
+    }
 }
 
 PRenderer::~PRenderer()
@@ -67,6 +77,11 @@ PRenderer::~PRenderer()
             Device.DestroyBuffer(Material.Buffer);
         }
     }
+}
+
+const uint32* PRenderer::GetDefaultTextures() const
+{
+    return DefaultTextures;
 }
 
 void PRenderer::Extract(const PScene& Scene)
@@ -248,9 +263,17 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
     PRenderMaterial& Material = Materials[Index];
     if (!Material.bUsed)
     {
+        const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
         Material.bUsed = true;
-        Material.SurfaceIndex = FindOrAddSurface(AssetManager.GetMaterial(Handle).Surface);
+        Material.SurfaceIndex = FindOrAddSurface(Asset.Surface);
         UsedMaterials.Add(Handle);
+        for (const PMaterialValue& Value : Asset.Values)
+        {
+            if (Value.Texture.IsValid())
+            {
+                AssetManager.LoadTexture(Value.Texture);
+            }
+        }
     }
 }
 
@@ -287,8 +310,14 @@ void PRenderer::UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle)
     for (const PShaderParameter& Parameter : Reflection.Parameters)
     {
         const PMaterialValue* Value = FindValue(Asset, Parameter.Variable.Name);
-        const bool bMatches = Value && PShaderParameterValues::HasMatchingCount(Parameter, Value->Components);
+        const bool bMatches = Value && PShaderParameterValues::IsMatch(Parameter, Value->Components);
         MatchCount += bMatches ? 1 : 0;
+        if (Parameter.Kind == PShaderParameterKind::Texture)
+        {
+            const uint32 TextureIndex = FindTextureIndex(Parameter, Value);
+            PShaderParameterValues::WriteTexture(MaterialBytes, Parameter.Variable, TextureIndex);
+            continue;
+        }
         PShaderParameterValues::Write(
             MaterialBytes, Parameter.Variable, bMatches ? Value->Components : Parameter.Default);
     }
@@ -310,6 +339,17 @@ void PRenderer::UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle)
     }
     Material.ParameterIndex = MaterialBytes.IsEmpty() ? PDevice::InvalidDescriptorIndex
                                                       : Device.GetBuffer(Material.Buffer).GetConstantBufferIndex();
+}
+
+uint32 PRenderer::GetTextureIndex(PTextureAssetHandle Handle) const
+{
+    return Device.GetTexture(AssetManager.GetTexture(Handle).Texture).GetShaderResourceIndex();
+}
+
+uint32 PRenderer::FindTextureIndex(const PShaderParameter& Parameter, const PMaterialValue* Value) const
+{
+    const PTextureAssetHandle Texture = Value ? AssetManager.FindTexture(Value->Texture) : PTextureAssetHandle();
+    return Texture.IsValid() ? GetTextureIndex(Texture) : DefaultTextures[static_cast<int32>(Parameter.DefaultTexture)];
 }
 
 void PRenderer::ReportMismatches(PRenderMaterial& Material, const PMaterialAsset& Asset, const PShader& Shader) const

@@ -40,6 +40,8 @@ constexpr PGuid BoxMesh = {0x2c75e0a94b1d4f86, 0xb0e3476da8925c1f};
 constexpr PGuid OrangeStripes = {0x91d3f27c5e084ab6, 0x8a41c0d97be2356f};
 constexpr PGuid BlueStripes = {0x47ae86b10f3c4d29, 0xad5f13e8706bc942};
 constexpr PGuid Green = {0xe80b5c4d72914f03, 0x9c26d7fa31480be5};
+constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
+constexpr PGuid MissingTexture = {0xc27d914e0ba5436f, 0x8d3af61e7402b9d8};
 
 constexpr uint32 White = 0xFFFFFFFF;
 constexpr uint32 Black = 0xFF000000;
@@ -179,11 +181,11 @@ PMaterialAssetHandle CreateMaterial(PEngine& Engine, const PGuid& Guid, const ch
     return Engine.GetAssetManager().CreateMaterial(Info, Data);
 }
 
-void SpawnBox(PScene& Scene, const char* Name, float Y, const PMeshComponent& Component)
+void SpawnBox(PScene& Scene, const char* Name, const PVector3& Position, const PMeshComponent& Component)
 {
     const PEntityHandle Entity = Scene.CreateEntity(Name);
     PTransform Transform;
-    Transform.Translation = {0.0f, Y, -60.0f};
+    Transform.Translation = Position;
     Transform.Rotation = PQuaternion::MakeFromAxisAngle({0.0f, 0.0f, 1.0f}, 0.5f);
     Scene.SetTransform(Entity, Transform);
     Scene.AddComponent<PMeshComponent>(Entity, Component);
@@ -275,8 +277,19 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
         Engine, OrangeStripes, "OrangeStripes", {StripesSurface, {{"ColorA", {1.0, 0.35, 0.05}}, {"Count", {3.0}}}});
     MovingStripes = CreateMaterial(
         Engine, BlueStripes, "BlueStripes", {StripesSurface, {{"ColorA", {0.05, 0.3, 1.0}}, {"ColorB", {0.8}}}});
+
+    const char* StandardSurface = "/Engine/Shaders/Surfaces/Standard.hlsl";
+    const PGuid CheckerTexture = Engine.GetAssetManager().GetTexture(Checker).Guid;
+    CreateMaterial(Engine, Green, "Green", {StandardSurface, {{"BaseColor", {0.1, 0.6, 0.15, 1.0}}}});
     CreateMaterial(
-        Engine, Green, "Green", {"/Engine/Shaders/Surfaces/Standard.hlsl", {{"BaseColor", {0.1, 0.6, 0.15, 1.0}}}});
+        Engine,
+        CheckerMaterial,
+        "Checker",
+        {StandardSurface, {{"BaseColor", {1.0, 0.8, 0.3, 1.0}}, {"BaseColorTexture", {}, CheckerTexture}}});
+
+    // No asset has the GUID, so the engine logs an error and the box has no texture.
+    CreateMaterial(
+        Engine, MissingTexture, "MissingTexture", {StandardSurface, {{"BaseColorTexture", {}, PGuid{0, 1}}}});
 }
 
 void PSampleApplication::LoadScene(PEngine& Engine)
@@ -286,8 +299,13 @@ void PSampleApplication::LoadScene(PEngine& Engine)
     if (!PFileSystem::Exists(File))
     {
         Triangle = Scene.CreateEntity(TriangleName);
-        SpawnBox(Scene, "Orange Box", -130.0f, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
-        SpawnBox(Scene, "Blue Box", 130.0f, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
+        SpawnBox(Scene, "Orange Box", {0.0f, -130.0f, -60.0f}, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
+        SpawnBox(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
+        SpawnBox(
+            Scene,
+            "Checker Box",
+            {0.0f, 0.0f, -110.0f},
+            {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", MissingTexture}}});
         SpawnModels(Engine);
         return;
     }

@@ -17,6 +17,9 @@ class PShaderParameters
 public:
     static constexpr int32 MaxComponentCount = 16;
 
+    // Of PShaderDefaultTexture.
+    static constexpr int32 DefaultTextureCount = 3;
+
     // Both must outlive it.
     PShaderParameters(PDevice& InDevice, const PShaderLibrary& InShaderLibrary);
 
@@ -25,6 +28,10 @@ public:
 
     PShaderParameters(const PShaderParameters&) = delete;
     PShaderParameters& operator=(const PShaderParameters&) = delete;
+
+    // The indices of the default textures in the descriptor heap, in the order of PShaderDefaultTexture. Every texture
+    // parameter has one of them. Call it once, before the first shader compiles.
+    void SetDefaultTextures(const uint32* Indices, int32 Count);
 
     // The value for the draw constant named ParameterIndex. Uploads the values if they changed, so do not change them
     // between two calls in one frame. PDevice::InvalidDescriptorIndex if the shader has no parameters. Call it between
@@ -90,6 +97,7 @@ private:
 
     PDevice& Device;
     const PShaderLibrary& ShaderLibrary;
+    uint32 DefaultTextures[DefaultTextureCount] = {};
 
     // By PShaderHandle::Index.
     PArray<PUniquePtr<PShaderState>> States;

@@ -61,8 +61,12 @@ const PShaderParameter* PShaderParameterValues::Find(const PArray<PShaderParamet
     return nullptr;
 }
 
-bool PShaderParameterValues::HasMatchingCount(const PShaderParameter& Parameter, const PArray<double>& Components)
+bool PShaderParameterValues::IsMatch(const PShaderParameter& Parameter, const PArray<double>& Components)
 {
+    if (Parameter.Kind == PShaderParameterKind::Texture)
+    {
+        return Components.IsEmpty();
+    }
     return Components.Num() == 1 || Components.Num() == GetComponentCount(Parameter.Variable);
 }
 
@@ -82,6 +86,12 @@ void PShaderParameterValues::Write(
     }
 }
 
+void PShaderParameterValues::WriteTexture(PArray<uint8>& Bytes, const PShaderVariable& Variable, uint32 TextureIndex)
+{
+    PE_ASSERT(Variable.Offset + sizeof(TextureIndex) <= static_cast<uint32>(Bytes.Num()));
+    std::memcpy(Bytes.GetData() + Variable.Offset, &TextureIndex, sizeof(TextureIndex));
+}
+
 PString PShaderParameterValues::GetMismatch(
     const PArray<PShaderParameter>& Parameters,
     PStringView ShaderPath,
@@ -90,14 +100,17 @@ PString PShaderParameterValues::GetMismatch(
 {
     if (const PShaderParameter* Parameter = Find(Parameters, Name))
     {
-        return HasMatchingCount(*Parameter, Components)
-                   ? PString()
-                   : PString::Format(
-                         "The parameter '{}' of {} is a {}, so it cannot be set to {} numbers",
-                         Name,
-                         ShaderPath,
-                         Parameter->Variable.TypeName,
-                         Components.Num());
+        if (IsMatch(*Parameter, Components))
+        {
+            return {};
+        }
+        const bool bTexture = Parameter->Kind == PShaderParameterKind::Texture;
+        return PString::Format(
+            "The parameter '{}' of {} is a {}, so it cannot be set to {}",
+            Name,
+            ShaderPath,
+            bTexture ? PString("texture") : Parameter->Variable.TypeName,
+            Components.IsEmpty() ? PString("a texture") : PString::Format("{} numbers", Components.Num()));
     }
 
     PArray<PString> Names;

@@ -11,8 +11,11 @@ struct PMaterialValue
     // Of a parameter of the surface.
     PString Name;
 
-    // One number for each component of the parameter, or one for all of them.
+    // One number for each component of the parameter, or one for all of them. Empty for a texture.
     PArray<double> Components;
+
+    // The asset for a texture parameter.
+    PGuid Texture;
 };
 
 // What a material file will hold.

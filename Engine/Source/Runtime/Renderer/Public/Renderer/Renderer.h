@@ -2,12 +2,14 @@
 
 #include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
+#include "Asset/TextureAsset.h"
 #include "Core/Containers/Array.h"
 #include "Core/Containers/Map.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "RenderCore/ShaderParameters.h"
 #include "Renderer/ObjectData.h"
 #include "RHI/Buffer.h"
 
@@ -35,8 +37,11 @@ public:
     PRenderer(const PRenderer&) = delete;
     PRenderer& operator=(const PRenderer&) = delete;
 
-    // Copies what the frame draws from the scene, and loads the meshes and the surface shaders that are not loaded yet.
-    // Call it before PDevice::BeginFrame().
+    // The indices of the engine textures in the descriptor heap, for PShaderParameters::SetDefaultTextures().
+    const uint32* GetDefaultTextures() const;
+
+    // Copies what the frame draws from the scene, and loads the meshes, the textures and the surface shaders that are
+    // not loaded yet. Call it before PDevice::BeginFrame().
     void Extract(const PScene& Scene);
 
     // Records the copies of the object buffer and of the parameters that changed. Call it before the passes run.
@@ -95,12 +100,16 @@ private:
 
     PMaterialAssetHandle FindMaterial(const PMeshComponent& Component, const PString& Slot) const;
 
-    // Adds the material to the ones of the frame.
+    // Adds the material to the ones of the frame, and loads its textures.
     void UseMaterial(PMaterialAssetHandle Handle);
 
     // Loads the shader at the first call for the path.
     int32 FindOrAddSurface(const PString& VirtualPath);
     void UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle);
+    uint32 GetTextureIndex(PTextureAssetHandle Handle) const;
+
+    // The default of the parameter if there is no value or its texture is not loaded.
+    uint32 FindTextureIndex(const PShaderParameter& Parameter, const PMaterialValue* Value) const;
     void ReportMismatches(PRenderMaterial& Material, const PMaterialAsset& Asset, const PShader& Shader) const;
     void UpdatePipelines(const PRenderGraphContext& Context);
 
@@ -108,6 +117,7 @@ private:
     PShaderLibrary& ShaderLibrary;
     PPipelineCache& PipelineCache;
     PAssetManager& AssetManager;
+    uint32 DefaultTextures[PShaderParameters::DefaultTextureCount] = {};
 
     // Without the pixel shader, which the surface gives.
     PGraphicsPipelineKey PipelineKey;

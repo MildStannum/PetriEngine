@@ -50,6 +50,9 @@ public:
     // Do not call it while a frame is recorded.
     void SetMaterialValue(PMaterialAssetHandle Handle, PStringView Name, const double* Components, int32 Count);
 
+    // The same for a texture parameter.
+    void SetMaterialTexture(PMaterialAssetHandle Handle, PStringView Name, const PGuid& Texture);
+
     // Loads again the loaded assets among these. The handles stay the same. Keeps the old one if it fails.
     // Do not call it while a frame is recorded.
     void Reload(const PArray<PGuid>& Assets);
@@ -110,6 +113,8 @@ private:
     PMeshAsset MakeMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data);
     PMeshAssetHandle AddMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data);
     void DestroyBuffers(const PMeshAsset& Asset);
+
+    void SetMaterialValue(PMaterialAssetHandle Handle, PMaterialValue NewValue);
 
     PDevice& Device;
     PAssetRegistry& Registry;

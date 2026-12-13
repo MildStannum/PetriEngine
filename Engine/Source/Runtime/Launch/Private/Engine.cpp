@@ -121,6 +121,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     AssetWatcher = PUniquePtr<PAssetWatcher>::Make(
         *JobQueue, *AssetImportManager, *AssetRegistry, *AssetManager, ContentDirectories);
     Renderer = PUniquePtr<PRenderer>::Make(*Device, *ShaderLibrary, *PipelineCache, *AssetManager);
+    ShaderParameters->SetDefaultTextures(Renderer->GetDefaultTextures(), PShaderParameters::DefaultTextureCount);
 
     PSceneComponents::Register();
     Scene = PUniquePtr<PScene>::Make();

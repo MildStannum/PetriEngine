@@ -63,6 +63,19 @@ enum class PShaderParameterKind : uint8
 
     // PE_PARAMETER_COLOR
     Color,
+
+    // PE_PARAMETER_TEXTURE. The variable is a uint, the index of a texture in the descriptor heap.
+    Texture,
+};
+
+// The engine textures for texture parameters that are not set.
+enum class PShaderDefaultTexture : uint8
+{
+    White,
+    Black,
+
+    // A flat normal map.
+    Normal,
 };
 
 // Declared with ShaderParameters.hlsl.
@@ -72,8 +85,11 @@ struct PShaderParameter
     PShaderVariable Variable;
     PShaderParameterKind Kind = PShaderParameterKind::Value;
 
-    // One per component of the variable.
+    // One per component of the variable. Means nothing for Texture.
     PArray<double> Default;
+
+    // Only for Texture.
+    PShaderDefaultTexture DefaultTexture = PShaderDefaultTexture::White;
 
     // Only for Range.
     double Min = 0.0;
