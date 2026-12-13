@@ -32,10 +32,13 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
     const PObjectData Object = LoadObjectData(ObjectBufferIndex, ObjectIndex);
     const float4 WorldPosition = mul(float4(Vertex.Position, 1.0), Object.ObjectToWorld);
 
+    // A file can have a normal of zero.
+    const float3 WorldNormal = mul(Vertex.Normal, (float3x3)Object.NormalToWorld);
+
     PVertexOutput Output;
     Output.Position = mul(WorldPosition, View.WorldToClip);
     Output.WorldPosition = WorldPosition.xyz;
-    Output.WorldNormal = normalize(mul(Vertex.Normal, (float3x3)Object.NormalToWorld));
+    Output.WorldNormal = WorldNormal / max(length(WorldNormal), 1e-8);
     Output.WorldTangent = TransformTangent(Vertex.Tangent, Object.ObjectToWorld);
     Output.TexCoord = Vertex.TexCoord;
     Output.Color = Vertex.Color;
