@@ -53,6 +53,10 @@ public:
     // Of the last Extract().
     int32 GetObjectCount() const;
 
+    // The pixel shader with the surface file, whose parameters the materials of the surface set. nullptr if the last
+    // Extract() did not use the surface. SurfacePath is virtual.
+    const PShader* FindSurfaceShader(const PString& SurfacePath) const;
+
     // Whether a surface file is compiled into the shader. Its parameters come from materials.
     static bool IsSurfaceShader(const PShaderDesc& Desc);
 

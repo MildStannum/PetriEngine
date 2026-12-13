@@ -195,6 +195,13 @@ int32 PRenderer::GetObjectCount() const
     return ObjectData.Num();
 }
 
+const PShader* PRenderer::FindSurfaceShader(const PString& SurfacePath) const
+{
+    const int32* Index = SurfaceIndices.Find(SurfacePath);
+    const bool bLoaded = Index && Surfaces[*Index].bShaderLoaded;
+    return bLoaded ? &ShaderLibrary.GetShader(Surfaces[*Index].PixelShader) : nullptr;
+}
+
 bool PRenderer::IsSurfaceShader(const PShaderDesc& Desc)
 {
     for (const PShaderDefine& Define : Desc.Defines)

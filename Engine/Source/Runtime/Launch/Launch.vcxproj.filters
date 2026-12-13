@@ -21,9 +21,21 @@
     <ClCompile Include="Private\FreeCamera.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\MaterialWindow.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\ParameterWidget.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\DebugUi.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\MaterialWindow.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\ParameterWidget.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\SettingKeys.h">

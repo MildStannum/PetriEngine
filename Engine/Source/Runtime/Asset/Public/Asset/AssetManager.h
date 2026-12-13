@@ -56,6 +56,13 @@ public:
     // The same for a texture parameter.
     void SetMaterialTexture(PMaterialAssetHandle Handle, PStringView Name, const PGuid& Texture);
 
+    // Removes the value, so that the parameter has the default of the surface. Does nothing if there is no such value.
+    // Do not call it while a frame is recorded.
+    void RemoveMaterialValue(PMaterialAssetHandle Handle, PStringView Name);
+
+    // Replaces the material file with the current values. Fails if the material was made by code.
+    PResult<void> SaveMaterial(PMaterialAssetHandle Handle) const;
+
     // Loads again the loaded assets among these. The handles stay the same. Keeps the old one if it fails.
     // Also looks again for the assets that loaded assets refer to but that were not registered.
     // Do not call it while a frame is recorded.

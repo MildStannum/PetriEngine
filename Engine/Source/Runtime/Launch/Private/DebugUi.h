@@ -1,10 +1,11 @@
 #pragma once
 
 #include "Core/CoreTypes.h"
+#include "MaterialWindow.h"
 
 class PEngine;
 
-// The "Engine" window, with the frame time and the settings of the engine.
+// The "Engine" window, with the frame time and the settings of the engine, and the windows it opens.
 class PDebugUi
 {
 public:
@@ -35,6 +36,8 @@ private:
     double FrameSeconds = 0.0;
     double PeriodSeconds = 0.0;
     int32 PeriodFrameCount = 0;
+
+    PMaterialWindow MaterialWindow;
 
     bool bVSync;
     bool bGpuBasedValidation;

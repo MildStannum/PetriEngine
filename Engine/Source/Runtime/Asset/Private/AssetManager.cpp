@@ -4,6 +4,10 @@
 #include "Asset/AssetLog.h"
 #include "Asset/AssetRegistry.h"
 #include "Core/Assert.h"
+#include "Core/Misc/Json.h"
+#include "Core/Misc/Path.h"
+#include "Core/Misc/Paths.h"
+#include "Core/Platform/FileSystem.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 
@@ -204,8 +208,49 @@ void PAssetManager::SetMaterialTexture(PMaterialAssetHandle Handle, PStringView 
     PE_ASSERT(Texture.IsValid());
     PMaterialValue Value;
     Value.Name = PString(Name);
-    Value.Texture.Guid = Texture;
+    Value.Texture = Registry.MakeReference(Texture);
     SetMaterialValue(Handle, std::move(Value));
+}
+
+void PAssetManager::RemoveMaterialValue(PMaterialAssetHandle Handle, PStringView Name)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    PArray<PMaterialValue>& Values = Materials.Get(Handle).Values;
+    for (int32 Index = 0; Index < Values.Num(); ++Index)
+    {
+        if (Values[Index].Name == Name)
+        {
+            Values.RemoveAt(Index);
+            return;
+        }
+    }
+}
+
+PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle) const
+{
+    const PMaterialAsset& Asset = Materials.Get(Handle);
+    const PAssetInfo* Info = Registry.Find(Asset.Guid);
+    if (!Info || Info->SourcePath.IsEmpty())
+    {
+        return PError{PString::Format("The material {} has no file", Asset.Guid.ToString())};
+    }
+    const PResult<PPath> File = PPaths::ToRealPath(Info->SourcePath);
+    if (!File.IsOk())
+    {
+        return PError{File.GetError()};
+    }
+
+    PMaterialData Data = {Asset.Surface, Asset.Values};
+    for (PMaterialValue& Value : Data.Values)
+    {
+        // The texture may have another path since the material was loaded.
+        if (Registry.Find(Value.Texture.Guid))
+        {
+            Value.Texture = Registry.MakeReference(Value.Texture.Guid);
+        }
+    }
+    const PString Text = PJson::Write(Data.ToJson());
+    return PFileSystem::WriteBytesAtomic(File.GetValue(), Text.CStr(), static_cast<uint64>(Text.Length()));
 }
 
 void PAssetManager::Reload(const PArray<PGuid>& Assets)
