@@ -39,4 +39,7 @@ private:
     PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;
     bool bUploaded = false;
+
+    // Saving would replace the file that could not be read.
+    bool bSceneLoadFailed = false;
 };

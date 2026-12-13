@@ -217,6 +217,7 @@ void PSampleApplication::LoadScene(PEngine& Engine)
     if (!Roots.IsOk())
     {
         PE_LOG(LogSample, Error, "Failed to load the scene: {}", Roots.GetError());
+        bSceneLoadFailed = true;
         return;
     }
     for (const PEntityHandle Root : Roots.GetValue())
@@ -266,10 +267,12 @@ void PSampleApplication::ShowUi(PEngine& Engine)
         const PVector3 Position = Engine.GetScene().GetTransform(Camera).Translation;
         ImGui::Text(
             "Camera: (%.0f, %.0f, %.0f)  %.0f cm/s", Position.X, Position.Y, Position.Z, FreeCamera.GetMoveSpeed());
+        ImGui::BeginDisabled(bSceneLoadFailed);
         if (ImGui::Button("Save Scene"))
         {
             SaveScene(Engine);
         }
+        ImGui::EndDisabled();
         ImGui::TextUnformatted("한글 글자가 보입니다.");
         ImGui::InputText("Input", Input, sizeof(Input));
         const ImVec2 Min = ImGui::GetCursorScreenPos();
