@@ -20,6 +20,9 @@ struct PShaderDefine
     // May be empty.
     PString Value;
 
+    // Such as " [NAME=VALUE]", for messages that must tell the variants of a shader apart. Empty without defines.
+    static PString GetText(const PArray<PShaderDefine>& Defines);
+
     friend bool operator==(const PShaderDefine&, const PShaderDefine&) = default;
 };
 

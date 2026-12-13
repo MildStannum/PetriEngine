@@ -321,9 +321,13 @@ void PRenderer::ReportMismatches(PRenderMaterial& Material, const PMaterialAsset
     }
     for (const PMaterialValue& Value : Asset.Values)
     {
+        if (Material.ReportedNames.Contains(Value.Name))
+        {
+            continue;
+        }
         const PString Mismatch = PShaderParameterValues::GetMismatch(
             Shader.GetReflection().Parameters, Asset.Surface, Value.Name, Value.Components);
-        if (!Mismatch.IsEmpty() && !Material.ReportedNames.Contains(Value.Name))
+        if (!Mismatch.IsEmpty())
         {
             Material.ReportedNames.Add(Value.Name);
             PE_LOG(LogRenderer, Warning, "The material {}: {}", Asset.Guid.ToString(), Mismatch);

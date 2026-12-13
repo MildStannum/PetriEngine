@@ -49,12 +49,7 @@ uint64 PShaderDesc::GetHash() const
 
 PString PShaderDesc::GetDefineText() const
 {
-    PString Text;
-    for (const PShaderDefine& Define : Defines)
-    {
-        Text += PString::Format(" [{}={}]", Define.Name, Define.Value);
-    }
-    return Text;
+    return PShaderDefine::GetText(Defines);
 }
 
 PShader::PShader(const PShaderDesc& InDesc) : Desc(InDesc)
@@ -319,9 +314,10 @@ PShaderLibrary::PCompileResult PShaderLibrary::Compile(PShaderHandle Handle, con
             PE_LOG(
                 LogShader,
                 Warning,
-                "Read {} ({}) from the cache, with warnings:\n{}",
+                "Read {} ({}){} from the cache, with warnings:\n{}",
                 Desc.VirtualPath,
                 Desc.EntryPoint,
+                PShaderDefine::GetText(Desc.Defines),
                 Cached.Warnings);
         }
         PCompiledShader Shader{

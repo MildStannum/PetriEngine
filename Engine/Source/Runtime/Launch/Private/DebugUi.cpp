@@ -724,6 +724,11 @@ void PDebugUi::DrawAssets(PEngine& Engine)
                 const PMeshAsset& Asset = Manager.GetMesh(Mesh);
                 ImGui::Text("%d vertices %d triangles", Asset.VertexCount, Asset.IndexCount / 3);
             }
+            const PMaterialAssetHandle Material = Manager.FindMaterial(Info.Guid);
+            if (Material.IsValid())
+            {
+                ImGui::TextUnformatted(Manager.GetMaterial(Material).Surface.CStr());
+            }
         }
         ImGui::EndTable();
     }

@@ -684,6 +684,16 @@ PResult<PCompiledShader> CompileSource(const PShaderCompileDesc& Desc, const PSt
 }
 }
 
+PString PShaderDefine::GetText(const PArray<PShaderDefine>& Defines)
+{
+    PString Text;
+    for (const PShaderDefine& Define : Defines)
+    {
+        Text += PString::Format(" [{}={}]", Define.Name, Define.Value);
+    }
+    return Text;
+}
+
 PShaderCompiler::PShaderCompiler()
 {
     PComPtr<IDxcVersionInfo3> Info;
@@ -703,21 +713,22 @@ PResult<PCompiledShader> PShaderCompiler::Compile(const PShaderCompileDesc& Desc
     const PResult<PString> Source = LoadMainSource(Desc);
     PResult<PCompiledShader> Shader = Source.IsOk() ? CompileSource(Desc, Source.GetValue())
                                                     : PResult<PCompiledShader>(PError{Source.GetError()});
+    const PString Name = PString::Format(
+        "{} ({}){}", Desc.VirtualPath, Desc.EntryPoint, PShaderDefine::GetText(Desc.Defines));
     if (!Shader.IsOk())
     {
-        PE_LOG(
-            LogShader, Error, "Failed to compile {} ({}):\n{}", Desc.VirtualPath, Desc.EntryPoint, Shader.GetError());
+        PE_LOG(LogShader, Error, "Failed to compile {}:\n{}", Name, Shader.GetError());
         return Shader;
     }
 
     const PString& Warnings = Shader.GetValue().Warnings;
     if (!Warnings.IsEmpty())
     {
-        PE_LOG(LogShader, Warning, "Compiled {} ({}) with warnings:\n{}", Desc.VirtualPath, Desc.EntryPoint, Warnings);
+        PE_LOG(LogShader, Warning, "Compiled {} with warnings:\n{}", Name, Warnings);
     }
     else
     {
-        PE_LOG(LogShader, Verbose, "Compiled {} ({})", Desc.VirtualPath, Desc.EntryPoint);
+        PE_LOG(LogShader, Verbose, "Compiled {}", Name);
     }
     return Shader;
 }

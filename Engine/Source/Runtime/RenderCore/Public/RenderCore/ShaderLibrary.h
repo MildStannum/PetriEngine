@@ -19,7 +19,7 @@ struct PShaderDesc
     PShaderStage Stage = PShaderStage::Vertex;
     PArray<PShaderDefine> Defines;
 
-    // Such as " [NAME=VALUE]", for messages that must tell the variants of a shader apart. Empty without defines.
+    // See PShaderDefine::GetText().
     PString GetDefineText() const;
 
     uint64 GetHash() const;
