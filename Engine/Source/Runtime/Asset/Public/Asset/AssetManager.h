@@ -61,7 +61,11 @@ public:
     void RemoveMaterialValue(PMaterialAssetHandle Handle, PStringView Name);
 
     // Replaces the material file with the current values. Fails if the material was made by code.
-    PResult<void> SaveMaterial(PMaterialAssetHandle Handle) const;
+    // The values stay when the import of the new file loads the material again, even if they changed since.
+    PResult<void> SaveMaterial(PMaterialAssetHandle Handle);
+
+    // Loads the values of the material file again.
+    void RevertMaterial(PMaterialAssetHandle Handle);
 
     // Loads again the loaded assets among these. The handles stay the same. Keeps the old one if it fails.
     // Also looks again for the assets that loaded assets refer to but that were not registered.

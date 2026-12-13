@@ -226,9 +226,9 @@ void PAssetManager::RemoveMaterialValue(PMaterialAssetHandle Handle, PStringView
     }
 }
 
-PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle) const
+PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
 {
-    const PMaterialAsset& Asset = Materials.Get(Handle);
+    PMaterialAsset& Asset = Materials.Get(Handle);
     const PAssetInfo* Info = Registry.Find(Asset.Guid);
     if (!Info || Info->SourcePath.IsEmpty())
     {
@@ -249,8 +249,23 @@ PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle) const
             Value.Texture = Registry.MakeReference(Value.Texture.Guid);
         }
     }
-    const PString Text = PJson::Write(Data.ToJson());
-    return PFileSystem::WriteBytesAtomic(File.GetValue(), Text.CStr(), static_cast<uint64>(Text.Length()));
+    PString Text = PJson::Write(Data.ToJson());
+    const PResult<void> Written = PFileSystem::WriteBytesAtomic(
+        File.GetValue(), Text.CStr(), static_cast<uint64>(Text.Length()));
+    if (Written.IsOk())
+    {
+        Asset.SavedText = std::move(Text);
+    }
+    return Written;
+}
+
+void PAssetManager::RevertMaterial(PMaterialAssetHandle Handle)
+{
+    PMaterialAsset& Asset = Materials.Get(Handle);
+
+    // It is still there if the saved file was the same as before, because then nothing was imported.
+    Asset.SavedText = PString();
+    Reload({Asset.Guid});
 }
 
 void PAssetManager::Reload(const PArray<PGuid>& Assets)
@@ -465,6 +480,13 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
         return PError{Data.GetError()};
     }
     PMaterialAsset& Asset = Materials.Get(Handle);
+    const PString SavedText = std::move(Asset.SavedText);
+    Asset.SavedText = PString();
+    if (!SavedText.IsEmpty() && PJson::Write(Data.GetValue().ToJson()) == SavedText)
+    {
+        // The file is the one that SaveMaterial() wrote. Keep the changes since then.
+        return {};
+    }
     Asset.Surface = std::move(Data.GetValue().Surface);
     Asset.Values = std::move(Data.GetValue().Values);
     ++Asset.Revision;

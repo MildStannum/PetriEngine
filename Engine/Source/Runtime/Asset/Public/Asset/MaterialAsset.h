@@ -18,6 +18,9 @@ struct PMaterialAsset
 
     // Grows each time the material is loaded again.
     uint32 Revision = 0;
+
+    // What PAssetManager::SaveMaterial() wrote, until it is loaded again. Empty if nothing was saved since.
+    PString SavedText;
 };
 
 using PMaterialAssetHandle = PHandle<PMaterialAsset>;

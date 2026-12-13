@@ -132,7 +132,7 @@ void PMaterialWindow::DrawButtons(PAssetManager& Manager, PMaterialAssetHandle H
     ImGui::SameLine();
     if (ImGui::Button("Revert"))
     {
-        Manager.Reload({Asset.Guid});
+        Manager.RevertMaterial(Handle);
     }
     ImGui::EndDisabled();
     if (!bHasFile)
