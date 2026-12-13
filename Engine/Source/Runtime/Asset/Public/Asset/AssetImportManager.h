@@ -35,9 +35,11 @@ struct PPreparedImports
 // What changed when prepared imports were committed.
 struct PImportChanges
 {
-    // The .pmeta files of the sources that were imported, added or removed. The removed ones come first, so that the
-    // GUIDs of a moved source are free again.
-    PArray<PPath> MetaFiles;
+    // The .pmeta files of the sources that are gone. One may still exist, if only the case of the name changed.
+    PArray<PPath> RemovedMetaFiles;
+
+    // The .pmeta files of the sources that were imported or added.
+    PArray<PPath> ChangedMetaFiles;
 
     // The assets that have other bytes than before or are gone.
     PArray<PGuid> Assets;

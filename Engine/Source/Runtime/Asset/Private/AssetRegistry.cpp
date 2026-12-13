@@ -20,49 +20,127 @@ PPath GetSourceFile(const PPath& MetaFile)
 
 void PAssetRegistry::ScanDirectory(const PPath& Directory)
 {
-    for (const PPath& MetaFile : PFileSystem::FindFiles(Directory, PAssetMeta::FileExtension))
+    const PArray<PPath> MetaFiles = PFileSystem::FindFiles(Directory, PAssetMeta::FileExtension);
+    for (const PPath& MetaFile : MetaFiles)
     {
-        RegisterMetaFile(MetaFile);
+        if (!PFileSystem::Exists(GetSourceFile(MetaFile)))
+        {
+            PE_LOG(LogAsset, Warning, "{}: The source file does not exist", MetaFile);
+        }
     }
+    UpdateSources({}, MetaFiles);
 }
 
-void PAssetRegistry::UpdateSource(const PPath& MetaFile)
+void PAssetRegistry::UpdateSources(const PArray<PPath>& RemovedMetaFiles, const PArray<PPath>& ChangedMetaFiles)
 {
-    const PPath SourceFile = GetSourceFile(MetaFile);
-    const PResult<PString> SourcePath = PPaths::ToVirtualPath(SourceFile);
-    if (SourcePath.IsOk())
+    const PArray<PRejectedMetaFile> OldRejected = std::exchange(RejectedMetaFiles, {});
+
+    // The rejected ones come last, so that they do not take the GUIDs of the others.
+    PArray<PPath> MetaFiles = ChangedMetaFiles;
+    for (const PRejectedMetaFile& Rejected : OldRejected)
     {
-        RemoveSource(SourcePath.GetValue());
+        if (!RemovedMetaFiles.Contains(Rejected.Path) && !MetaFiles.Contains(Rejected.Path))
+        {
+            MetaFiles.Add(Rejected.Path);
+        }
     }
-    if (PFileSystem::Exists(SourceFile) && PFileSystem::Exists(MetaFile))
+    if (RemovedMetaFiles.IsEmpty() && MetaFiles.IsEmpty())
     {
-        RegisterMetaFile(MetaFile);
+        return;
+    }
+
+    PArray<PString> OldSources;
+    for (const PPath& MetaFile : RemovedMetaFiles)
+    {
+        const PResult<PString> SourcePath = PPaths::ToVirtualPath(GetSourceFile(MetaFile));
+        if (SourcePath.IsOk())
+        {
+            OldSources.Add(SourcePath.GetValue());
+        }
+    }
+
+    struct PNewSource
+    {
+        PPath MetaFile;
+        PString SourcePath;
+        PAssetMeta Meta;
+    };
+    PArray<PNewSource> NewSources;
+    for (const PPath& MetaFile : MetaFiles)
+    {
+        const PPath SourceFile = GetSourceFile(MetaFile);
+        const PResult<PString> SourcePath = PPaths::ToVirtualPath(SourceFile);
+        if (!SourcePath.IsOk())
+        {
+            PE_LOG(LogAsset, Error, "{}", SourcePath.GetError());
+            continue;
+        }
+        if (PFileSystem::Exists(SourceFile) && PFileSystem::Exists(MetaFile))
+        {
+            PResult<PAssetMeta> Meta = PAssetMeta::Load(MetaFile);
+            if (!Meta.IsOk())
+            {
+                RejectedMetaFiles.Add({MetaFile, {Meta.GetError()}});
+                continue;
+            }
+            NewSources.Add({MetaFile, SourcePath.GetValue(), std::move(Meta.GetValue())});
+        }
+        OldSources.Add(SourcePath.GetValue());
+    }
+
+    RemoveSources(OldSources);
+    for (const PNewSource& Source : NewSources)
+    {
+        PArray<PString> Errors;
+        for (const PAssetMetaEntry& Entry : Source.Meta.Assets)
+        {
+            if (Entry.bMissing)
+            {
+                continue;
+            }
+            PAssetInfo Info;
+            Info.Guid = Entry.Guid;
+            Info.Type = Entry.Type;
+            Info.Name = Entry.Name;
+            Info.VirtualPath = MakeVirtualPath(Source.SourcePath, Entry.Type, Entry.Name);
+            Info.SourcePath = Source.SourcePath;
+            const PResult<void> Added = Add(Info);
+            if (!Added.IsOk())
+            {
+                Errors.Add(Added.GetError());
+            }
+        }
+        if (!Errors.IsEmpty())
+        {
+            RejectedMetaFiles.Add({Source.MetaFile, std::move(Errors)});
+        }
+    }
+
+    PArray<PString> LoggedErrors;
+    for (const PRejectedMetaFile& Rejected : OldRejected)
+    {
+        LoggedErrors.Append(Rejected.Errors);
+    }
+    for (const PRejectedMetaFile& Rejected : RejectedMetaFiles)
+    {
+        for (const PString& Error : Rejected.Errors)
+        {
+            if (!LoggedErrors.Contains(Error))
+            {
+                PE_LOG(LogAsset, Error, "{}", Error);
+            }
+        }
     }
 }
 
 bool PAssetRegistry::Register(const PAssetInfo& Info)
 {
-    PE_ASSERT(Info.Guid.IsValid() && !Info.Type.IsNone() && !Info.VirtualPath.IsEmpty());
-    if (const PAssetInfo* Existing = Find(Info.Guid))
+    const PResult<void> Added = Add(Info);
+    if (!Added.IsOk())
     {
-        PE_LOG(
-            LogAsset,
-            Error,
-            "Skipped {}: {} already has the GUID {}",
-            Info.VirtualPath,
-            Existing->VirtualPath,
-            Info.Guid.ToString());
-        return false;
+        PE_LOG(LogAsset, Error, "{}", Added.GetError());
     }
-    if (FindByPath(Info.VirtualPath))
-    {
-        PE_LOG(LogAsset, Error, "Skipped {}: Another asset already has this path", Info.VirtualPath);
-        return false;
-    }
-    const int32 Index = Assets.Add(Info);
-    GuidToIndex.Add(Info.Guid, Index);
-    PathToIndex.Add(Info.VirtualPath, Index);
-    return true;
+    return Added.IsOk();
 }
 
 const PAssetInfo* PAssetRegistry::Find(const PGuid& Guid) const
@@ -131,51 +209,32 @@ PString PAssetRegistry::MakeVirtualPath(PStringView SourcePath, PName Type, PStr
     return PString::Format("{}:{}/{}", SourcePath, Type, Name);
 }
 
-void PAssetRegistry::RegisterMetaFile(const PPath& MetaFile)
+PResult<void> PAssetRegistry::Add(const PAssetInfo& Info)
 {
-    const PPath SourceFile = GetSourceFile(MetaFile);
-    const PResult<PString> SourcePath = PPaths::ToVirtualPath(SourceFile);
-    if (!SourcePath.IsOk())
+    PE_ASSERT(Info.Guid.IsValid() && !Info.Type.IsNone() && !Info.VirtualPath.IsEmpty());
+    if (const PAssetInfo* Existing = Find(Info.Guid))
     {
-        PE_LOG(LogAsset, Error, "{}", SourcePath.GetError());
-        return;
+        return PError{PString::Format(
+            "Skipped {}: {} already has the GUID {}", Info.VirtualPath, Existing->VirtualPath, Info.Guid.ToString())};
     }
-    if (!PFileSystem::Exists(SourceFile))
+    if (FindByPath(Info.VirtualPath))
     {
-        PE_LOG(LogAsset, Warning, "{}: The source file does not exist", MetaFile);
-        return;
+        return PError{PString::Format("Skipped {}: Another asset already has this path", Info.VirtualPath)};
     }
-    const PResult<PAssetMeta> Meta = PAssetMeta::Load(MetaFile);
-    if (!Meta.IsOk())
-    {
-        PE_LOG(LogAsset, Error, "{}", Meta.GetError());
-        return;
-    }
-
-    for (const PAssetMetaEntry& Entry : Meta.GetValue().Assets)
-    {
-        if (Entry.bMissing)
-        {
-            continue;
-        }
-        PAssetInfo Info;
-        Info.Guid = Entry.Guid;
-        Info.Type = Entry.Type;
-        Info.Name = Entry.Name;
-        Info.VirtualPath = MakeVirtualPath(SourcePath.GetValue(), Entry.Type, Entry.Name);
-        Info.SourcePath = SourcePath.GetValue();
-        Register(Info);
-    }
+    const int32 Index = Assets.Add(Info);
+    GuidToIndex.Add(Info.Guid, Index);
+    PathToIndex.Add(Info.VirtualPath, Index);
+    return {};
 }
 
-void PAssetRegistry::RemoveSource(const PString& SourcePath)
+void PAssetRegistry::RemoveSources(const PArray<PString>& SourcePaths)
 {
     const PArray<PAssetInfo> OldAssets = std::exchange(Assets, {});
     GuidToIndex.Clear();
     PathToIndex.Clear();
     for (const PAssetInfo& Info : OldAssets)
     {
-        if (Info.SourcePath != SourcePath)
+        if (!SourcePaths.Contains(Info.SourcePath))
         {
             Register(Info);
         }

@@ -7,6 +7,7 @@
 #include "Core/Misc/Guid.h"
 #include "Core/Misc/Name.h"
 #include "Core/Misc/Path.h"
+#include "Core/Result.h"
 
 struct PAssetInfo
 {
@@ -29,7 +30,7 @@ struct PAssetReference
 };
 
 // Knows every asset of the engine and the project by GUID and by virtual path.
-// Not thread-safe. Pointers it returns are valid until an asset is registered or UpdateSource() is called.
+// Not thread-safe. Pointers it returns are valid until an asset is registered or UpdateSources() is called.
 class PAssetRegistry
 {
 public:
@@ -37,9 +38,10 @@ public:
     // The directory must be inside the engine or the project directory.
     void ScanDirectory(const PPath& Directory);
 
-    // Replaces the assets of the source of this .pmeta with the ones the file lists now. Removes them if the source or
-    // the .pmeta is gone.
-    void UpdateSource(const PPath& MetaFile);
+    // Replaces the assets of the sources of these .pmeta files with the ones the files list now. Removes all old assets
+    // before it adds any, so that GUIDs and paths can move between the sources. Keeps the old assets of a file that
+    // cannot be read. Also tries again the files that were rejected before. Each error is logged once.
+    void UpdateSources(const PArray<PPath>& RemovedMetaFiles, const PArray<PPath>& ChangedMetaFiles);
 
     // For assets made by code. Returns false and logs an error if the GUID or the virtual path is already registered.
     bool Register(const PAssetInfo& Info);
@@ -62,12 +64,23 @@ public:
     static PString MakeVirtualPath(PStringView SourcePath, PName Type, PStringView Name);
 
 private:
-    void RegisterMetaFile(const PPath& MetaFile);
-    void RemoveSource(const PString& SourcePath);
+    // A .pmeta that could not be read, or has an asset whose GUID or virtual path another asset has.
+    struct PRejectedMetaFile
+    {
+        PPath Path;
+        PArray<PString> Errors;
+    };
+
+    // Fails if the GUID or the virtual path is already registered.
+    PResult<void> Add(const PAssetInfo& Info);
+
+    void RemoveSources(const PArray<PString>& SourcePaths);
 
     PArray<PAssetInfo> Assets;
 
     // Indices into Assets.
     PMap<PGuid, int32> GuidToIndex;
     PMap<PString, int32> PathToIndex;
+
+    PArray<PRejectedMetaFile> RejectedMetaFiles;
 };

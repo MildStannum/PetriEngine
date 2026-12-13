@@ -93,16 +93,27 @@ void PAssetWatcher::FinishImport()
         }
     }
     bImporting = false;
+
+    // A source can move from one directory to another.
+    PArray<PPath> RemovedMetaFiles;
+    PArray<PPath> ChangedMetaFiles;
+    PArray<PGuid> Assets;
     for (const PUniquePtr<PPreparedImports>& Imports : Prepared)
     {
         const PImportChanges Changes = ImportManager.Commit(*Imports);
-        for (const PPath& MetaFile : Changes.MetaFiles)
+        RemovedMetaFiles.Append(Changes.RemovedMetaFiles);
+        ChangedMetaFiles.Append(Changes.ChangedMetaFiles);
+        for (const PGuid& Guid : Changes.Assets)
         {
-            Registry.UpdateSource(MetaFile);
+            if (!Assets.Contains(Guid))
+            {
+                Assets.Add(Guid);
+            }
         }
-        AssetManager.Reload(Changes.Assets);
     }
     Prepared.Clear();
+    Registry.UpdateSources(RemovedMetaFiles, ChangedMetaFiles);
+    AssetManager.Reload(Assets);
 }
 
 bool PAssetWatcher::HasChanges() const

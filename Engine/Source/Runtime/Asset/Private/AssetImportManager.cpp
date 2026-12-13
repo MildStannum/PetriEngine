@@ -640,9 +640,9 @@ void PAssetImportManager::CommitSource(PPreparedSource& Source, PCacheUsage& Usa
 
     Source.NewCacheFiles.Clear();
     ++Changes.ImportedSources;
-    if (!Changes.MetaFiles.Contains(MetaFile))
+    if (!Changes.ChangedMetaFiles.Contains(MetaFile))
     {
-        Changes.MetaFiles.Add(MetaFile);
+        Changes.ChangedMetaFiles.Add(MetaFile);
     }
     for (const PCachedAsset& Asset : Source.Record.Assets)
     {
@@ -692,7 +692,7 @@ void PAssetImportManager::CommitSourceList(const PPreparedImports& Prepared, PIm
         {
             continue;
         }
-        Changes.MetaFiles.Add(PAssetMeta::GetMetaFile(File));
+        Changes.RemovedMetaFiles.Add(PAssetMeta::GetMetaFile(File));
         const PString& Path = VirtualPath.GetValue();
         const PResult<PImportRecord> Record = PImportRecord::Load(GetRecordFile(Path), Path);
         if (Record.IsOk())
@@ -707,7 +707,7 @@ void PAssetImportManager::CommitSourceList(const PPreparedImports& Prepared, PIm
     {
         if (!Known.Contains(File))
         {
-            Changes.MetaFiles.Add(PAssetMeta::GetMetaFile(File));
+            Changes.ChangedMetaFiles.Add(PAssetMeta::GetMetaFile(File));
         }
     }
     Known = std::move(Sources);
