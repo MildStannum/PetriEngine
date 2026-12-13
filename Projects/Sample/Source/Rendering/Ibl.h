@@ -30,7 +30,7 @@ public:
     void AddBakePasses(PEngine& Engine, PRenderGraph& Graph);
 
     // Returns false and adds nothing if there is no sky to draw.
-    bool AddSkyPass(PRenderGraph& Graph);
+    bool AddSkyPass(PEngine& Engine, PRenderGraph& Graph);
 
     // For the passes that draw with the shading models of the project.
     static void DeclareRead(PRenderGraphPass& Pass);

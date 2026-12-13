@@ -246,9 +246,10 @@ void PIbl::AddBakePasses(PEngine& Engine, PRenderGraph& Graph)
         });
 }
 
-bool PIbl::AddSkyPass(PRenderGraph& Graph)
+bool PIbl::AddSkyPass(PEngine& Engine, PRenderGraph& Graph)
 {
-    if (!Graph.HasTexture(EnvironmentName) || !bHasCubes)
+    const bool bHasShader = Engine.GetShaderLibrary().GetShader(SkyShader).HasBytecode();
+    if (!Graph.HasTexture(EnvironmentName) || !bHasCubes || !bHasShader)
     {
         return false;
     }
