@@ -66,7 +66,7 @@ public:
     void SetComputePipeline(PComputePipelineHandle Pipeline);
 
     // Small values that change per draw or dispatch, such as descriptor indices.
-    // Like the frame and view constants, they are set for both graphics and compute.
+    // Like the constants below, they are set for both graphics and compute.
     template <typename ConstantsType>
     void SetDrawConstants(const ConstantsType& Constants)
     {
@@ -79,6 +79,7 @@ public:
     // The address must be a multiple of PDevice::ConstantBufferAlignment.
     void SetFrameConstants(uint64 GpuAddress);
     void SetViewConstants(uint64 GpuAddress);
+    void SetPassConstants(uint64 GpuAddress);
 
     // For the elements of the PVertexLayout with this stream. The stride of the buffer is the size of a vertex.
     void SetVertexBuffer(int32 Stream, PBufferHandle Buffer);

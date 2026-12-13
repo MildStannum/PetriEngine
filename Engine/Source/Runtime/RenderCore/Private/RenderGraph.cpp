@@ -114,9 +114,19 @@ const PGraphTextureDesc& PRenderGraphContext::GetDesc(PName Name) const
 
 void PRenderGraphContext::SetViewConstants(const PViewConstants& Constants) const
 {
-    const PUploadAllocation Upload = Graph.Device.AllocateUpload(sizeof(Constants), PDevice::ConstantBufferAlignment);
-    std::memcpy(Upload.Data, &Constants, sizeof(Constants));
-    CommandList.SetViewConstants(Upload.GpuAddress);
+    CommandList.SetViewConstants(UploadConstants(&Constants, sizeof(Constants)));
+}
+
+uint64 PRenderGraphContext::UploadConstants(const void* Data, uint64 Size) const
+{
+    const PUploadAllocation Upload = Graph.Device.AllocateUpload(Size, PDevice::ConstantBufferAlignment);
+    std::memcpy(Upload.Data, Data, Size);
+    return Upload.GpuAddress;
+}
+
+void PRenderGraphContext::SetPassConstantData(const void* Data, uint64 Size) const
+{
+    CommandList.SetPassConstants(UploadConstants(Data, Size));
 }
 
 void PRenderGraphContext::SetTargetFormats(PGraphicsPipelineKey& Key) const

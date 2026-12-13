@@ -7,9 +7,10 @@
 //
 //     float3 Shade(PSurfaceData Surface, PShadingInput Input)
 //
-// It returns the radiance to the camera in nit, with the emission. The pass multiplies it by the exposure.
-// Lights.hlsl has the lights, and Brdf.hlsl has reflection functions. The file shares one shader with a surface file,
-// so other global names of the two must differ. Register it with PRenderer::RegisterShadingModel().
+// It returns the radiance to the camera in nit, with the emission. The pass multiplies it by the exposure. Lights.hlsl
+// has the lights, Brdf.hlsl has reflection functions, and DefaultShading.hlsl has the parts of the default shading
+// model. The file shares one shader with a surface file, so other global names of the two must differ. Register it with
+// PRenderer::RegisterShadingModel().
 
 struct PShadingInput
 {

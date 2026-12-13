@@ -26,7 +26,7 @@ namespace
 constexpr const char* ParameterFile = "/Engine/Shaders/Public/ShaderParameters.hlsl";
 
 // Where ShaderParameters.hlsl puts the parameters for PE_REFLECT_PARAMETERS.
-constexpr UINT ParameterRegister = 3;
+constexpr UINT ParameterRegister = 4;
 
 const char* GetProfile(PShaderStage Stage)
 {

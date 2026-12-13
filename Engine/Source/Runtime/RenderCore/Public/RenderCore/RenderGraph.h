@@ -15,6 +15,8 @@
 #include "RHI/PixelFormat.h"
 #include "RHI/Texture.h"
 
+#include <type_traits>
+
 class PCommandList;
 class PDevice;
 class PRenderGraph;
@@ -68,6 +70,15 @@ public:
     // Draws from another view until the function of the pass ends.
     void SetViewConstants(const PViewConstants& Constants) const;
 
+    // For the shaders of the pass that read PE_REGISTER_PASS_CONSTANTS. Valid until the function of the pass ends. The
+    // layout must be the one of the struct in HLSL, where a member does not cross a multiple of 16 bytes.
+    template <typename ConstantsType>
+    void SetPassConstants(const ConstantsType& Constants) const
+    {
+        static_assert(std::is_trivially_copyable_v<ConstantsType>);
+        SetPassConstantData(&Constants, sizeof(ConstantsType));
+    }
+
     // Sets the formats of all targets of the pass. Not for compute passes.
     void SetTargetFormats(PGraphicsPipelineKey& Key) const;
 
@@ -82,6 +93,10 @@ private:
     friend class PRenderGraph;
 
     PRenderGraphContext(PCommandList& InCommandList, const PRenderGraph& InGraph, const PRenderGraphPass& InPass);
+
+    // Returns the address for the GPU, which is valid in this frame.
+    uint64 UploadConstants(const void* Data, uint64 Size) const;
+    void SetPassConstantData(const void* Data, uint64 Size) const;
 
     PCommandList& CommandList;
     const PRenderGraph& Graph;

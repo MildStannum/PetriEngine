@@ -291,6 +291,12 @@ void PCommandList::SetViewConstants(uint64 GpuAddress)
     List->SetComputeRootConstantBufferView(PRootSignature::ViewConstantsParameter, GpuAddress);
 }
 
+void PCommandList::SetPassConstants(uint64 GpuAddress)
+{
+    List->SetGraphicsRootConstantBufferView(PRootSignature::PassConstantsParameter, GpuAddress);
+    List->SetComputeRootConstantBufferView(PRootSignature::PassConstantsParameter, GpuAddress);
+}
+
 void PCommandList::SetVertexBuffer(int32 Stream, PBufferHandle Buffer)
 {
     PE_ASSERT(Stream >= 0 && Stream < PVertexLayout::MaxStreams);

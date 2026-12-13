@@ -38,8 +38,8 @@
 #define PE_PARAMETER_TEXTURE(Name, Default) uint Name;
 
 #if defined(PE_REFLECT_PARAMETERS)
-// The global root signature has no b3. This code never runs.
-#define PE_PARAMETERS_END(Type, Name) }; ConstantBuffer<Type> Name : register(b3)
+// The global root signature has no b4. This code never runs.
+#define PE_PARAMETERS_END(Type, Name) }; ConstantBuffer<Type> Name : register(b4)
 #else
 #define PE_PARAMETERS_END(Type, Name) }; static const ConstantBuffer<Type> Name = ResourceDescriptorHeap[ParameterIndex]
 #endif

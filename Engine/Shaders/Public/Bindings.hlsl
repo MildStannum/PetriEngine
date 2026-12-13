@@ -6,10 +6,20 @@
 #define PE_REGISTER_FRAME_CONSTANTS b1
 #define PE_REGISTER_VIEW_CONSTANTS b2
 
+// What PRenderGraphContext::SetPassConstants() sets. A shader can only read it in passes that call the function, and
+// declares it with its own struct:
+//
+//     ConstantBuffer<PExampleConstants> Example : register(PE_REGISTER_PASS_CONSTANTS);
+#define PE_REGISTER_PASS_CONSTANTS b3
+
 SamplerState PointClampSampler : register(s0);
 SamplerState PointWrapSampler : register(s1);
 SamplerState LinearClampSampler : register(s2);
 SamplerState LinearWrapSampler : register(s3);
 SamplerState AnisotropicWrapSampler : register(s4);
+
+// For SampleCmpLevelZero() on depth that is reverse-Z. 1 where the given depth is at least the one in the texture, so
+// that nothing is closer to the light.
+SamplerComparisonState ShadowSampler : register(s5);
 
 #endif
