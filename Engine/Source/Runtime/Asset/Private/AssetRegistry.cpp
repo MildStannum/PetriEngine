@@ -35,7 +35,6 @@ void PAssetRegistry::UpdateSources(const PArray<PPath>& RemovedMetaFiles, const 
 {
     const PArray<PRejectedMetaFile> OldRejected = std::exchange(RejectedMetaFiles, {});
 
-    // The rejected ones come last, so that they do not take the GUIDs of the others.
     PArray<PPath> MetaFiles = ChangedMetaFiles;
     for (const PRejectedMetaFile& Rejected : OldRejected)
     {
@@ -62,8 +61,11 @@ void PAssetRegistry::UpdateSources(const PArray<PPath>& RemovedMetaFiles, const 
     struct PNewSource
     {
         PPath MetaFile;
-        PString SourcePath;
-        PAssetMeta Meta;
+
+        // It already has the GUIDs of these. They come first, so that a copy of the source does not take them.
+        PArray<PAssetInfo> KeptAssets;
+        PArray<PAssetInfo> NewAssets;
+        PArray<PString> Errors;
     };
     PArray<PNewSource> NewSources;
     for (const PPath& MetaFile : MetaFiles)
@@ -77,42 +79,56 @@ void PAssetRegistry::UpdateSources(const PArray<PPath>& RemovedMetaFiles, const 
         }
         if (PFileSystem::Exists(SourceFile) && PFileSystem::Exists(MetaFile))
         {
-            PResult<PAssetMeta> Meta = PAssetMeta::Load(MetaFile);
+            const PResult<PAssetMeta> Meta = PAssetMeta::Load(MetaFile);
             if (!Meta.IsOk())
             {
                 RejectedMetaFiles.Add({MetaFile, {Meta.GetError()}});
                 continue;
             }
-            NewSources.Add({MetaFile, SourcePath.GetValue(), std::move(Meta.GetValue())});
+            PNewSource& Source = NewSources.Emplace();
+            Source.MetaFile = MetaFile;
+            for (const PAssetMetaEntry& Entry : Meta.GetValue().Assets)
+            {
+                if (Entry.bMissing)
+                {
+                    continue;
+                }
+                PAssetInfo Info;
+                Info.Guid = Entry.Guid;
+                Info.Type = Entry.Type;
+                Info.Name = Entry.Name;
+                Info.VirtualPath = MakeVirtualPath(SourcePath.GetValue(), Entry.Type, Entry.Name);
+                Info.SourcePath = SourcePath.GetValue();
+                const PAssetInfo* Old = Find(Entry.Guid);
+                const bool bKept = Old && Old->SourcePath == Info.SourcePath;
+                (bKept ? Source.KeptAssets : Source.NewAssets).Add(std::move(Info));
+            }
         }
         OldSources.Add(SourcePath.GetValue());
     }
 
     RemoveSources(OldSources);
-    for (const PNewSource& Source : NewSources)
+    const auto AddAssets = [this](const PArray<PAssetInfo>& Infos, PArray<PString>& Errors)
     {
-        PArray<PString> Errors;
-        for (const PAssetMetaEntry& Entry : Source.Meta.Assets)
+        for (const PAssetInfo& Info : Infos)
         {
-            if (Entry.bMissing)
-            {
-                continue;
-            }
-            PAssetInfo Info;
-            Info.Guid = Entry.Guid;
-            Info.Type = Entry.Type;
-            Info.Name = Entry.Name;
-            Info.VirtualPath = MakeVirtualPath(Source.SourcePath, Entry.Type, Entry.Name);
-            Info.SourcePath = Source.SourcePath;
             const PResult<void> Added = Add(Info);
             if (!Added.IsOk())
             {
                 Errors.Add(Added.GetError());
             }
         }
-        if (!Errors.IsEmpty())
+    };
+    for (PNewSource& Source : NewSources)
+    {
+        AddAssets(Source.KeptAssets, Source.Errors);
+    }
+    for (PNewSource& Source : NewSources)
+    {
+        AddAssets(Source.NewAssets, Source.Errors);
+        if (!Source.Errors.IsEmpty())
         {
-            RejectedMetaFiles.Add({Source.MetaFile, std::move(Errors)});
+            RejectedMetaFiles.Add({Source.MetaFile, std::move(Source.Errors)});
         }
     }
 
