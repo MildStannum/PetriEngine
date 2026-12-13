@@ -38,6 +38,10 @@ constexpr const char* CheckerPath = "/Project/Content/Checker.png:Texture/Checke
 // The normal map of the gold box, if the project has it.
 constexpr const char* BumpPath = "/Project/Content/Bump.png:Texture/Bump";
 
+// Materials for two more boxes, if the project has them.
+constexpr const char* CoatPath = "/Project/Content/Coat.pmaterial:Material/Coat";
+constexpr const char* FuzzPath = "/Project/Content/Fuzz.pmaterial:Material/Fuzz";
+
 constexpr PLogCategory LogSample{"LogSample"};
 
 constexpr const char* TriangleName = "Triangle";
@@ -198,6 +202,14 @@ void SpawnBox(PScene& Scene, const char* Name, const PVector3& Position, const P
     Scene.AddComponent<PMeshComponent>(Entity, Component);
 }
 
+void SpawnBoxWithFile(PEngine& Engine, const char* Name, const PVector3& Position, const char* MaterialPath)
+{
+    if (const PAssetInfo* Material = Engine.GetAssetRegistry().FindByPath(MaterialPath))
+    {
+        SpawnBox(Engine.GetScene(), Name, Position, {BoxMesh, {{"Sides", Material->Guid}, {"Caps", Material->Guid}}});
+    }
+}
+
 void SpawnLights(PScene& Scene)
 {
     const PEntityHandle Sun = Scene.CreateEntity("Sun");
@@ -351,6 +363,8 @@ void PSampleApplication::LoadScene(PEngine& Engine)
         SpawnBox(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
         SpawnBox(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
         SpawnBox(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
+        SpawnBoxWithFile(Engine, "Coat Box", {0.0f, -130.0f, 60.0f}, CoatPath);
+        SpawnBoxWithFile(Engine, "Fuzz Box", {0.0f, 0.0f, 110.0f}, FuzzPath);
         SpawnModels(Engine);
         SpawnLights(Scene);
         return;

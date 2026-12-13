@@ -1,0 +1,12 @@
+// Standard.hlsl and StandardCoatFuzz.hlsl include these lines in their parameter groups.
+PE_PARAMETER_COLOR(float4, BaseColor, (1.0, 1.0, 1.0, 1.0))
+PE_PARAMETER_TEXTURE(BaseColorTexture, White)
+PE_PARAMETER_RANGE(float, Metallic, 0.0, 0.0, 1.0)
+PE_PARAMETER_RANGE(float, Roughness, 0.5, 0.0, 1.0)
+PE_PARAMETER_TEXTURE(MetallicRoughnessTexture, White)
+PE_PARAMETER_TEXTURE(NormalTexture, Normal)
+PE_PARAMETER_RANGE(float, NormalScale, 1.0, 0.0, 2.0)
+PE_PARAMETER_TEXTURE(OcclusionTexture, White)
+PE_PARAMETER_RANGE(float, OcclusionStrength, 1.0, 0.0, 1.0)
+PE_PARAMETER_COLOR(float3, Emissive, (0.0, 0.0, 0.0))
+PE_PARAMETER_TEXTURE(EmissiveTexture, White)

@@ -62,13 +62,16 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
 
 #if defined(PE_REFLECT_PARAMETERS)
     // The parameters belong to the surface, so they must not depend on what the shading model reads.
-    const float3 Colors = Surface.DiffuseColor + Surface.F0 + Surface.Normal + Surface.Emissive;
-    const float Scalars = Surface.Opacity + Surface.Roughness + Surface.Occlusion;
-    return float4(Colors, Scalars) + Surface.CustomData0 + Surface.CustomData1;
+    const float3 BaseColors = Surface.DiffuseColor + Surface.F0 + Surface.Normal + Surface.Emissive;
+    const float3 LayerColors = Surface.CoatColor + Surface.CoatNormal + Surface.FuzzColor;
+    const float BaseScalars = Surface.Opacity + Surface.Roughness + Surface.Occlusion;
+    const float LayerScalars = Surface.Coat + Surface.CoatRoughness + Surface.FuzzRoughness;
+    return float4(BaseColors + LayerColors, BaseScalars + LayerScalars) + Surface.CustomData0 + Surface.CustomData1;
 #else
     PShadingInput ShadingInput;
     ShadingInput.WorldPosition = Input.WorldPosition;
     ShadingInput.Normal = TangentToWorld(Surface.Normal, Input.WorldNormal, Input.WorldTangent);
+    ShadingInput.CoatNormal = TangentToWorld(Surface.CoatNormal, Input.WorldNormal, Input.WorldTangent);
     ShadingInput.ViewDirection = normalize(View.CameraPosition - Input.WorldPosition);
     ShadingInput.PixelPosition = Input.Position.xy;
 

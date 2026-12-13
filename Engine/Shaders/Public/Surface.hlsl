@@ -40,6 +40,20 @@ struct PSurfaceData
     // In nit.
     float3 Emissive;
 
+    // How much of a clear coat lies over the layers above. 0 is no coat.
+    float Coat;
+
+    // What is left of the light after it goes through the coat and back.
+    float3 CoatColor;
+    float CoatRoughness;
+
+    // In tangent space. The coat does not follow Normal.
+    float3 CoatNormal;
+
+    // The fibers over everything else. Black is no fuzz.
+    float3 FuzzColor;
+    float FuzzRoughness;
+
     // For the shading models of projects. The engine does not read them.
     float4 CustomData0;
     float4 CustomData1;
@@ -55,6 +69,12 @@ PSurfaceData MakeDefaultSurface()
     Surface.Normal = float3(0.0, 0.0, 1.0);
     Surface.Occlusion = 1.0;
     Surface.Emissive = 0.0;
+    Surface.Coat = 0.0;
+    Surface.CoatColor = 1.0;
+    Surface.CoatRoughness = 0.0;
+    Surface.CoatNormal = float3(0.0, 0.0, 1.0);
+    Surface.FuzzColor = 0.0;
+    Surface.FuzzRoughness = 0.5;
     Surface.CustomData0 = 0.0;
     Surface.CustomData1 = 0.0;
     return Surface;

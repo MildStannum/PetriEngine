@@ -18,6 +18,9 @@ struct PShadingInput
     // In world space, normalized. The normal to shade with.
     float3 Normal;
 
+    // In world space, normalized. The normal of the coat.
+    float3 CoatNormal;
+
     // In world space, normalized. To the camera.
     float3 ViewDirection;
 
