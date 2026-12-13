@@ -23,7 +23,8 @@ public:
     {
     }
 
-    // Called outside the frame when the swap chain has a new size, but not for the first size.
+    // Called outside the frame when the texture that the frame ends in has a new size, but not for the first size of
+    // the window. See PEngine::SetViewportSize().
     virtual void OnResize(PEngine&, int32 /*Width*/, int32 /*Height*/)
     {
     }

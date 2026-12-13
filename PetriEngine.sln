@@ -18,6 +18,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Gui", "Engine\Source\Runtim
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Launch", "Engine\Source\Runtime\Launch\Launch.vcxproj", "{8865AB80-9265-5ED3-85B1-8E5A0B565645}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Editor", "Engine\Source\Editor\Editor.vcxproj", "{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ThirdParty", "ThirdParty", "{BEB00E90-DCBB-5B84-BADE-B53514E461A6}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "DirectXTex", "Engine\Source\ThirdParty\DirectXTex\DirectXTex.vcxproj", "{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}"
@@ -72,6 +74,10 @@ Global
 		{8865AB80-9265-5ED3-85B1-8E5A0B565645}.Debug|x64.Build.0 = Debug|x64
 		{8865AB80-9265-5ED3-85B1-8E5A0B565645}.Release|x64.ActiveCfg = Release|x64
 		{8865AB80-9265-5ED3-85B1-8E5A0B565645}.Release|x64.Build.0 = Release|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Debug|x64.ActiveCfg = Debug|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Debug|x64.Build.0 = Debug|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Release|x64.ActiveCfg = Release|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Release|x64.Build.0 = Release|x64
 		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Debug|x64.ActiveCfg = Debug|x64
 		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Debug|x64.Build.0 = Debug|x64
 		{A8E5EFA7-8359-500F-A518-C6BF566DD4D5}.Release|x64.ActiveCfg = Release|x64

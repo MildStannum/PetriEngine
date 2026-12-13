@@ -6,10 +6,10 @@
 
 struct PSceneResource
 {
-    // Linear color before the output. R16G16B16A16Float, the size of the back buffer.
+    // Linear color before the output. R16G16B16A16Float, the size of PFrameResource::BackBuffer.
     inline static const PName SceneColor = "SceneColor";
 
-    // D32Float, reverse-Z. The size of the back buffer.
+    // D32Float, reverse-Z. The size of PFrameResource::BackBuffer.
     inline static const PName SceneDepth = "SceneDepth";
 };
 
@@ -32,6 +32,6 @@ struct PFramePass
     // Draws the mesh entities with translucent materials over the others.
     inline static const PName Translucent = "Translucent";
 
-    // Copies SceneColor to the back buffer.
+    // Copies SceneColor to PFrameResource::BackBuffer.
     inline static const PName Output = "Output";
 };

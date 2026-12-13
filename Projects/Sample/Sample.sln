@@ -20,6 +20,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Gui", "..\..\Engine\Source\
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Launch", "..\..\Engine\Source\Runtime\Launch\Launch.vcxproj", "{8865AB80-9265-5ED3-85B1-8E5A0B565645}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Editor", "..\..\Engine\Source\Editor\Editor.vcxproj", "{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImGui", "..\..\Engine\Source\ThirdParty\ImGui\ImGui.vcxproj", "{F0E41E5A-1BC8-51F8-986E-88F1EB3D33C8}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "MikkTSpace", "..\..\Engine\Source\ThirdParty\MikkTSpace\MikkTSpace.vcxproj", "{5C1E7A93-24BD-4F06-9A78-D3E0B16F8C42}"
@@ -74,6 +76,10 @@ Global
 		{8865AB80-9265-5ED3-85B1-8E5A0B565645}.Debug|x64.Build.0 = Debug|x64
 		{8865AB80-9265-5ED3-85B1-8E5A0B565645}.Release|x64.ActiveCfg = Release|x64
 		{8865AB80-9265-5ED3-85B1-8E5A0B565645}.Release|x64.Build.0 = Release|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Debug|x64.ActiveCfg = Debug|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Debug|x64.Build.0 = Debug|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Release|x64.ActiveCfg = Release|x64
+		{41A594FB-D0F7-4547-BDCE-4F276ECF4BB1}.Release|x64.Build.0 = Release|x64
 		{F0E41E5A-1BC8-51F8-986E-88F1EB3D33C8}.Debug|x64.ActiveCfg = Debug|x64
 		{F0E41E5A-1BC8-51F8-986E-88F1EB3D33C8}.Debug|x64.Build.0 = Debug|x64
 		{F0E41E5A-1BC8-51F8-986E-88F1EB3D33C8}.Release|x64.ActiveCfg = Release|x64

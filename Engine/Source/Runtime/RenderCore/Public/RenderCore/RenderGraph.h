@@ -48,6 +48,7 @@ enum class PLoadAction : uint8
 // Names of the textures the engine gives to every graph.
 struct PFrameResource
 {
+    // Where the frame ends: the back buffer, or the texture of PEngine::SetViewportSize().
     inline static const PName BackBuffer = "BackBuffer";
 };
 

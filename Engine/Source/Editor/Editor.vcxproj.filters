@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Private">
+      <UniqueIdentifier>{a455c3c3-4caa-4540-b480-13530227f072}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public">
+      <UniqueIdentifier>{98726479-fcc9-4b38-8664-01cb23bdd6d5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public\Editor">
+      <UniqueIdentifier>{dcb922e8-9de7-46e6-bb1b-c9d86ce19ca3}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Private\EditorApplication.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Public\Editor\EditorApplication.h">
+      <Filter>Public\Editor</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

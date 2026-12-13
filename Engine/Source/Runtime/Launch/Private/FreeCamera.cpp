@@ -1,7 +1,6 @@
 #include "Launch/FreeCamera.h"
 
 #include "Core/Platform/Input.h"
-#include "Gui/Gui.h"
 #include "Launch/Engine.h"
 #include "Scene/Scene.h"
 
@@ -80,7 +79,7 @@ void PFreeCamera::UpdateCapture(PEngine& Engine, bool bEntityAlive)
     const bool bCanLook = bEntityAlive && Input.IsMouseButtonDown(PMouseButton::Right);
     if (!bLooking)
     {
-        if (bCanLook && Input.WasMouseButtonPressed(PMouseButton::Right) && !Engine.GetGui().WantsMouse())
+        if (bCanLook && Input.WasMouseButtonPressed(PMouseButton::Right) && Engine.IsViewHovered())
         {
             Engine.SetMouseCaptured(true);
             bLooking = true;

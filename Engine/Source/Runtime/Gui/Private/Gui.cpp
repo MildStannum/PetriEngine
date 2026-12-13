@@ -84,10 +84,9 @@ PGui::PGui(PWindow& InWindow, PDevice& InDevice) : Window(InWindow), Device(InDe
     {
         PE_LOG(LogGui, Warning, "The layout will not be saved: {}", Created.GetError());
     }
-    LayoutFile = (SavedDir / "ImGui.ini").ToString();
+    SetLayoutFile("ImGui.ini");
 
     ImGuiIO& Io = ImGui::GetIO();
-    Io.IniFilename = LayoutFile.CStr();
     Io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
 
     ImGuiPlatformIO& PlatformIo = ImGui::GetPlatformIO();
@@ -124,6 +123,13 @@ PGui::~PGui()
     ImGui_ImplDX12_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
+}
+
+void PGui::SetLayoutFile(PStringView FileName)
+{
+    PE_ASSERT(ImGui::GetFrameCount() == 0);
+    LayoutFile = (PPaths::GetSavedDir() / PPath(FileName)).ToString();
+    ImGui::GetIO().IniFilename = LayoutFile.CStr();
 }
 
 void PGui::BeginFrame()

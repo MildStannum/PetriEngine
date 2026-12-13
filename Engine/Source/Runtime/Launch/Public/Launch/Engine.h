@@ -8,6 +8,7 @@
 #include "Core/Misc/Path.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ViewConstants.h"
+#include "RHI/Texture.h"
 #include "Scene/Entity.h"
 
 class PApplication;
@@ -67,6 +68,19 @@ public:
     void SetMouseCaptured(bool bCaptured);
     bool IsMouseCaptured() const;
 
+    // Ends the frame in a texture of this size instead of the back buffer, which then only has ImGui. 0 for both goes
+    // back to the back buffer. Call it in PApplication::Update(). It is for that frame and the next ones.
+    void SetViewportSize(int32 Width, int32 Height);
+
+    // For ImGui::Image(). An invalid handle without a viewport. SetViewportSize() can replace the texture.
+    PTextureHandle GetViewportTexture() const;
+
+    // Whether the mouse is over the picture of the viewport. The application that shows the viewport tells it.
+    void SetViewportHovered(bool bHovered);
+
+    // Whether the mouse is over the picture of the scene, and not over a window of ImGui.
+    bool IsViewHovered() const;
+
     PSwapChain& GetSwapChain();
     PGui& GetGui();
     const PShaderCompiler& GetShaderCompiler() const;
@@ -106,7 +120,11 @@ public:
 
 private:
     void RunFrames(PApplication& Application);
+    void NotifyResize(PApplication& Application);
     void RenderFrame(PApplication& Application);
+
+    // The texture that the frame ends in.
+    PTextureHandle GetOutputTexture() const;
     void BuildRenderGraph(PApplication& Application, PRenderGraph& Graph);
 
     // Width and Height are of the scene textures.
@@ -127,6 +145,12 @@ private:
     PUniquePtr<PShaderWatcher> ShaderWatcher;
     PUniquePtr<PDebugUi> DebugUi;
     PShaderHandle OutputShader;
+    PTextureHandle ViewportTexture;
+    bool bViewportHovered = false;
+
+    // Of the texture that the frame ends in.
+    int32 OutputWidth = 0;
+    int32 OutputHeight = 0;
     PUniquePtr<PAssetImportManager> AssetImportManager;
     PUniquePtr<PAssetRegistry> AssetRegistry;
     PUniquePtr<PAssetManager> AssetManager;

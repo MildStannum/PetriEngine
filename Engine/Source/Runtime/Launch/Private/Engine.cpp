@@ -148,6 +148,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
 
 PEngine::~PEngine()
 {
+    SetViewportSize(0, 0);
     Scene.Reset();
     Renderer.Reset();
     AssetWatcher.Reset();
@@ -211,6 +212,49 @@ void PEngine::SetMouseCaptured(bool bCaptured)
 bool PEngine::IsMouseCaptured() const
 {
     return Window->IsMouseCaptured();
+}
+
+void PEngine::SetViewportSize(int32 Width, int32 Height)
+{
+    PE_ASSERT((Width > 0 && Height > 0) || (Width == 0 && Height == 0));
+    if (ViewportTexture.IsValid())
+    {
+        const PTextureDesc& Current = Device->GetTexture(ViewportTexture).GetDesc();
+        if (Current.Width == Width && Current.Height == Height)
+        {
+            return;
+        }
+        Device->DestroyTexture(ViewportTexture);
+        ViewportTexture = {};
+    }
+    if (Width == 0)
+    {
+        return;
+    }
+
+    // Passes write to it as to the back buffer: linear values, which the format converts.
+    PTextureDesc Desc;
+    Desc.Width = Width;
+    Desc.Height = Height;
+    Desc.Format = PPixelFormat::R8G8B8A8UnormSrgb;
+    Desc.Usage = PTextureUsage::RenderTarget | PTextureUsage::ShaderResource;
+    Desc.bReadStoredValues = true;
+    ViewportTexture = Device->CreateTexture(Desc, "Viewport");
+}
+
+PTextureHandle PEngine::GetViewportTexture() const
+{
+    return ViewportTexture;
+}
+
+void PEngine::SetViewportHovered(bool bHovered)
+{
+    bViewportHovered = bHovered;
+}
+
+bool PEngine::IsViewHovered() const
+{
+    return ViewportTexture.IsValid() ? bViewportHovered : !Gui->WantsMouse();
 }
 
 PSwapChain& PEngine::GetSwapChain()
@@ -320,6 +364,8 @@ const PViewConstants& PEngine::GetViewConstants() const
 
 void PEngine::RunFrames(PApplication& Application)
 {
+    OutputWidth = SwapChain->GetWidth();
+    OutputHeight = SwapChain->GetHeight();
     const double StartSeconds = PPlatformTime::GetSeconds();
     double LastSeconds = 0.0;
     bool bFirstFrame = true;
@@ -338,10 +384,8 @@ void PEngine::RunFrames(PApplication& Application)
             continue;
         }
 
-        if (SwapChain->Resize(Window->GetWidth(), Window->GetHeight()))
-        {
-            Application.OnResize(*this, SwapChain->GetWidth(), SwapChain->GetHeight());
-        }
+        SwapChain->Resize(Window->GetWidth(), Window->GetHeight());
+        NotifyResize(Application);
 
         const double Seconds = PPlatformTime::GetSeconds();
         const double DeltaSeconds = bFirstFrame ? 0.0 : Seconds - LastSeconds;
@@ -361,8 +405,11 @@ void PEngine::RunFrames(PApplication& Application)
             SetMouseCaptured(false);
         }
         Gui->BeginFrame();
-        DebugUi->Draw(*this, DeltaSeconds);
+
+        // Before the windows of the engine: a dock space has to come before the windows in it.
         Application.Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));
+        NotifyResize(Application);
+        DebugUi->Draw(*this, DeltaSeconds);
         DebugUi->DrawDebugView(*this);
         DebugUi->DrawShaderErrors(*this);
 
@@ -373,17 +420,33 @@ void PEngine::RunFrames(PApplication& Application)
     }
 }
 
+void PEngine::NotifyResize(PApplication& Application)
+{
+    const PTextureDesc& Desc = Device->GetTexture(GetOutputTexture()).GetDesc();
+    if (Desc.Width != OutputWidth || Desc.Height != OutputHeight)
+    {
+        OutputWidth = Desc.Width;
+        OutputHeight = Desc.Height;
+        Application.OnResize(*this, OutputWidth, OutputHeight);
+    }
+}
+
+PTextureHandle PEngine::GetOutputTexture() const
+{
+    return ViewportTexture.IsValid() ? ViewportTexture : SwapChain->GetCurrentBackBuffer();
+}
+
 void PEngine::RenderFrame(PApplication& Application)
 {
     PCommandList& List = Device->BeginFrame();
     AssetManager->UploadPending(List);
     Renderer->Upload(List);
-    const PTextureHandle BackBuffer = SwapChain->GetCurrentBackBuffer();
-    List.Transition(BackBuffer, PTextureState::RenderTarget);
-    List.ClearRenderTarget(BackBuffer, {0.0f, 0.0f, 0.0f, 1.0f});
+    const PTextureHandle Output = GetOutputTexture();
+    List.Transition(Output, PTextureState::RenderTarget);
+    List.ClearRenderTarget(Output, {0.0f, 0.0f, 0.0f, 1.0f});
 
     PRenderGraph Graph(*RenderGraphPool, *RenderExtensions);
-    Graph.ImportTexture(PFrameResource::BackBuffer, BackBuffer);
+    Graph.ImportTexture(PFrameResource::BackBuffer, Output);
     BuildRenderGraph(Application, Graph);
     Graph.Execute(List);
     RenderGraphPool->EndFrame();
@@ -393,7 +456,13 @@ void PEngine::RenderFrame(PApplication& Application)
     {
         List.Transition(DebugViewTexture, PTextureState::ShaderResource);
     }
+    const PTextureHandle BackBuffer = SwapChain->GetCurrentBackBuffer();
     List.Transition(BackBuffer, PTextureState::RenderTarget);
+    if (ViewportTexture.IsValid())
+    {
+        List.Transition(ViewportTexture, PTextureState::ShaderResource);
+        List.ClearRenderTarget(BackBuffer, {0.0f, 0.0f, 0.0f, 1.0f});
+    }
     List.BeginMarker("ImGui");
     Gui->Render(List, BackBuffer);
     List.EndMarker();

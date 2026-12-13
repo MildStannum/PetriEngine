@@ -49,6 +49,10 @@ struct PTextureDesc
     // Six square faces in the order +X, -X, +Y, -Y, +Z, -Z. Only for ShaderResource and UnorderedAccess.
     bool bCube = false;
 
+    // Shaders read the stored sRGB values without the conversion to linear, and 1 as alpha. ImGui shows such textures
+    // as they are. Only for R8G8B8A8UnormSrgb.
+    bool bReadStoredValues = false;
+
     // Clearing to these values is fast. The debug layer warns about other values.
     PLinearColor ClearColor = {0.0f, 0.0f, 0.0f, 1.0f};
     float ClearDepth = 0.0f;

@@ -289,6 +289,7 @@ D3D12_RESOURCE_DESC1 MakeTextureDesc(const PTextureDesc& Desc)
     PE_ASSERT(Desc.Format != PPixelFormat::Unknown);
     PE_ASSERT(!(bRenderTarget && bDepthStencil));
     PE_ASSERT(!Desc.bCube || (Desc.Width == Desc.Height && !bRenderTarget && !bDepthStencil));
+    PE_ASSERT(!Desc.bReadStoredValues || Desc.Format == PPixelFormat::R8G8B8A8UnormSrgb);
 
     D3D12_RESOURCE_DESC1 NativeDesc = {};
     NativeDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
@@ -296,7 +297,8 @@ D3D12_RESOURCE_DESC1 MakeTextureDesc(const PTextureDesc& Desc)
     NativeDesc.Height = static_cast<uint32>(Desc.Height);
     NativeDesc.DepthOrArraySize = Desc.bCube ? CubeFaceCount : 1;
     NativeDesc.MipLevels = static_cast<uint16>(Desc.MipCount);
-    NativeDesc.Format = PD3D12Convert::ToResourceFormat(Desc.Format, Desc.Usage);
+    NativeDesc.Format = Desc.bReadStoredValues ? DXGI_FORMAT_R8G8B8A8_TYPELESS
+                                               : PD3D12Convert::ToResourceFormat(Desc.Format, Desc.Usage);
     NativeDesc.SampleDesc.Count = 1;
     if (bRenderTarget)
     {
@@ -1114,6 +1116,15 @@ PTextureHandle PDevice::AddTexture(PComPtr<ID3D12Resource> Resource, const PText
         D3D12_SHADER_RESOURCE_VIEW_DESC ViewDesc = {};
         ViewDesc.Format = PD3D12Convert::ToShaderResourceFormat(Desc.Format);
         ViewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        if (Desc.bReadStoredValues)
+        {
+            ViewDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            ViewDesc.Shader4ComponentMapping = D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(
+                D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_0,
+                D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_1,
+                D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_2,
+                D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1);
+        }
         if (Desc.bCube)
         {
             ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
