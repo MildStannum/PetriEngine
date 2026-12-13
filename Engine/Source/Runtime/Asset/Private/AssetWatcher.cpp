@@ -5,6 +5,7 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
 #include "Core/Async/JobQueue.h"
+#include "Core/Platform/FileSystem.h"
 
 #include <utility>
 
@@ -46,7 +47,7 @@ void PAssetWatcher::Tick(double Seconds)
     if (Seconds - LastOpenSeconds >= RetryOpenSeconds)
     {
         LastOpenSeconds = Seconds;
-        bFound |= OpenWatchers();
+        bFound |= UpdateWatchers();
     }
     if (bFound)
     {
@@ -132,12 +133,13 @@ bool PAssetWatcher::HasChanges() const
     return bFound;
 }
 
-bool PAssetWatcher::OpenWatchers()
+bool PAssetWatcher::UpdateWatchers()
 {
-    bool bOpened = false;
+    bool bUpdated = false;
     for (int32 Index = 0; Index < Directories.Num(); ++Index)
     {
-        if (Watchers[Index]->IsOpen())
+        const bool bWasOpen = Watchers[Index]->IsOpen();
+        if (bWasOpen && PFileSystem::IsDirectory(Directories[Index]))
         {
             continue;
         }
@@ -145,8 +147,13 @@ bool PAssetWatcher::OpenWatchers()
         if (Watchers[Index]->IsOpen())
         {
             PE_LOG(LogAsset, Info, "Watching {}", Directories[Index]);
-            bOpened = true;
+            bUpdated = true;
+        }
+        else if (bWasOpen)
+        {
+            PE_LOG(LogAsset, Info, "Not watching {} until it exists", Directories[Index]);
+            bUpdated = true;
         }
     }
-    return bOpened;
+    return bUpdated;
 }

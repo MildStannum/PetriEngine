@@ -21,7 +21,7 @@ public:
     // Large files take a while to write.
     static constexpr double SettleSeconds = 0.5;
 
-    // Between two tries to watch a directory that does not exist.
+    // Between two checks whether the directories exist.
     static constexpr double RetryOpenSeconds = 1.0;
 
     // Everything must outlive the watcher.
@@ -52,8 +52,9 @@ private:
 
     bool HasChanges() const;
 
-    // Tries the directories that are not watched. Returns true if one is watched now.
-    bool OpenWatchers();
+    // Starts to watch the directories that appeared, and stops to watch the ones that are gone. A watcher would follow
+    // a directory that is moved. Returns true if there was one.
+    bool UpdateWatchers();
 
     PJobQueue& JobQueue;
     PAssetImportManager& ImportManager;

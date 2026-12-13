@@ -95,6 +95,9 @@ uint64 ComputeKey(const PAssetImporter& Importer, const PJsonValue& Settings, co
     uint64 Key = HashText(Importer.GetName().ToString());
     Key = PHash::Combine(Key, static_cast<uint64>(Importer.GetVersion()));
     Key = PHash::Combine(Key, HashText(PJson::Write(Settings)));
+
+    // The importer may name an asset after the source, which comes first.
+    Key = PHash::Combine(Key, HashText(PPath(Files[0].VirtualPath).GetStem()));
     for (const PImportedFile& File : Files)
     {
         Key = PHash::Combine(Key, File.Hash);
@@ -117,11 +120,49 @@ bool AddMissingSettings(PJsonValue& Settings, const PJsonValue& Defaults)
     return bChanged;
 }
 
+// A renamed source gives its texture or model another name. The entry keeps its GUID if it is clear which one it was.
+void RenameEntry(PAssetMeta& Meta, const PArray<PImportedAsset>& Assets, const PImportedAsset& Asset)
+{
+    if (Meta.Find(Asset.Type, Asset.Name))
+    {
+        return;
+    }
+    for (const PImportedAsset& Other : Assets)
+    {
+        if (&Other != &Asset && Other.Type == Asset.Type)
+        {
+            return;
+        }
+    }
+
+    PAssetMetaEntry* Found = nullptr;
+    for (PAssetMetaEntry& Entry : Meta.Assets)
+    {
+        if (Entry.Type != Asset.Type || Entry.bMissing)
+        {
+            continue;
+        }
+        if (Found)
+        {
+            return;
+        }
+        Found = &Entry;
+    }
+    if (Found)
+    {
+        Found->Name = Asset.Name;
+    }
+}
+
 // Marks the entries of assets that are no longer in the source, and adds the new ones. Returns false if nothing
 // changed.
 bool UpdateEntries(PAssetMeta& Meta, const PArray<PImportedAsset>& Assets)
 {
     const PArray<PAssetMetaEntry> OldEntries = Meta.Assets;
+    for (const PImportedAsset& Asset : Assets)
+    {
+        RenameEntry(Meta, Assets, Asset);
+    }
     for (PAssetMetaEntry& Entry : Meta.Assets)
     {
         Entry.bMissing = true;
