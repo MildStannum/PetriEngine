@@ -21,6 +21,7 @@ class PRenderGraph;
 class PRenderGraphContext;
 class PRenderGraphPass;
 struct PGraphicsPipelineKey;
+struct PViewConstants;
 
 struct PGraphTextureDesc
 {
@@ -63,6 +64,9 @@ public:
 
     // Of a texture the pass declared.
     const PGraphTextureDesc& GetDesc(PName Name) const;
+
+    // Draws from another view until the function of the pass ends.
+    void SetViewConstants(const PViewConstants& Constants) const;
 
     // Sets the formats of all targets of the pass. Not for compute passes.
     void SetTargetFormats(PGraphicsPipelineKey& Key) const;

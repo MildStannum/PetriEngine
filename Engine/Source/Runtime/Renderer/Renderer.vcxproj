@@ -32,6 +32,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Public\Renderer\LightData.h" />
+    <ClInclude Include="Public\Renderer\MeshPass.h" />
     <ClInclude Include="Public\Renderer\ObjectData.h" />
     <ClInclude Include="Public\Renderer\Renderer.h" />
     <ClInclude Include="Public\Renderer\RendererLog.h" />

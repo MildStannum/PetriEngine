@@ -37,6 +37,7 @@
     <ClCompile Include="Private\ShaderParameters.cpp" />
     <ClCompile Include="Private\ShaderParameterValues.cpp" />
     <ClCompile Include="Private\ShaderWatcher.cpp" />
+    <ClCompile Include="Private\ViewConstants.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\ShaderCache.h" />

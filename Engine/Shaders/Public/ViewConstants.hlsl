@@ -9,7 +9,7 @@ struct PViewConstants
     // View space is X right, Y up, Z forward. All matrices are identity without a camera.
     float4x4 WorldToView;
 
-    // Depth is NearPlane / Z of view space.
+    // Depth is 1 at the near plane. With the perspective of a camera, it is NearPlane / Z of view space.
     float4x4 ViewToClip;
     float4x4 WorldToClip;
     float4x4 ClipToWorld;

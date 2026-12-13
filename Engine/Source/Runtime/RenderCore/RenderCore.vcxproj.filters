@@ -45,6 +45,9 @@
     <ClCompile Include="Private\ShaderWatcher.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\ViewConstants.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\ShaderCache.h">

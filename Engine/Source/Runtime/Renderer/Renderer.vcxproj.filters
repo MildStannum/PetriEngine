@@ -26,6 +26,9 @@
     <ClInclude Include="Public\Renderer\LightData.h">
       <Filter>Public\Renderer</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Renderer\MeshPass.h">
+      <Filter>Public\Renderer</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Renderer\ObjectData.h">
       <Filter>Public\Renderer</Filter>
     </ClInclude>

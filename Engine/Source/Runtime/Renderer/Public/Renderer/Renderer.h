@@ -12,6 +12,7 @@
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderParameters.h"
 #include "Renderer/LightData.h"
+#include "Renderer/MeshPass.h"
 #include "Renderer/ObjectData.h"
 #include "RHI/Buffer.h"
 
@@ -64,20 +65,29 @@ public:
     // Whether the name is registered.
     bool HasShadingModel(const PString& Name) const;
 
-    // Copies what the frame draws from the scene, and loads the meshes, the materials, the textures and the surface
-    // shaders that are not loaded yet. Call it before PDevice::BeginFrame().
+    // Lets Draw() draw the scene with the pass shader. Each pass needs its own name. Call it before the first frame.
+    PMeshPassHandle RegisterMeshPass(const PMeshPassDesc& Desc);
+
+    // The passes of the engine.
+    PMeshPassHandle GetOpaquePass() const;
+    PMeshPassHandle GetTranslucentPass() const;
+
+    // Copies what the frame draws from the scene, and loads the meshes, the materials, the textures and the shaders
+    // of all mesh passes that are not loaded yet. Call it before PDevice::BeginFrame().
     void Extract(const PScene& Scene);
 
     // Records the copies of the object buffer, of the light buffer and of the parameters that changed. Call it before
     // the passes run.
     void Upload(PCommandList& List);
 
-    // Draws the mesh entities with opaque and masked materials. Call it in a raster pass with a color and a depth
-    // target.
+    // Draws the mesh entities whose materials the pass draws. The default material replaces the ones whose shaders are
+    // not ready. Call it in a raster pass.
+    void Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args);
+
+    // Draw() with GetOpaquePass(). The raster pass needs a color and a depth target.
     void DrawOpaque(PRenderGraphContext& Context);
 
-    // The same for translucent materials. The objects whose bounds have their center the farthest from ViewOrigin come
-    // first. Does not write the depth.
+    // Draw() with GetTranslucentPass(), from back to front.
     void DrawTranslucent(PRenderGraphContext& Context, const PVector3& ViewOrigin);
 
     // Of the last Extract().
@@ -110,15 +120,24 @@ private:
         uint32 FirstIndex = 0;
         uint32 IndexCount = 0;
         PMaterialAssetHandle Material;
+
+        // The one flag of the material.
+        PMeshPassMaterials BlendMode = PMeshPassMaterials::Opaque;
         bool bMirrored = false;
     };
 
-    // The pixel shader for a surface file and a shading model file. Each blend mode has its own, and two-sided
-    // materials too.
+    struct PMeshPass
+    {
+        PMeshPassDesc Desc;
+        PShaderHandle VertexShader;
+    };
+
+    // The pixel shader for a pass shader file, a surface file and a shading model file. Each blend mode has its own,
+    // and two-sided materials too. Mesh passes with the same file share them.
     struct PSurfaceShader
     {
+        PString PassShaderPath;
         PString SurfacePath;
-        PBlendMode BlendMode = PBlendMode::Opaque;
         bool bTwoSided = false;
 
         // In the current frame.
@@ -126,10 +145,17 @@ private:
 
         // Counted as a user of the shader, because the last Extract() used it.
         bool bShaderLoaded = false;
+
+        // Invalid for the materials that a pass draws without a pixel shader.
         PShaderHandle PixelShader;
 
-        // For the current pass. The second one is for mirrored objects. Both are invalid if one cannot be created.
+        // For the Draw() with the number in DrawNumbers. The second ones are for mirrored objects.
         PPipelineHandle Pipelines[2];
+        uint32 DrawNumbers[2] = {};
+
+        // Of the layout of the parameters in this version of the shader. 0 if the shader reads none.
+        uint64 ParameterHash = 0;
+        uint32 ParameterHashVersion = 0;
     };
 
     // What the GPU needs of a material.
@@ -138,8 +164,12 @@ private:
         // In the current frame.
         bool bUsed = false;
 
-        // Into SurfaceShaders.
-        int32 ShaderIndex = 0;
+        // Into SurfaceShaders, for each mesh pass. IndexNone if the pass does not draw the material.
+        PArray<int32> ShaderIndices;
+
+        // The one of them whose parameters Buffer has.
+        int32 ParameterShaderIndex = 0;
+        uint64 ParameterHash = 0;
 
         // Holds Bytes. Its index is for the draw constants.
         PBufferHandle Buffer;
@@ -190,9 +220,9 @@ private:
     // The one of the material, or the default with a warning.
     const PShadingModel& ChooseShadingModel(PRenderMaterial& Material, const PMaterialAsset& Asset) const;
 
-    // Adds the shader to the ones of the frame, and loads it if the last frame did not use it. Both paths are virtual.
-    int32
-    UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath, PBlendMode BlendMode, bool bTwoSided);
+    // Adds the shader to the ones of the frame, and loads it if the last frame did not use it. The path is virtual.
+    // Returns the index into SurfaceShaders.
+    int32 UseSurfaceShader(const PMeshPassDesc& Pass, const PMaterialAsset& Asset, const PString& ShadingModelPath);
 
     // So that the errors of shaders that no material uses any more are not shown.
     void ReleaseUnusedShaders();
@@ -202,8 +232,16 @@ private:
     // The default of the parameter if there is no value or its texture is not loaded.
     uint32 FindTextureIndex(const PShaderParameter& Parameter, const PMaterialValue* Value) const;
     void ReportMismatches(PRenderMaterial& Material, const PMaterialAsset& Asset, const PShader& Shader) const;
-    void UpdatePipelines(const PRenderGraphContext& Context);
-    void RecordDraws(PRenderGraphContext& Context, const PArray<PRenderDraw>& Draws);
+
+    // Does nothing if the shader has no new version.
+    void UpdateParameterHash(PSurfaceShader& SurfaceShader) const;
+
+    // Fills DrawKeys.
+    void FindDraws(const PMeshDrawArgs& Args);
+
+    // Invalid if the material cannot be drawn. PassIndex is an index into MeshPasses, and Key has what the pass sets.
+    PPipelineHandle
+    FindPipeline(const PRenderMaterial& Material, int32 PassIndex, bool bMirrored, PGraphicsPipelineKey& Key);
 
     PDevice& Device;
     PShaderLibrary& ShaderLibrary;
@@ -212,13 +250,17 @@ private:
     uint32 DefaultTextures[PShaderParameters::DefaultTextureCount] = {};
     uint32 DfgTableIndex = 0;
 
-    // Without the pixel shader, which the material gives.
-    PGraphicsPipelineKey PipelineKey;
+    // Indexed by PMeshPassHandle::Index.
+    PArray<PMeshPass> MeshPasses;
+    PMeshPassHandle OpaquePass;
+    PMeshPassHandle TranslucentPass;
+
+    // Counts the calls of Draw().
+    uint32 DrawNumber = 0;
 
     // The render scene.
     PArray<PObjectData> ObjectData;
-    PArray<PRenderDraw> OpaqueDraws;
-    PArray<PRenderDraw> TranslucentDraws;
+    PArray<PRenderDraw> Draws;
     PArray<PMaterialAssetHandle> UsedMaterials;
     PMaterialAssetHandle DefaultMaterial;
 
@@ -232,13 +274,14 @@ private:
     PArray<PShadingModel> ShadingModels;
     PArray<PSurfaceShader> SurfaceShaders;
 
-    // By the arguments of UseSurfaceShader().
+    // By what makes the shaders differ.
     PMap<PString, int32> SurfaceShaderIndices;
 
     // Kept to reuse their memory.
     PArray<uint8> MaterialBytes;
-    PArray<uint64> SortKeys;
-    PArray<PRenderDraw> SortedDraws;
+
+    // What Draw() draws, in this order. The lower 32 bits are an index into Draws.
+    PArray<uint64> DrawKeys;
 
     PFrameBuffer ObjectBuffer = {"Object Data", sizeof(PObjectData)};
     PFrameBuffer LightBuffer = {"Light Data", sizeof(PLightData)};

@@ -4,9 +4,11 @@
 #include "Core/Misc/SimilarName.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderCoreLog.h"
+#include "RenderCore/ViewConstants.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 
+#include <cstring>
 #include <utility>
 
 namespace
@@ -108,6 +110,13 @@ const PGraphTextureDesc& PRenderGraphContext::GetDesc(PName Name) const
     PE_ASSERT(false);
     static const PGraphTextureDesc Empty;
     return Empty;
+}
+
+void PRenderGraphContext::SetViewConstants(const PViewConstants& Constants) const
+{
+    const PUploadAllocation Upload = Graph.Device.AllocateUpload(sizeof(Constants), PDevice::ConstantBufferAlignment);
+    std::memcpy(Upload.Data, &Constants, sizeof(Constants));
+    CommandList.SetViewConstants(Upload.GpuAddress);
 }
 
 void PRenderGraphContext::SetTargetFormats(PGraphicsPipelineKey& Key) const

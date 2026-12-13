@@ -476,13 +476,11 @@ void PEngine::UpdateViewConstants(int32 Width, int32 Height)
         return;
     }
 
-    const PMatrix CameraToWorld = Scene->GetWorldMatrix(ViewCamera);
     const float AspectRatio = ViewConstants.ViewSize.X / ViewConstants.ViewSize.Y;
-    ViewConstants.WorldToView = PMatrix::MakeView(CameraToWorld);
-    ViewConstants.ViewToClip = PMatrix::MakePerspective(Camera->VerticalFov, AspectRatio, Camera->NearPlane);
-    ViewConstants.WorldToClip = ViewConstants.WorldToView * ViewConstants.ViewToClip;
-    ViewConstants.ClipToWorld = ViewConstants.WorldToClip.GetInverse();
-    ViewConstants.CameraPosition = CameraToWorld.GetTranslation();
-    ViewConstants.NearPlane = Camera->NearPlane;
-    ViewConstants.Exposure = GetExposure(Camera->Ev100);
+    ViewConstants = PViewConstants::Make(
+        Scene->GetWorldMatrix(ViewCamera),
+        PMatrix::MakePerspective(Camera->VerticalFov, AspectRatio, Camera->NearPlane),
+        ViewConstants.ViewSize,
+        Camera->NearPlane,
+        GetExposure(Camera->Ev100));
 }

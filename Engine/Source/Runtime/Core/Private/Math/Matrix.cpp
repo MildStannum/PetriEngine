@@ -55,6 +55,17 @@ PMatrix PMatrix::MakePerspective(float VerticalFov, float AspectRatio, float Nea
     return Result;
 }
 
+PMatrix PMatrix::MakeOrthographic(float Width, float Height, float NearPlane, float FarPlane)
+{
+    PE_ASSERT(Width > 0.0f && Height > 0.0f && FarPlane > NearPlane);
+    PMatrix Result;
+    Result.M[0][0] = 2.0f / Width;
+    Result.M[1][1] = 2.0f / Height;
+    Result.M[2][2] = -1.0f / (FarPlane - NearPlane);
+    Result.M[3][2] = FarPlane / (FarPlane - NearPlane);
+    return Result;
+}
+
 PMatrix operator*(const PMatrix& A, const PMatrix& B)
 {
     return PSimd::ToMatrix(DirectX::XMMatrixMultiply(PSimd::Load(A), PSimd::Load(B)));

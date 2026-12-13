@@ -28,6 +28,10 @@ struct PMatrix
     // AspectRatio is width / height.
     static PMatrix MakePerspective(float VerticalFov, float AspectRatio, float NearPlane);
 
+    // The same for a box of Width and Height around the Z axis. Depth goes from 1 at the near plane to 0 at the far
+    // plane. NearPlane can be negative.
+    static PMatrix MakeOrthographic(float Width, float Height, float NearPlane, float FarPlane);
+
     // A * B applies A first and then B.
     friend PMatrix operator*(const PMatrix& A, const PMatrix& B);
 
