@@ -1,0 +1,6 @@
+{
+    "Type": "Fullscreen",
+    "Shader": "/Project/Shaders/LightSwatch.hlsl",
+    "Hook": "AfterPostProcess",
+    "Write": ["SceneColor"]
+}

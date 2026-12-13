@@ -16,6 +16,10 @@ struct PViewConstants
     // In pixels.
     PVector2 ViewSize;
     PVector2 InverseViewSize;
+
+    // Lighting is multiplied by it.
+    float Exposure = 1.0f;
+    PVector3 Padding;
 };
 
-static_assert(sizeof(PViewConstants) == 288);
+static_assert(sizeof(PViewConstants) == 304);

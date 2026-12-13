@@ -1,4 +1,5 @@
 #include "Bindings.hlsl"
+#include "Lights.hlsl"
 #include "MeshVertex.hlsl"
 #include "ObjectData.hlsl"
 #include "ViewConstants.hlsl"
@@ -40,6 +41,8 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
 
 #include PE_SURFACE_FILE
 
+static const float Pi = 3.14159265;
+
 float4 PixelMain(PVertexOutput Input) : SV_Target
 {
     PSurfaceInput SurfaceInput;
@@ -49,9 +52,15 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
     SurfaceInput.WorldNormal = normalize(Input.WorldNormal);
     const PSurfaceData Surface = EvaluateSurface(SurfaceInput);
 
-    // Brighter where the surface faces up, so that shapes can be told apart before there is lighting.
-    const float Shade = lerp(0.35, 1.0, SurfaceInput.WorldNormal.z * 0.5 + 0.5);
-    return float4(Surface.BaseColor * Shade + Surface.Emissive, 1.0);
+    // Only diffuse, until there are shading models.
+    float3 Illuminance = 0.0;
+    for (uint Index = 0; Index < GetLightCount(); ++Index)
+    {
+        const PLightSample Light = SampleLight(GetLight(Index), Input.WorldPosition);
+        Illuminance += Light.Illuminance * saturate(dot(SurfaceInput.WorldNormal, Light.Direction));
+    }
+    const float3 Reflected = Surface.BaseColor * (Illuminance / Pi + Frame.AmbientColor * Surface.Occlusion);
+    return float4((Reflected + Surface.Emissive) * View.Exposure, 1.0);
 }
 
 #endif

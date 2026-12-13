@@ -178,7 +178,11 @@ public:
     // Function sets the constants and calls Dispatch().
     PRenderGraphPass& AddComputePass(PName Name, PShaderHandle ComputeShader);
 
-    // The address of a PViewConstants in upload memory of this frame. Bound before the first pass.
+    // The address of a PFrameConstants in upload memory of this frame. Bound before each pass.
+    // Without a call, b1 is not bound.
+    void SetFrameConstants(uint64 GpuAddress);
+
+    // The address of a PViewConstants in upload memory of this frame. Bound before each pass.
     // Without a call, b2 is not bound.
     void SetViewConstants(uint64 GpuAddress);
 
@@ -263,6 +267,7 @@ private:
     // Of the function that is running now.
     const char* OriginType = "";
     PName OriginName;
+    uint64 FrameConstantsAddress = 0;
     uint64 ViewConstantsAddress = 0;
     bool bExecuted = false;
 };

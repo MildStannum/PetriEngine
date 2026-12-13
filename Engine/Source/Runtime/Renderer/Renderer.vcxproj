@@ -26,10 +26,12 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Private\LightData.cpp" />
     <ClCompile Include="Private\ObjectData.cpp" />
     <ClCompile Include="Private\Renderer.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Public\Renderer\LightData.h" />
     <ClInclude Include="Public\Renderer\ObjectData.h" />
     <ClInclude Include="Public\Renderer\Renderer.h" />
     <ClInclude Include="Public\Renderer\RendererLog.h" />

@@ -5,6 +5,7 @@
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
 #include "Core/Log.h"
+#include "Core/Math/Math.h"
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Platform/FileSystem.h"
@@ -17,6 +18,7 @@
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "Scene/Camera.h"
+#include "Scene/Light.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
@@ -190,6 +192,30 @@ void SpawnBox(PScene& Scene, const char* Name, const PVector3& Position, const P
     Scene.AddComponent<PMeshComponent>(Entity, Component);
 }
 
+void SpawnLights(PScene& Scene)
+{
+    const PEntityHandle Sun = Scene.CreateEntity("Sun");
+    PTransform Transform;
+    Transform.Rotation = PFreeCamera::MakeRotation(PMath::DegreesToRadians(35.0f), PMath::DegreesToRadians(-50.0f));
+    Scene.SetTransform(Sun, Transform);
+    Scene.AddComponent<PDirectionalLightComponent>(Sun);
+    Scene.AddComponent<PAmbientLightComponent>(Scene.CreateEntity("Ambient Light"));
+}
+
+bool HasLights(const PScene& Scene)
+{
+    bool bFound = false;
+    const auto Find = [&bFound](PEntityHandle, const auto&)
+    {
+        bFound = true;
+    };
+    Scene.ForEachComponent<PDirectionalLightComponent>(Find);
+    Scene.ForEachComponent<PPointLightComponent>(Find);
+    Scene.ForEachComponent<PSpotLightComponent>(Find);
+    Scene.ForEachComponent<PAmbientLightComponent>(Find);
+    return bFound;
+}
+
 PPath GetSceneFile()
 {
     return PPaths::GetProjectContentDir() / "Sample.pscene";
@@ -298,6 +324,7 @@ void PSampleApplication::LoadScene(PEngine& Engine)
         SpawnBox(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
         SpawnBox(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
         SpawnModels(Engine);
+        SpawnLights(Scene);
         return;
     }
 
@@ -315,6 +342,11 @@ void PSampleApplication::LoadScene(PEngine& Engine)
             Triangle = Root;
             break;
         }
+    }
+    if (!HasLights(Scene))
+    {
+        SpawnLights(Scene);
+        PE_LOG(LogSample, Info, "Added a sun and an ambient light, because the scene file has no lights");
     }
 }
 
@@ -411,15 +443,15 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
     PDevice& Device = Engine.GetDevice();
     const PAssetManager& Assets = Engine.GetAssetManager();
     const PMatrix ObjectToWorld = Engine.GetScene().GetWorldMatrix(Triangle);
-    const PUploadAllocation FrameConstants = Device.AllocateUpload(sizeof(PMatrix), PDevice::ConstantBufferAlignment);
-    std::memcpy(FrameConstants.Data, &ObjectToWorld, sizeof(PMatrix));
+    const PUploadAllocation ObjectConstants = Device.AllocateUpload(sizeof(PMatrix), PDevice::ConstantBufferAlignment);
+    std::memcpy(ObjectConstants.Data, &ObjectToWorld, sizeof(PMatrix));
     PTriangleConstants Constants;
     Constants.TextureIndex = Device.GetTexture(Assets.GetTexture(Checker).Texture).GetShaderResourceIndex();
 
     PCommandList& List = Context.GetCommandList();
     const PMeshAsset& Mesh = Assets.GetMesh(TriangleMesh);
     List.SetPipeline(Pipeline);
-    List.SetFrameConstants(FrameConstants.GpuAddress);
+    List.SetFrameConstants(ObjectConstants.GpuAddress);
     List.SetDrawConstants(Constants);
     for (int32 Stream = 0; Stream < PMeshAsset::StreamCount; ++Stream)
     {

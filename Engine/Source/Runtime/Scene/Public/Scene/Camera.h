@@ -8,4 +8,7 @@ struct PCameraComponent
 
     // In cm.
     float NearPlane = 10.0f;
+
+    // The exposure. One more halves the brightness of the image.
+    float Ev100 = 15.0f;
 };

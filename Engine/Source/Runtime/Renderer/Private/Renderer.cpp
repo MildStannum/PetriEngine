@@ -10,6 +10,7 @@
 #include "Renderer/RendererLog.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
+#include "Scene/Light.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
 
@@ -56,7 +57,8 @@ PRenderer::PRenderer(
     VertexShader.Stage = PShaderStage::Vertex;
     PipelineKey.VertexShader = ShaderLibrary.Load(VertexShader);
     PipelineKey.VertexLayout = PMeshAsset::GetVertexLayout();
-    CreateObjectBuffer(InitialObjectCapacity);
+    CreateFrameBuffer(ObjectBuffer, InitialObjectCapacity);
+    CreateFrameBuffer(LightBuffer, InitialLightCapacity);
 
     // In the order of PShaderDefaultTexture. They are never imported again, so the indices stay the same.
     const PGuid Textures[] = {PEngineAssets::WhiteTexture, PEngineAssets::BlackTexture, PEngineAssets::NormalTexture};
@@ -69,7 +71,8 @@ PRenderer::PRenderer(
 
 PRenderer::~PRenderer()
 {
-    Device.DestroyBuffer(ObjectBuffer);
+    Device.DestroyBuffer(ObjectBuffer.Handle);
+    Device.DestroyBuffer(LightBuffer.Handle);
     for (const PRenderMaterial& Material : Materials)
     {
         if (Material.Buffer.IsValid())
@@ -128,11 +131,13 @@ void PRenderer::Extract(const PScene& Scene)
         UseMaterial(DefaultMaterial);
     }
     ReleaseUnusedSurfaces();
+    ExtractLights(Scene);
 }
 
 void PRenderer::Upload(PCommandList& List)
 {
-    UploadObjects(List);
+    UploadFrameBuffer(List, ObjectBuffer, ObjectData.GetData(), ObjectData.Num());
+    UploadFrameBuffer(List, LightBuffer, LightData.GetData(), LightData.Num());
     for (const PMaterialAssetHandle Material : UsedMaterials)
     {
         UploadMaterial(List, Material);
@@ -149,7 +154,7 @@ void PRenderer::DrawOpaque(PRenderGraphContext& Context)
     UpdatePipelines(Context);
     PCommandList& List = Context.GetCommandList();
     POpaqueConstants Constants;
-    Constants.ObjectBufferIndex = Device.GetBuffer(ObjectBuffer).GetShaderResourceIndex();
+    Constants.ObjectBufferIndex = Device.GetBuffer(ObjectBuffer.Handle).GetShaderResourceIndex();
     PPipelineHandle BoundPipeline;
     PMeshAssetHandle BoundMesh;
     for (const PRenderDraw& Draw : Draws)
@@ -195,6 +200,26 @@ int32 PRenderer::GetObjectCount() const
     return ObjectData.Num();
 }
 
+int32 PRenderer::GetLightCount() const
+{
+    return LightData.Num();
+}
+
+int32 PRenderer::GetDirectionalLightCount() const
+{
+    return DirectionalLightCount;
+}
+
+const PVector3& PRenderer::GetAmbientColor() const
+{
+    return AmbientColor;
+}
+
+uint32 PRenderer::GetLightBufferIndex() const
+{
+    return Device.GetBuffer(LightBuffer.Handle).GetShaderResourceIndex();
+}
+
 const PShader* PRenderer::FindSurfaceShader(const PString& SurfacePath) const
 {
     const int32* Index = SurfaceIndices.Find(SurfacePath);
@@ -214,41 +239,70 @@ bool PRenderer::IsSurfaceShader(const PShaderDesc& Desc)
     return false;
 }
 
-void PRenderer::CreateObjectBuffer(int32 Capacity)
+void PRenderer::ExtractLights(const PScene& Scene)
 {
-    PBufferDesc Desc;
-    Desc.Size = static_cast<uint64>(Capacity) * sizeof(PObjectData);
-    Desc.Stride = sizeof(PObjectData);
-    Desc.Usage = PBufferUsage::ShaderResource;
-    ObjectBuffer = Device.CreateBuffer(Desc, "Object Data");
-    ObjectCapacity = Capacity;
+    LightData.Clear();
+    Scene.ForEachComponent<PDirectionalLightComponent>(
+        [this, &Scene](PEntityHandle Entity, const PDirectionalLightComponent& Light)
+        {
+            if (Light.Illuminance > 0.0f)
+            {
+                LightData.Add(PLightData::Make(Light, Scene.GetWorldMatrix(Entity)));
+            }
+        });
+    DirectionalLightCount = LightData.Num();
+    const auto AddLocalLight = [this, &Scene](PEntityHandle Entity, const auto& Light)
+    {
+        if (Light.Intensity > 0.0f && Light.Range > 0.0f)
+        {
+            LightData.Add(PLightData::Make(Light, Scene.GetWorldMatrix(Entity)));
+        }
+    };
+    Scene.ForEachComponent<PPointLightComponent>(AddLocalLight);
+    Scene.ForEachComponent<PSpotLightComponent>(AddLocalLight);
+
+    AmbientColor = PVector3::Zero;
+    Scene.ForEachComponent<PAmbientLightComponent>(
+        [this](PEntityHandle, const PAmbientLightComponent& Light)
+        {
+            if (Light.Luminance > 0.0f)
+            {
+                AmbientColor += PVector3(Light.Color.R, Light.Color.G, Light.Color.B) * Light.Luminance;
+            }
+        });
 }
 
-void PRenderer::UploadObjects(PCommandList& List)
+void PRenderer::CreateFrameBuffer(PFrameBuffer& Buffer, int32 Capacity)
 {
-    if (ObjectData.IsEmpty())
+    PBufferDesc Desc;
+    Desc.Size = static_cast<uint64>(Capacity) * Buffer.Stride;
+    Desc.Stride = Buffer.Stride;
+    Desc.Usage = PBufferUsage::ShaderResource;
+    Buffer.Handle = Device.CreateBuffer(Desc, Buffer.Name);
+    Buffer.Capacity = Capacity;
+}
+
+void PRenderer::UploadFrameBuffer(PCommandList& List, PFrameBuffer& Buffer, const void* Data, int32 Count)
+{
+    if (Count > Buffer.Capacity)
     {
-        return;
-    }
-    if (ObjectData.Num() > ObjectCapacity)
-    {
-        int32 Capacity = ObjectCapacity;
-        while (Capacity < ObjectData.Num())
+        int32 Capacity = Buffer.Capacity;
+        while (Capacity < Count)
         {
             Capacity *= 2;
         }
-        Device.DestroyBuffer(ObjectBuffer);
-        CreateObjectBuffer(Capacity);
+        Device.DestroyBuffer(Buffer.Handle);
+        CreateFrameBuffer(Buffer, Capacity);
     }
 
     // A larger upload would create its own upload buffer every frame.
-    constexpr int32 MaxUploadCount = static_cast<int32>(PDevice::UploadPageSize / sizeof(PObjectData));
-    for (int32 First = 0; First < ObjectData.Num(); First += MaxUploadCount)
+    const int32 MaxUploadCount = static_cast<int32>(PDevice::UploadPageSize / Buffer.Stride);
+    const uint8* Bytes = static_cast<const uint8*>(Data);
+    for (int32 First = 0; First < Count; First += MaxUploadCount)
     {
-        const int32 Count = PMath::Min(ObjectData.Num() - First, MaxUploadCount);
-        const uint64 Offset = static_cast<uint64>(First) * sizeof(PObjectData);
-        const uint64 Size = static_cast<uint64>(Count) * sizeof(PObjectData);
-        List.UploadBuffer(ObjectBuffer, Offset, &ObjectData[First], Size);
+        const uint64 Offset = static_cast<uint64>(First) * Buffer.Stride;
+        const uint64 Size = static_cast<uint64>(PMath::Min(Count - First, MaxUploadCount)) * Buffer.Stride;
+        List.UploadBuffer(Buffer.Handle, Offset, Bytes + Offset, Size);
     }
 }
 

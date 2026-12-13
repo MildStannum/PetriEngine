@@ -19,6 +19,10 @@ struct PViewConstants
     // In pixels.
     float2 ViewSize;
     float2 InverseViewSize;
+
+    // Multiply lighting by it before it goes to SceneColor. 1 without a camera.
+    float Exposure;
+    float3 Padding;
 };
 
 ConstantBuffer<PViewConstants> View : register(PE_REGISTER_VIEW_CONSTANTS);

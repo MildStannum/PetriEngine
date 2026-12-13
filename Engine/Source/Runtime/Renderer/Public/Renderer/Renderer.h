@@ -7,9 +7,11 @@
 #include "Core/Containers/Map.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Vector.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderParameters.h"
+#include "Renderer/LightData.h"
 #include "Renderer/ObjectData.h"
 #include "RHI/Buffer.h"
 
@@ -25,6 +27,7 @@ class PRenderer
 {
 public:
     static constexpr int32 InitialObjectCapacity = 1024;
+    static constexpr int32 InitialLightCapacity = 64;
 
     // All must outlive the renderer.
     PRenderer(
@@ -44,7 +47,8 @@ public:
     // shaders that are not loaded yet. Call it before PDevice::BeginFrame().
     void Extract(const PScene& Scene);
 
-    // Records the copies of the object buffer and of the parameters that changed. Call it before the passes run.
+    // Records the copies of the object buffer, of the light buffer and of the parameters that changed. Call it before
+    // the passes run.
     void Upload(PCommandList& List);
 
     // Draws the mesh entities. Call it in a raster pass with a color and a depth target.
@@ -52,6 +56,17 @@ public:
 
     // Of the last Extract().
     int32 GetObjectCount() const;
+
+    // Of the last Extract(), without the ambient lights. The directional lights come first in the buffer.
+    int32 GetLightCount() const;
+    int32 GetDirectionalLightCount() const;
+
+    // In nit, the sum of the ambient lights of the last Extract().
+    const PVector3& GetAmbientColor() const;
+
+    // The index of the StructuredBuffer<PLightData> in the descriptor heap. Valid without lights.
+    // Upload() can change it.
+    uint32 GetLightBufferIndex() const;
 
     // The pixel shader with the surface file, whose parameters the materials of the surface set. nullptr if the last
     // Extract() did not use the surface. SurfacePath is virtual.
@@ -106,8 +121,22 @@ private:
         PArray<PString> ReportedNames;
     };
 
-    void CreateObjectBuffer(int32 Capacity);
-    void UploadObjects(PCommandList& List);
+    // Holds an array that is written every frame.
+    struct PFrameBuffer
+    {
+        const char* Name = "";
+        uint32 Stride = 0;
+
+        // In elements.
+        int32 Capacity = 0;
+        PBufferHandle Handle;
+    };
+
+    void ExtractLights(const PScene& Scene);
+    void CreateFrameBuffer(PFrameBuffer& Buffer, int32 Capacity);
+
+    // Makes the buffer larger if it has no room for Count elements.
+    void UploadFrameBuffer(PCommandList& List, PFrameBuffer& Buffer, const void* Data, int32 Count);
 
     // The override of the component, the default of the mesh, or the default of the engine: the first that can be
     // loaded.
@@ -147,6 +176,11 @@ private:
     PArray<PMaterialAssetHandle> UsedMaterials;
     PMaterialAssetHandle DefaultMaterial;
 
+    // The directional lights come first.
+    PArray<PLightData> LightData;
+    int32 DirectionalLightCount = 0;
+    PVector3 AmbientColor;
+
     // By PMaterialAssetHandle::Index.
     PArray<PRenderMaterial> Materials;
     PArray<PSurface> Surfaces;
@@ -157,7 +191,6 @@ private:
     // Kept to reuse its memory.
     PArray<uint8> MaterialBytes;
 
-    // Holds ObjectData.
-    PBufferHandle ObjectBuffer;
-    int32 ObjectCapacity = 0;
+    PFrameBuffer ObjectBuffer = {"Object Data", sizeof(PObjectData)};
+    PFrameBuffer LightBuffer = {"Light Data", sizeof(PLightData)};
 };

@@ -50,6 +50,9 @@
     <ClInclude Include="Private\ShaderCache.h">
       <Filter>Private</Filter>
     </ClInclude>
+    <ClInclude Include="Public\RenderCore\FrameConstants.h">
+      <Filter>Public\RenderCore</Filter>
+    </ClInclude>
     <ClInclude Include="Public\RenderCore\PassFiles.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>

@@ -7,7 +7,8 @@ cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
     uint TextureIndex;
 };
 
-cbuffer PFrameConstants : register(PE_REGISTER_FRAME_CONSTANTS)
+// Replaces the constants of the engine in this pass.
+cbuffer PObjectConstants : register(PE_REGISTER_FRAME_CONSTANTS)
 {
     float4x4 ObjectToWorld;
 };

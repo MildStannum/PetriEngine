@@ -10,6 +10,7 @@
 #include "Asset/TextureImporter.h"
 #include "Core/Assert.h"
 #include "Core/Async/JobQueue.h"
+#include "Core/Math/Math.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Misc/Settings.h"
 #include "Core/Platform/PlatformTime.h"
@@ -19,6 +20,7 @@
 #include "Launch/Application.h"
 #include "Launch/FrameNames.h"
 #include "Launch/LaunchLog.h"
+#include "RenderCore/FrameConstants.h"
 #include "RenderCore/PassFiles.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderExtensions.h"
@@ -49,6 +51,21 @@ struct POutputConstants
 {
     uint32 SourceIndex;
 };
+
+// A luminance of 1.2 * 2^EV100 nit becomes 1.
+float GetExposure(float Ev100)
+{
+    return 1.0f / (1.2f * PMath::Pow(2.0f, Ev100));
+}
+
+// Returns the address for the GPU, which is valid in this frame.
+template <typename ConstantsType>
+uint64 UploadConstants(PDevice& Device, const ConstantsType& Constants)
+{
+    const PUploadAllocation Upload = Device.AllocateUpload(sizeof(Constants), PDevice::ConstantBufferAlignment);
+    std::memcpy(Upload.Data, &Constants, sizeof(Constants));
+    return Upload.GpuAddress;
+}
 }
 
 PEngine::PEngine(const PEngineDesc& Desc)
@@ -387,9 +404,14 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
     Graph.CreateTexture(PSceneResource::SceneDepth, DepthDesc);
 
     UpdateViewConstants(ColorDesc.Width, ColorDesc.Height);
-    const PUploadAllocation Upload = Device->AllocateUpload(sizeof(ViewConstants), PDevice::ConstantBufferAlignment);
-    std::memcpy(Upload.Data, &ViewConstants, sizeof(ViewConstants));
-    Graph.SetViewConstants(Upload.GpuAddress);
+    Graph.SetViewConstants(UploadConstants(*Device, ViewConstants));
+
+    PFrameConstants FrameConstants;
+    FrameConstants.AmbientColor = Renderer->GetAmbientColor();
+    FrameConstants.LightBuffer = Renderer->GetLightBufferIndex();
+    FrameConstants.LightCount = static_cast<uint32>(Renderer->GetLightCount());
+    FrameConstants.DirectionalLightCount = static_cast<uint32>(Renderer->GetDirectionalLightCount());
+    Graph.SetFrameConstants(UploadConstants(*Device, FrameConstants));
 
     Graph.AddRasterPass(PFramePass::Clear)
         .Write(PSceneResource::SceneColor, PLoadAction::Clear)
@@ -448,4 +470,5 @@ void PEngine::UpdateViewConstants(int32 Width, int32 Height)
     ViewConstants.ClipToWorld = ViewConstants.WorldToClip.GetInverse();
     ViewConstants.CameraPosition = CameraToWorld.GetTranslation();
     ViewConstants.NearPlane = Camera->NearPlane;
+    ViewConstants.Exposure = GetExposure(Camera->Ev100);
 }

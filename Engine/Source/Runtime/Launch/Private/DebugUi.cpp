@@ -646,8 +646,12 @@ void PDebugUi::DrawAssets(PEngine& Engine)
 void PDebugUi::DrawScene(PEngine& Engine)
 {
     const PScene& Scene = Engine.GetScene();
-    const int32 ObjectCount = Engine.GetRenderer().GetObjectCount();
-    const PString Label = PString::Format("Scene: {}, drawn: {}###Scene", Scene.GetEntityCount(), ObjectCount);
+    const PRenderer& Renderer = Engine.GetRenderer();
+    const PString Label = PString::Format(
+        "Scene: {}, drawn: {}, lights: {}###Scene",
+        Scene.GetEntityCount(),
+        Renderer.GetObjectCount(),
+        Renderer.GetLightCount());
     if (!ImGui::CollapsingHeader(Label.CStr()))
     {
         return;

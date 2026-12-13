@@ -219,6 +219,11 @@ PRenderGraphPass& PRenderGraph::AddComputePass(PName Name, PShaderHandle Compute
     return AddPass(Name, PRenderGraphPassType::Compute, ComputeShader);
 }
 
+void PRenderGraph::SetFrameConstants(uint64 GpuAddress)
+{
+    FrameConstantsAddress = GpuAddress;
+}
+
 void PRenderGraph::SetViewConstants(uint64 GpuAddress)
 {
     ViewConstantsAddress = GpuAddress;
@@ -277,14 +282,19 @@ void PRenderGraph::Execute(PCommandList& CommandList)
 
     FindUsedPasses();
     FindLifetimes();
-    if (ViewConstantsAddress != 0)
-    {
-        CommandList.SetViewConstants(ViewConstantsAddress);
-    }
     for (int32 Index = 0; Index < Passes.Num(); ++Index)
     {
         if (Passes[Index]->bUsed)
         {
+            // Again for each pass, because a pass can bind its own.
+            if (FrameConstantsAddress != 0)
+            {
+                CommandList.SetFrameConstants(FrameConstantsAddress);
+            }
+            if (ViewConstantsAddress != 0)
+            {
+                CommandList.SetViewConstants(ViewConstantsAddress);
+            }
             RunPass(Index, CommandList);
         }
     }

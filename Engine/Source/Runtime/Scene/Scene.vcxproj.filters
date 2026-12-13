@@ -41,6 +41,9 @@
     <ClInclude Include="Public\Scene\Entity.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Scene\Light.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Scene\MeshComponent.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>
