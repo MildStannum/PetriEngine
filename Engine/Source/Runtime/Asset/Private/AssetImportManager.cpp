@@ -772,6 +772,12 @@ void PAssetImportManager::CommitSource(
     if (Source.bImported)
     {
         const PResult<void> Saved = SaveSource(Source);
+
+        // Also after a failure, because the next import of the files that were written would use the default settings.
+        for (const PSettingsSuggestion& Suggestion : Source.Suggestions)
+        {
+            SaveSuggestion(Directory, Suggestion);
+        }
         if (!Saved.IsOk())
         {
             PE_LOG(LogAsset, Error, "Failed to import {}: {}", Source.VirtualPath, Saved.GetError());
@@ -792,10 +798,6 @@ void PAssetImportManager::CommitSource(
         return;
     }
 
-    for (const PSettingsSuggestion& Suggestion : Source.Suggestions)
-    {
-        SaveSuggestion(Directory, Suggestion);
-    }
     Source.NewCacheFiles.Clear();
     Source.NewFiles.Clear();
     ++Changes.ImportedSources;
@@ -855,8 +857,13 @@ void PAssetImportManager::SaveSuggestion(const PPath& Directory, const PSettings
     const PAssetImporter* Importer = FindImporter(Suggestion.File);
     const PPath MetaFile = PAssetMeta::GetMetaFile(Suggestion.File);
     const bool bInDirectory = PStringView(Suggestion.File.ToString()).StartsWith(Directory.ToString() + "/");
-    if (!Importer || !bInDirectory || !PFileSystem::Exists(Suggestion.File) || PFileSystem::Exists(MetaFile))
+    if (!Importer || !bInDirectory || PFileSystem::Exists(MetaFile))
     {
+        return;
+    }
+    if (!PFileSystem::Exists(Suggestion.File))
+    {
+        PE_LOG(LogAsset, Warning, "{} does not exist, so the settings suggested for it are lost", Suggestion.File);
         return;
     }
 
