@@ -29,6 +29,12 @@ PPath GetDirectory(const PEngine& Engine)
     return File.IsEmpty() ? PPaths::GetProjectContentDir() : File.GetParent();
 }
 
+// The file dialogs get the releases of the keys of the shortcut, so ImGui would think that they are still held.
+void ReleaseKeys()
+{
+    ImGui::GetIO().ClearInputKeys();
+}
+
 bool BeginDialog(const char* Title)
 {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -77,6 +83,17 @@ void PSceneFileMenu::Update(PEngine& Engine)
 
 bool PSceneFileMenu::CanClose(PEngine& Engine)
 {
+    ImGuiIO& Io = ImGui::GetIO();
+    if (!bExitAccepted && Io.WantTextInput && ImGui::IsAnyItemActive())
+    {
+        // The typed text is not in the scene yet. Enter finishes it in this frame, and the next one asks again. Keys
+        // that are held, such as Alt of Alt+F4, would change what it does.
+        Io.ClearInputKeys();
+        Io.AddKeyEvent(ImGuiKey_Enter, true);
+        Io.AddKeyEvent(ImGuiKey_Enter, false);
+        Engine.RequestExit();
+        return false;
+    }
     if (bExitAccepted || !Engine.IsSceneModified())
     {
         bExitAccepted = false;
@@ -142,6 +159,7 @@ bool PSceneFileMenu::Execute(PEngine& Engine, PCommand Accepted)
         case PCommand::Open:
         {
             const PPath File = PFileDialog::Open("Open Scene", Filter, GetDirectory(Engine));
+            ReleaseKeys();
             return !File.IsEmpty() && OpenFile(Engine, File);
         }
         case PCommand::Save:
@@ -155,6 +173,7 @@ bool PSceneFileMenu::Execute(PEngine& Engine, PCommand Accepted)
             const PPath Name(GetSceneName(Engine));
             const PPath File = PFileDialog::Save(
                 "Save Scene As", Filter, GetDirectory(Engine), Name.GetStem() + PSceneFile::Extension);
+            ReleaseKeys();
             return !File.IsEmpty() && SaveFile(Engine, File);
         }
         case PCommand::Exit:
