@@ -13,6 +13,7 @@
 #include "Scene/ComponentStorage.h"
 #include "Scene/MeshComponent.h"
 
+#include <limits>
 #include <memory>
 #include <type_traits>
 
@@ -33,6 +34,20 @@ enum class PFieldType : uint8
     MaterialOverrides,
 };
 
+// How an editor shows a field of numbers. Scene files and the values that code sets do not depend on it.
+struct PFieldDisplay
+{
+    // For what is typed or dragged in the editor, in the unit that is shown. Infinite if there is no limit.
+    float Min = -std::numeric_limits<float>::infinity();
+    float Max = std::numeric_limits<float>::infinity();
+
+    // After the number, such as "cm".
+    PString Unit;
+
+    // The field is in radians, and shown in degrees.
+    bool bAngle = false;
+};
+
 struct PComponentField
 {
     PName Name;
@@ -43,6 +58,7 @@ struct PComponentField
 
     // In the component, in bytes.
     int32 Offset = 0;
+    PFieldDisplay Display;
 };
 
 // Names the members of a component that scene files keep. Returned by PComponentRegistry::Register().
@@ -56,14 +72,14 @@ public:
 
     // The name goes to scene files. Using a name twice in a component is an error.
     template <typename MemberType>
-    PComponentTypeBuilder& Field(PName Name, MemberType T::* Member)
+    PComponentTypeBuilder& Field(PName Name, MemberType T::* Member, const PFieldDisplay& Display = PFieldDisplay())
     {
-        return Add({Name, GetFieldType<MemberType>(), PName(), GetOffset(Member)});
+        return Add({Name, GetFieldType<MemberType>(), PName(), GetOffset(Member), Display});
     }
 
     PComponentTypeBuilder& AssetField(PName Name, PGuid T::* Member, PName AssetType)
     {
-        return Add({Name, PFieldType::Asset, AssetType, GetOffset(Member)});
+        return Add({Name, PFieldType::Asset, AssetType, GetOffset(Member), PFieldDisplay()});
     }
 
 private:

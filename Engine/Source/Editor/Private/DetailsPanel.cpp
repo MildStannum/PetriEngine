@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -69,15 +70,84 @@ bool DrawFloats(const char* Label, float* Values, int32 Count, float Speed)
                });
 }
 
-// For a value whose unit and range are not known. A drag of 100 pixels about doubles it.
-float GetDragSpeed(const float* Values, int32 Count)
+// Crosses the range in 500 pixels. Without one, a drag of 100 pixels about doubles the value.
+float GetDragSpeed(const PFieldDisplay& Display, const float* Values, int32 Count)
 {
+    if (std::isfinite(Display.Min) && std::isfinite(Display.Max))
+    {
+        return (Display.Max - Display.Min) / 500.0f;
+    }
     float Speed = 0.01f;
     for (int32 Index = 0; Index < Count; ++Index)
     {
         Speed = PMath::Max(Speed, PMath::Abs(Values[Index]) * 0.01f);
     }
     return Speed;
+}
+
+// The nearest value that fits.
+int32 ToInt32(float Value)
+{
+    constexpr double Min = std::numeric_limits<int32>::min();
+    constexpr double Max = std::numeric_limits<int32>::max();
+    return static_cast<int32>(PMath::Clamp(static_cast<double>(Value), Min, Max));
+}
+
+// The format of ImGui for a number with the unit.
+PString MakeFormat(const char* Number, const PFieldDisplay& Display)
+{
+    PString Format = Number;
+    if (Display.bAngle)
+    {
+        Format += "\u00B0";
+    }
+    else if (!Display.Unit.IsEmpty())
+    {
+        Format += " ";
+        for (const char Character : Display.Unit)
+        {
+            Format += Character == '%' ? PStringView("%%") : PStringView(&Character, 1);
+        }
+    }
+    return Format;
+}
+
+// Returns true if the values changed. Clamps only what the user changes.
+bool DrawNumbers(const char* Label, const PFieldDisplay& Display, float* Values, int32 Count)
+{
+    constexpr int32 MaxCount = 4;
+    PE_ASSERT(Count <= MaxCount);
+    float Shown[MaxCount] = {};
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        Shown[Index] = Display.bAngle ? PMath::RadiansToDegrees(Values[Index]) : Values[Index];
+    }
+    float Edited[MaxCount] = {};
+    std::copy_n(Shown, Count, Edited);
+    if (!ImGui::DragScalarN(
+            Label,
+            ImGuiDataType_Float,
+            Edited,
+            Count,
+            GetDragSpeed(Display, Shown, Count),
+            &Display.Min,
+            &Display.Max,
+            MakeFormat("%.3f", Display).CStr(),
+            ImGuiSliderFlags_AlwaysClamp))
+    {
+        return false;
+    }
+    bool bChanged = false;
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        // A number that is typed in can be infinite.
+        if (Edited[Index] != Shown[Index] && std::isfinite(Edited[Index]))
+        {
+            Values[Index] = Display.bAngle ? PMath::DegreesToRadians(Edited[Index]) : Edited[Index];
+            bChanged = true;
+        }
+    }
+    return bChanged;
 }
 
 // Call after a widget. Apply changes the scene, and is called if the widget changed its value.
@@ -246,7 +316,7 @@ bool PDetailsPanel::DrawComponent(PEngine& Engine, PEditorActions& Actions, int3
         PComponentRegistry::GetName(TypeIndex).ToString().CStr(), ImGuiTreeNodeFlags_DefaultOpen);
     if (ImGui::BeginPopupContextItem("ComponentMenu"))
     {
-        bKeep = !ImGui::MenuItem("Remove");
+        bKeep = !ImGui::MenuItem("Remove", nullptr, false, Actions.CanRemoveComponent(Engine, Entity, TypeIndex));
         ImGui::EndPopup();
     }
     if (bFieldsOpen)
@@ -281,10 +351,9 @@ void PDetailsPanel::DrawField(PEngine& Engine, PEditorActions& Actions, int32 Ty
                 Actions.SetField(Engine, Entity, TypeIndex, FieldIndex, NewValue);
             });
     };
-    const auto DrawNumbers = [Label, &Finish](auto NewValue, int32 Count)
+    const auto DrawFloatField = [Label, &Field, &Finish](auto NewValue, int32 Count)
     {
-        float* Values = reinterpret_cast<float*>(&NewValue);
-        Finish(DrawFloats(Label, Values, Count, GetDragSpeed(Values, Count)), &NewValue);
+        Finish(DrawNumbers(Label, Field.Display, reinterpret_cast<float*>(&NewValue), Count), &NewValue);
     };
 
     switch (Field.Type)
@@ -298,21 +367,28 @@ void PDetailsPanel::DrawField(PEngine& Engine, PEditorActions& Actions, int32 Ty
         case PFieldType::Int32:
         {
             int32 Number = *static_cast<const int32*>(Value);
-            const float Speed = PMath::Max(0.1f, PMath::Abs(static_cast<float>(Number)) * 0.01f);
-            Finish(ImGui::DragScalar(Label, ImGuiDataType_S32, &Number, Speed), &Number);
+            const float NumberAsFloat = static_cast<float>(Number);
+            const float Speed = PMath::Max(0.1f, GetDragSpeed(Field.Display, &NumberAsFloat, 1));
+            const int32 Min = ToInt32(std::ceil(Field.Display.Min));
+            const int32 Max = ToInt32(std::floor(Field.Display.Max));
+            const PString Format = MakeFormat("%d", Field.Display);
+            Finish(
+                ImGui::DragScalar(
+                    Label, ImGuiDataType_S32, &Number, Speed, &Min, &Max, Format.CStr(), ImGuiSliderFlags_AlwaysClamp),
+                &Number);
             break;
         }
         case PFieldType::Float:
-            DrawNumbers(*static_cast<const float*>(Value), 1);
+            DrawFloatField(*static_cast<const float*>(Value), 1);
             break;
         case PFieldType::Vector2:
-            DrawNumbers(*static_cast<const PVector2*>(Value), 2);
+            DrawFloatField(*static_cast<const PVector2*>(Value), 2);
             break;
         case PFieldType::Vector3:
-            DrawNumbers(*static_cast<const PVector3*>(Value), 3);
+            DrawFloatField(*static_cast<const PVector3*>(Value), 3);
             break;
         case PFieldType::Vector4:
-            DrawNumbers(*static_cast<const PVector4*>(Value), 4);
+            DrawFloatField(*static_cast<const PVector4*>(Value), 4);
             break;
         case PFieldType::Quaternion:
         {

@@ -33,6 +33,9 @@ public:
     void SetTransform(PEngine& Engine, PEntityHandle Entity, const PTransform& Transform);
 
     void AddComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex);
+
+    // False for the camera component that draws the view.
+    bool CanRemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex) const;
     void RemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex);
 
     // Value points to a value of the type of the field. FieldIndex is an index of PComponentRegistry::GetFields().

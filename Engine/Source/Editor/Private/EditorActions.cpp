@@ -9,6 +9,7 @@
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Guid.h"
 #include "Launch/Engine.h"
+#include "Scene/Camera.h"
 #include "Scene/ComponentRegistry.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
@@ -131,8 +132,16 @@ void PEditorActions::AddComponent(PEngine& Engine, PEntityHandle Entity, int32 T
     MarkModified(Engine, Entity);
 }
 
+bool PEditorActions::CanRemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex) const
+{
+    const PScene& Scene = Engine.GetScene();
+    return Entity != Engine.GetViewCamera() ||
+           Scene.FindComponent(Entity, TypeIndex) != Scene.FindComponent<PCameraComponent>(Entity);
+}
+
 void PEditorActions::RemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex)
 {
+    PE_ASSERT(CanRemoveComponent(Engine, Entity, TypeIndex));
     Engine.GetScene().RemoveComponent(Entity, TypeIndex);
     MarkModified(Engine, Entity);
 }
