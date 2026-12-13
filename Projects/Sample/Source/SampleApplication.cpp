@@ -49,6 +49,8 @@ constexpr PGuid Green = {0xe80b5c4d72914f03, 0x9c26d7fa31480be5};
 constexpr PGuid Gold = {0x7c1e94b25ad34f68, 0x9b07e2c4136fd58a};
 constexpr PGuid Coat = {0xa64fd1380b924e7d, 0x8c35e9f2760ad41b};
 constexpr PGuid Fuzz = {0x1fb8e6527d034ac9, 0x95e07c3ab84d216f};
+constexpr PGuid Holes = {0xc92d5e7a1f634b08, 0xa0f6841d3be9572c};
+constexpr PGuid HolesTexture = {0x5b3a0d94e6c84172, 0xb81f7c25d9460ea3};
 constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
 
 constexpr uint32 White = 0xFFFFFFFF;
@@ -86,6 +88,49 @@ PShaderHandle LoadShader(PEngine& Engine, const char* VirtualPath, const char* E
     return Engine.GetShaderLibrary().Load(Desc);
 }
 
+PTextureAssetHandle
+CreateTexture(PEngine& Engine, const PGuid& Guid, const char* Name, int32 Size, const uint32* Pixels)
+{
+    PTextureMip Mip;
+    Mip.Width = Size;
+    Mip.Height = Size;
+    Mip.RowPitch = static_cast<uint32>(Size) * sizeof(uint32);
+    Mip.Size = static_cast<uint64>(Mip.RowPitch) * Size;
+
+    PTextureData Data;
+    Data.Width = Size;
+    Data.Height = Size;
+    Data.Format = PPixelFormat::R8G8B8A8UnormSrgb;
+    Data.Mips.Add(Mip);
+    Data.Bytes.SetNum(static_cast<int32>(Mip.Size));
+    std::memcpy(Data.Bytes.GetData(), Pixels, Mip.Size);
+
+    PAssetInfo Info;
+    Info.Guid = Guid;
+    Info.Type = PTextureData::TypeName;
+    Info.Name = Name;
+    Info.VirtualPath = PString::Format("/Project/Textures/{}", Name);
+    return Engine.GetAssetManager().CreateTexture(Info, Data);
+}
+
+// White. The alpha grows from the center of each hole, so that the cutoff of a masked material sets the size.
+void CreateHolesTexture(PEngine& Engine)
+{
+    constexpr int32 Size = 128;
+    constexpr int32 HoleSize = 32;
+    PArray<uint32> Pixels;
+    for (int32 Y = 0; Y < Size; ++Y)
+    {
+        for (int32 X = 0; X < Size; ++X)
+        {
+            const PVector2 Offset(X % HoleSize + 0.5f - HoleSize * 0.5f, Y % HoleSize + 0.5f - HoleSize * 0.5f);
+            const float Distance = std::hypot(Offset.X, Offset.Y) / (HoleSize * 0.5f);
+            Pixels.Add(static_cast<uint32>(PMath::Min(Distance, 1.0f) * 255.0f) << 24 | 0x00FFFFFF);
+        }
+    }
+    CreateTexture(Engine, HolesTexture, "Holes", Size, Pixels.GetData());
+}
+
 PTextureAssetHandle LoadChecker(PEngine& Engine)
 {
     PAssetManager& Assets = Engine.GetAssetManager();
@@ -98,26 +143,7 @@ PTextureAssetHandle LoadChecker(PEngine& Engine)
         }
     }
 
-    PTextureMip Mip;
-    Mip.Width = 4;
-    Mip.Height = 4;
-    Mip.RowPitch = 16;
-    Mip.Size = sizeof(CheckerPixels);
-
-    PTextureData Data;
-    Data.Width = Mip.Width;
-    Data.Height = Mip.Height;
-    Data.Format = PPixelFormat::R8G8B8A8UnormSrgb;
-    Data.Mips.Add(Mip);
-    Data.Bytes.SetNum(sizeof(CheckerPixels));
-    std::memcpy(Data.Bytes.GetData(), CheckerPixels, sizeof(CheckerPixels));
-
-    PAssetInfo Info;
-    Info.Guid = {0x5d0c6f1e9a3b4c27, 0x8e41b7d2f3650a98};
-    Info.Type = PTextureData::TypeName;
-    Info.Name = "Checker";
-    Info.VirtualPath = "/Project/Textures/Checker";
-    return Assets.CreateTexture(Info, Data);
+    return CreateTexture(Engine, {0x5d0c6f1e9a3b4c27, 0x8e41b7d2f3650a98}, "Checker", 4, CheckerPixels);
 }
 
 PMeshAssetHandle CreateTriangle(PEngine& Engine)
@@ -353,6 +379,11 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
           {"Roughness", {0.9}},
           {"FuzzColor", {0.6, 0.55, 0.8}},
           {"FuzzRoughness", {0.4}}}});
+    CreateHolesTexture(Engine);
+    PMaterialData HolesData = {
+        StandardSurface, {{"BaseColor", {0.1, 0.6, 0.6, 1.0}}, {"BaseColorTexture", {}, {HolesTexture, {}}}}};
+    HolesData.BlendMode = PBlendMode::Masked;
+    CreateMaterial(Engine, Holes, "Holes", HolesData);
     CreateMaterial(
         Engine,
         CheckerMaterial,
@@ -372,6 +403,9 @@ void PSampleApplication::LoadScene(PEngine& Engine)
         SpawnBox(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
         SpawnBox(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
         SpawnBox(Scene, "Fuzz Box", {0.0f, 0.0f, 110.0f}, {BoxMesh, {{"Sides", Fuzz}, {"Caps", Fuzz}}});
+
+        // In front of the orange box, which is seen through the holes.
+        SpawnBox(Scene, "Masked Box", {-100.0f, -125.0f, -15.0f}, {BoxMesh, {{"Sides", Holes}, {"Caps", Holes}}});
 
         // Turned so that the camera sees the highlight of the lamp.
         SpawnBox(Scene, "Coat Box", {0.0f, -130.0f, 60.0f}, {BoxMesh, {{"Sides", Coat}, {"Caps", Coat}}}, -0.61f);
