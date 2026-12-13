@@ -18,6 +18,9 @@
     <None Include="Shaders\Grain.ppass">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="Shaders\Mesh.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
     <None Include="Shaders\Triangle.hlsl">
       <Filter>Shaders</Filter>
     </None>

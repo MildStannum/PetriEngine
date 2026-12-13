@@ -2,6 +2,7 @@
 
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
 #include "Core/Log.h"
 #include "Core/Misc/Paths.h"
@@ -15,6 +16,7 @@
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "Scene/Camera.h"
+#include "Scene/MeshComponent.h"
 #include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneFile.h"
@@ -42,23 +44,13 @@ constexpr uint32 CheckerPixels[] = {
     White, Black, White, Black,
     Black, White, Black, White,
 };
-
-// Position in cm and color of each vertex, clockwise when seen along the forward axis.
-constexpr float VertexData[] = {
-    0.0f,   0.0f,  50.0f, 1.0f, 0.2f, 0.2f,
-    0.0f,  50.0f, -50.0f, 0.2f, 1.0f, 0.2f,
-    0.0f, -50.0f, -50.0f, 0.2f, 0.2f, 1.0f,
-};
 // clang-format on
-
-constexpr uint16 IndexData[] = {0, 1, 2};
 
 // Matches numthreads in Vignette.hlsl.
 constexpr int32 VignetteGroupSize = 8;
 
 struct PTriangleConstants
 {
-    uint32 VertexBufferIndex;
     uint32 TextureIndex;
 };
 
@@ -111,6 +103,27 @@ PTextureAssetHandle LoadChecker(PEngine& Engine)
     return Assets.CreateTexture(Info, Data);
 }
 
+PMeshAssetHandle CreateTriangle(PEngine& Engine)
+{
+    // Clockwise when seen along the forward axis.
+    PMeshData Data;
+    Data.Positions = {{0.0f, 0.0f, 50.0f}, {0.0f, 50.0f, -50.0f}, {0.0f, -50.0f, -50.0f}};
+    Data.Normals = {{-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}};
+    Data.TexCoords = {{0.0f, 2.0f}, {2.0f, -2.0f}, {-2.0f, -2.0f}};
+    Data.Colors = {{1.0f, 0.2f, 0.2f}, {0.2f, 1.0f, 0.2f}, {0.2f, 0.2f, 1.0f}};
+    Data.Indices = {0, 1, 2};
+    Data.Sections = {{"", 0, 3}};
+    Data.BoundsMin = {0.0f, -50.0f, -50.0f};
+    Data.BoundsMax = {0.0f, 50.0f, 50.0f};
+
+    PAssetInfo Info;
+    Info.Guid = {0x3f8a17c25be94d06, 0xa2d95e0b7c4168f3};
+    Info.Type = PMeshData::TypeName;
+    Info.Name = "Triangle";
+    Info.VirtualPath = "/Project/Meshes/Triangle";
+    return Engine.GetAssetManager().CreateMesh(Info, Data);
+}
+
 PPath GetSceneFile()
 {
     return PPaths::GetProjectContentDir() / "Sample.pscene";
@@ -132,23 +145,15 @@ void SpawnModels(PEngine& Engine)
 
 PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 {
-    PDevice& Device = Engine.GetDevice();
-
     Checker = LoadChecker(Engine);
-
-    PBufferDesc VertexDesc;
-    VertexDesc.Size = sizeof(VertexData);
-    VertexDesc.Stride = 24;
-    VertexDesc.Usage = PBufferUsage::ShaderResource;
-    Vertices = Device.CreateBuffer(VertexDesc, "TriangleVertices");
-
-    PBufferDesc IndexDesc;
-    IndexDesc.Size = sizeof(IndexData);
-    IndexDesc.Stride = sizeof(IndexData[0]);
-    Indices = Device.CreateBuffer(IndexDesc, "TriangleIndices");
+    TriangleMesh = CreateTriangle(Engine);
 
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
     TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
+    TriangleKey.VertexLayout = PMeshAsset::GetVertexLayout();
+    MeshKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Mesh.hlsl", "VertexMain", PShaderStage::Vertex);
+    MeshKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Mesh.hlsl", "PixelMain", PShaderStage::Pixel);
+    MeshKey.VertexLayout = PMeshAsset::GetVertexLayout();
 
     PScene& Scene = Engine.GetScene();
     Camera = Scene.CreateEntity("Camera");
@@ -158,6 +163,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     Scene.AddComponent<PCameraComponent>(Camera);
     Engine.SetViewCamera(Camera);
     LoadScene(Engine);
+    LoadMeshes(Engine);
 
     BackgroundShader = LoadShader(Engine, "/Project/Shaders/Background.hlsl", "PixelMain", PShaderStage::Pixel);
     VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);
@@ -169,13 +175,6 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
         });
 
     return {};
-}
-
-void PSampleApplication::Shutdown(PEngine& Engine)
-{
-    PDevice& Device = Engine.GetDevice();
-    Device.DestroyBuffer(Vertices);
-    Device.DestroyBuffer(Indices);
 }
 
 void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
@@ -192,13 +191,13 @@ void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
             [](PRenderGraphContext&)
             {
             });
-    Graph.AddRasterPass("Triangle")
+    Graph.AddRasterPass("Scene")
         .Write(PSceneResource::SceneColor)
         .Write(PSceneResource::SceneDepth)
         .Execute(
             [this, &Engine](PRenderGraphContext& Context)
             {
-                DrawTriangle(Engine, Context);
+                DrawScene(Engine, Context);
             });
 }
 
@@ -303,44 +302,65 @@ void PSampleApplication::AddVignettePass(PEngine& Engine, PRenderGraph& Graph)
             });
 }
 
-void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Context)
+void PSampleApplication::LoadMeshes(PEngine& Engine)
 {
-    if (!Triangle.IsValid())
+    Engine.GetScene().ForEachComponent<PMeshComponent>(
+        [&Engine](PEntityHandle, const PMeshComponent& Component)
+        {
+            Engine.GetAssetManager().LoadMesh(Component.Mesh);
+        });
+}
+
+void PSampleApplication::DrawScene(PEngine& Engine, PRenderGraphContext& Context)
+{
+    const PAssetManager& Assets = Engine.GetAssetManager();
+    PScene& Scene = Engine.GetScene();
+    if (Triangle.IsValid())
     {
-        return;
+        PTriangleConstants Constants;
+        const PTextureHandle Texture = Assets.GetTexture(Checker).Texture;
+        Constants.TextureIndex = Engine.GetDevice().GetTexture(Texture).GetShaderResourceIndex();
+        Context.GetCommandList().SetDrawConstants(Constants);
+        DrawMesh(Engine, Context, TriangleKey, TriangleMesh, Scene.GetWorldMatrix(Triangle));
     }
+    Scene.ForEachComponent<PMeshComponent>(
+        [&](PEntityHandle Entity, const PMeshComponent& Component)
+        {
+            const PMeshAssetHandle Mesh = Assets.FindMesh(Component.Mesh);
+            if (Mesh.IsValid())
+            {
+                DrawMesh(Engine, Context, MeshKey, Mesh, Scene.GetWorldMatrix(Entity));
+            }
+        });
+}
 
-    PDevice& Device = Engine.GetDevice();
-    PCommandList& List = Context.GetCommandList();
-
-    if (!bUploaded)
-    {
-        List.UploadBuffer(Vertices, 0, VertexData, sizeof(VertexData));
-        List.UploadBuffer(Indices, 0, IndexData, sizeof(IndexData));
-        bUploaded = true;
-    }
-
-    TriangleKey.ColorFormat = Context.GetColorFormat();
-    TriangleKey.DepthFormat = Context.GetDepthFormat();
-    const PPipelineHandle Pipeline = Engine.GetPipelineCache().GetPipeline(TriangleKey);
-
-    // Invalid until the shaders compile for the first time.
+void PSampleApplication::DrawMesh(
+    PEngine& Engine,
+    PRenderGraphContext& Context,
+    PGraphicsPipelineKey& Key,
+    PMeshAssetHandle Mesh,
+    const PMatrix& ObjectToWorld)
+{
+    Key.ColorFormat = Context.GetColorFormat();
+    Key.DepthFormat = Context.GetDepthFormat();
+    const PPipelineHandle Pipeline = Engine.GetPipelineCache().GetPipeline(Key);
     if (!Pipeline.IsValid())
     {
         return;
     }
 
-    const PMatrix ObjectToWorld = Engine.GetScene().GetWorldMatrix(Triangle);
-    const PUploadAllocation FrameConstants = Device.AllocateUpload(sizeof(PMatrix), PDevice::ConstantBufferAlignment);
+    const PUploadAllocation FrameConstants = Engine.GetDevice().AllocateUpload(
+        sizeof(PMatrix), PDevice::ConstantBufferAlignment);
     std::memcpy(FrameConstants.Data, &ObjectToWorld, sizeof(PMatrix));
-    PTriangleConstants Constants;
-    Constants.VertexBufferIndex = Device.GetBuffer(Vertices).GetShaderResourceIndex();
-    const PTextureHandle Texture = Engine.GetAssetManager().GetTexture(Checker).Texture;
-    Constants.TextureIndex = Device.GetTexture(Texture).GetShaderResourceIndex();
 
+    PCommandList& List = Context.GetCommandList();
+    const PMeshAsset& Asset = Engine.GetAssetManager().GetMesh(Mesh);
     List.SetPipeline(Pipeline);
     List.SetFrameConstants(FrameConstants.GpuAddress);
-    List.SetDrawConstants(Constants);
-    List.SetIndexBuffer(Indices);
-    List.DrawIndexed(3);
+    for (int32 Stream = 0; Stream < PMeshAsset::StreamCount; ++Stream)
+    {
+        List.SetVertexBuffer(Stream, Asset.VertexBuffers[Stream]);
+    }
+    List.SetIndexBuffer(Asset.IndexBuffer);
+    List.DrawIndexed(Asset.IndexCount);
 }

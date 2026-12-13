@@ -1,15 +1,9 @@
 #include "Bindings.hlsl"
+#include "MeshVertex.hlsl"
 #include "ViewConstants.hlsl"
-
-struct PVertex
-{
-    float3 Position;
-    float3 Color;
-};
 
 cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
 {
-    uint VertexBufferIndex;
     uint TextureIndex;
 };
 
@@ -25,15 +19,12 @@ struct PVertexOutput
     float2 TexCoord : TEXCOORD;
 };
 
-PVertexOutput VertexMain(uint VertexId : SV_VertexID)
+PVertexOutput VertexMain(PMeshVertex Vertex)
 {
-    StructuredBuffer<PVertex> Vertices = ResourceDescriptorHeap[VertexBufferIndex];
-    const PVertex Vertex = Vertices[VertexId];
-
     PVertexOutput Output;
     Output.Position = mul(mul(float4(Vertex.Position, 1.0), ObjectToWorld), View.WorldToClip);
-    Output.Color = Vertex.Color;
-    Output.TexCoord = Vertex.Position.yz * 0.04;
+    Output.Color = Vertex.Color.rgb;
+    Output.TexCoord = Vertex.TexCoord;
     return Output;
 }
 

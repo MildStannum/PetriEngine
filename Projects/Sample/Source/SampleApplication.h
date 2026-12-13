@@ -1,21 +1,21 @@
 #pragma once
 
+#include "Asset/MeshAsset.h"
 #include "Asset/TextureAsset.h"
 #include "Launch/Application.h"
 #include "Launch/FreeCamera.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
-#include "RHI/Buffer.h"
 #include "Scene/Entity.h"
 
 class PRenderGraphContext;
+struct PMatrix;
 
-// Draws a textured triangle in the scene, and adds a post process that darkens the edges of the screen.
+// Draws a textured triangle and the meshes in the scene, and adds a post process that darkens the edges of the screen.
 class PSampleApplication : public PApplication
 {
 public:
     PResult<void> Initialize(PEngine& Engine) override;
-    void Shutdown(PEngine& Engine) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
@@ -24,12 +24,23 @@ private:
     void SaveScene(PEngine& Engine);
     void ShowUi(PEngine& Engine);
     void AddVignettePass(PEngine& Engine, PRenderGraph& Graph);
-    void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
+
+    // Uploads the meshes of the entities.
+    void LoadMeshes(PEngine& Engine);
+    void DrawScene(PEngine& Engine, PRenderGraphContext& Context);
+
+    // Does nothing until the shaders of the key compile for the first time.
+    void DrawMesh(
+        PEngine& Engine,
+        PRenderGraphContext& Context,
+        PGraphicsPipelineKey& Key,
+        PMeshAssetHandle Mesh,
+        const PMatrix& ObjectToWorld);
 
     PTextureAssetHandle Checker;
-    PBufferHandle Vertices;
-    PBufferHandle Indices;
+    PMeshAssetHandle TriangleMesh;
     PGraphicsPipelineKey TriangleKey;
+    PGraphicsPipelineKey MeshKey;
     PFreeCamera FreeCamera;
     PEntityHandle Camera;
 
@@ -38,7 +49,6 @@ private:
 
     PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;
-    bool bUploaded = false;
 
     // Saving would replace the file that could not be read.
     bool bSceneLoadFailed = false;
