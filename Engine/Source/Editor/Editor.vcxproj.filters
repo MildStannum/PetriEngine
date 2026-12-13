@@ -30,6 +30,9 @@
     <ClCompile Include="Private\OutlinerPanel.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\SceneFileMenu.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\DetailsPanel.h">
@@ -45,6 +48,9 @@
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\OutlinerPanel.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\SceneFileMenu.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Public\Editor\EditorApplication.h">

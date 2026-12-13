@@ -122,7 +122,16 @@ void POutlinerPanel::DrawEntity(
 
     ImGui::PushID(static_cast<int>(Entity.Index));
     const char* Label = Name.IsEmpty() ? "(unnamed)" : Name.CStr();
+    const bool bTransient = Scene.IsTransient(Entity);
+    if (bTransient)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    }
     const bool bNodeOpen = ImGui::TreeNodeEx("Entity", Flags, "%s", bRenamed ? "" : Label);
+    if (bTransient)
+    {
+        ImGui::PopStyleColor();
+    }
     if (Entity == RevealedEntity && !ImGui::IsItemVisible())
     {
         ImGui::SetScrollHereY();
@@ -224,7 +233,7 @@ void POutlinerPanel::DrawMenu(PEngine& Engine, PEditorSelection& Selection, PEdi
     {
         BeginRename(Engine, Entity);
     }
-    if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, bSelected))
+    if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, bSelected && Actions.CanDuplicateEntity(Engine, Entity)))
     {
         Duplicate(Engine, Selection, Actions, Entity);
     }
@@ -246,7 +255,7 @@ void POutlinerPanel::HandleShortcuts(PEngine& Engine, PEditorSelection& Selectio
     {
         BeginRename(Engine, Entity);
     }
-    else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D))
+    else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D) && Actions.CanDuplicateEntity(Engine, Entity))
     {
         Duplicate(Engine, Selection, Actions, Entity);
     }

@@ -29,6 +29,19 @@ public:
     {
     }
 
+    // Called after PEngine::LoadScene() and NewScene() replaced the entities, also from Initialize(). Find the entities
+    // that the application uses again here.
+    virtual void OnSceneChanged(PEngine&)
+    {
+    }
+
+    // Called outside the frame when the user closes the window, and after PEngine::RequestExit(). The program goes on
+    // if it returns false.
+    virtual bool CanClose(PEngine&)
+    {
+        return true;
+    }
+
     // Called every frame before BuildRenderGraph(). ImGui functions can be called here.
     // DeltaSeconds is 0 in the first frame and at most PEngine::MaxDeltaSeconds.
     virtual void Update(PEngine&, float /*DeltaSeconds*/)

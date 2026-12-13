@@ -7,6 +7,8 @@
 
 #include <hidusage.h>
 
+#include <utility>
+
 namespace
 {
 float ToDpiScale(uint32 Dpi)
@@ -189,7 +191,7 @@ public:
                     }
                     break;
                 case WM_CLOSE:
-                    DestroyWindow(Handle);
+                    Window->bCloseRequested = true;
                     return 0;
                 case WM_DESTROY:
                     Window->NativeHandle = nullptr;
@@ -257,7 +259,7 @@ bool RegisterWindowClass(WNDPROC Procedure)
 }
 }
 
-PWindow::PWindow(const PWindowDesc& Desc)
+PWindow::PWindow(const PWindowDesc& Desc) : Title(Desc.Title)
 {
     static const bool bRegistered = RegisterWindowClass(&PMessageHandler::Handle);
     if (!bRegistered)
@@ -265,11 +267,11 @@ PWindow::PWindow(const PWindowDesc& Desc)
         PE_LOG(LogCore, Fatal, "Failed to register the window class (error {})", GetLastError());
     }
 
-    const PWideString Title(Desc.Title);
+    const PWideString WideTitle(Title);
     const HWND Handle = CreateWindowExW(
         0,
         WindowClassName,
-        Title.CStr(),
+        WideTitle.CStr(),
         WindowStyle,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
@@ -314,10 +316,7 @@ PWindow::PWindow(const PWindowDesc& Desc)
 
 PWindow::~PWindow()
 {
-    if (NativeHandle)
-    {
-        DestroyWindow(static_cast<HWND>(NativeHandle));
-    }
+    Close();
 }
 
 void PWindow::PumpMessages()
@@ -344,6 +343,35 @@ bool PWindow::IsOpen() const
 bool PWindow::IsMinimized() const
 {
     return bMinimized;
+}
+
+void PWindow::Restore()
+{
+    ShowWindow(static_cast<HWND>(NativeHandle), SW_RESTORE);
+}
+
+bool PWindow::ConsumeCloseRequest()
+{
+    return std::exchange(bCloseRequested, false);
+}
+
+void PWindow::Close()
+{
+    if (NativeHandle)
+    {
+        DestroyWindow(static_cast<HWND>(NativeHandle));
+    }
+}
+
+const PString& PWindow::GetTitle() const
+{
+    return Title;
+}
+
+void PWindow::SetTitle(PStringView InTitle)
+{
+    Title = PString(InTitle);
+    SetWindowTextW(static_cast<HWND>(NativeHandle), PWideString(Title).CStr());
 }
 
 int32 PWindow::GetWidth() const

@@ -50,11 +50,21 @@ void AssignField(PFieldType Type, void* Target, const void* Value)
             return Assign<PArray<PMaterialOverride>>(Target, Value);
     }
 }
+
+void MarkModified(PEngine& Engine, PEntityHandle Entity)
+{
+    if (!Engine.GetScene().IsTransient(Entity))
+    {
+        Engine.MarkSceneModified();
+    }
+}
 }
 
 PEntityHandle PEditorActions::CreateEntity(PEngine& Engine, PEntityHandle Parent)
 {
-    return Engine.GetScene().CreateEntity("Entity", Parent);
+    const PEntityHandle Entity = Engine.GetScene().CreateEntity("Entity", Parent);
+    MarkModified(Engine, Entity);
+    return Entity;
 }
 
 bool PEditorActions::CanDestroyEntity(PEngine& Engine, PEntityHandle Entity) const
@@ -67,22 +77,31 @@ bool PEditorActions::CanDestroyEntity(PEngine& Engine, PEntityHandle Entity) con
 void PEditorActions::DestroyEntity(PEngine& Engine, PEntityHandle Entity)
 {
     PE_ASSERT(CanDestroyEntity(Engine, Entity));
+    MarkModified(Engine, Entity);
     Engine.GetScene().DestroyEntity(Entity);
+}
+
+bool PEditorActions::CanDuplicateEntity(PEngine& Engine, PEntityHandle Entity) const
+{
+    return !Engine.GetScene().IsTransient(Entity);
 }
 
 PEntityHandle PEditorActions::DuplicateEntity(PEngine& Engine, PEntityHandle Entity)
 {
+    PE_ASSERT(CanDuplicateEntity(Engine, Entity));
     PScene& Scene = Engine.GetScene();
     const PAssetRegistry& Registry = Engine.GetAssetRegistry();
     const PJsonValue Json = PSceneFile::Write(Scene, Registry, {Entity});
     const PResult<PArray<PEntityHandle>> Roots = PSceneFile::Read(Scene, Registry, Json, Scene.GetParent(Entity));
     PE_ASSERT(Roots.IsOk());
+    MarkModified(Engine, Entity);
     return Roots.GetValue()[0];
 }
 
 void PEditorActions::SetName(PEngine& Engine, PEntityHandle Entity, PStringView Name)
 {
     Engine.GetScene().SetName(Entity, Name);
+    MarkModified(Engine, Entity);
 }
 
 bool PEditorActions::CanSetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent) const
@@ -94,22 +113,28 @@ bool PEditorActions::CanSetParent(PEngine& Engine, PEntityHandle Entity, PEntity
 
 void PEditorActions::SetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent)
 {
+    // It can come from or go to a transient entity.
+    MarkModified(Engine, Entity);
     Engine.GetScene().SetParent(Entity, NewParent);
+    MarkModified(Engine, Entity);
 }
 
 void PEditorActions::SetTransform(PEngine& Engine, PEntityHandle Entity, const PTransform& Transform)
 {
     Engine.GetScene().SetTransform(Entity, Transform);
+    MarkModified(Engine, Entity);
 }
 
 void PEditorActions::AddComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex)
 {
     Engine.GetScene().AddComponent(Entity, TypeIndex);
+    MarkModified(Engine, Entity);
 }
 
 void PEditorActions::RemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex)
 {
     Engine.GetScene().RemoveComponent(Entity, TypeIndex);
+    MarkModified(Engine, Entity);
 }
 
 void PEditorActions::SetField(
@@ -119,6 +144,7 @@ void PEditorActions::SetField(
     auto* Component = static_cast<uint8*>(Engine.GetScene().FindComponent(Entity, TypeIndex));
     PE_ASSERT(Component);
     AssignField(Field.Type, Component + Field.Offset, Value);
+    MarkModified(Engine, Entity);
 }
 
 void PEditorActions::BeginEdit()

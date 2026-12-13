@@ -1,11 +1,13 @@
 #pragma once
 
+#include "Core/Containers/Array.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Math/Matrix.h"
 #include "Core/Math/Vector.h"
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Path.h"
+#include "Core/Result.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ViewConstants.h"
 #include "RHI/Texture.h"
@@ -57,7 +59,10 @@ public:
     PEngine& operator=(const PEngine&) = delete;
 
     // Runs until the window is closed. Returns the exit code of the process.
-    int32 Run(PApplication& Application);
+    int32 Run(PApplication& InApplication);
+
+    // Does after the frame what closing the window does.
+    void RequestExit();
 
     PWindow& GetWindow();
     PDevice& GetDevice();
@@ -106,6 +111,24 @@ public:
     const PRenderer& GetRenderer() const;
     PScene& GetScene();
 
+    // Call these in PApplication::Initialize() and Update(). Transient entities are not in scene files and stay in the
+    // scene. One below an entity that is destroyed becomes a root.
+
+    // Replaces the entities by those of the file. The scene stays as it is if it fails.
+    PResult<void> LoadScene(const PPath& File);
+    PResult<void> SaveScene(const PPath& File);
+
+    // Destroys the entities.
+    void NewScene();
+
+    // That the scene was loaded from or saved to last. Empty for a scene without a file.
+    const PPath& GetSceneFile() const;
+
+    // Whether MarkSceneModified() was called since the scene was loaded, saved or new. Changes of code do not count
+    // by themselves.
+    bool IsSceneModified() const;
+    void MarkSceneModified();
+
     // The camera that the frame is drawn from. An invalid handle, a destroyed entity or an entity without
     // PCameraComponent gives identity matrices.
     void SetViewCamera(PEntityHandle Entity);
@@ -119,16 +142,24 @@ public:
     const PViewConstants& GetViewConstants() const;
 
 private:
-    void RunFrames(PApplication& Application);
-    void NotifyResize(PApplication& Application);
-    void RenderFrame(PApplication& Application);
+    void RunFrames();
+    void NotifyResize();
+    void RenderFrame();
+
+    // Without the transient ones.
+    void DestroyEntities(const PArray<PEntityHandle>& Roots);
+    void FinishSceneChange(const PPath& File);
 
     // The texture that the frame ends in.
     PTextureHandle GetOutputTexture() const;
-    void BuildRenderGraph(PApplication& Application, PRenderGraph& Graph);
+    void BuildRenderGraph(PRenderGraph& Graph);
 
     // Width and Height are of the scene textures.
     void UpdateViewConstants(int32 Width, int32 Height);
+
+    // Null outside of Run().
+    PApplication* Application = nullptr;
+    bool bExitRequested = false;
 
     PUniquePtr<PWindow> Window;
     PUniquePtr<PDevice> Device;
@@ -157,6 +188,11 @@ private:
     PUniquePtr<PAssetWatcher> AssetWatcher;
     PUniquePtr<PRenderer> Renderer;
     PUniquePtr<PScene> Scene;
+    PPath SceneFile;
+    bool bSceneModified = false;
+
+    // The scene must not change while the frame is recorded.
+    bool bRenderingFrame = false;
     PEntityHandle ViewCamera;
     PVector2 ViewJitter;
     PViewConstants ViewConstants;

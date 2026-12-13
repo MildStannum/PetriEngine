@@ -17,7 +17,8 @@ public:
     static constexpr int32 Version = 1;
     static constexpr const char* Extension = ".pscene";
 
-    // The entities of Roots and their descendants, in the order of Roots. No root may be a descendant of another.
+    // The entities of Roots and their descendants, in the order of Roots, without the transient ones.
+    // No root may be a descendant of another.
     static PJsonValue Write(const PScene& Scene, const PAssetRegistry& Registry, const PArray<PEntityHandle>& Roots);
 
     // Adds the entities to the scene, the roots of the file under Parent. Returns the roots it made.

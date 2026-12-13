@@ -33,6 +33,7 @@
     <ClCompile Include="Private\EditorSelection.cpp" />
     <ClCompile Include="Private\EditorWidget.cpp" />
     <ClCompile Include="Private\OutlinerPanel.cpp" />
+    <ClCompile Include="Private\SceneFileMenu.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\DetailsPanel.h" />
@@ -40,6 +41,7 @@
     <ClInclude Include="Private\EditorSelection.h" />
     <ClInclude Include="Private\EditorWidget.h" />
     <ClInclude Include="Private\OutlinerPanel.h" />
+    <ClInclude Include="Private\SceneFileMenu.h" />
     <ClInclude Include="Public\Editor\EditorApplication.h" />
   </ItemGroup>
   <ItemGroup>

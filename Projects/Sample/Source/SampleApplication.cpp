@@ -23,7 +23,6 @@
 #include "Scene/MeshComponent.h"
 #include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
-#include "Scene/SceneFile.h"
 
 #include <imgui.h>
 
@@ -300,9 +299,23 @@ bool HasLights(const PScene& Scene)
     return bFound;
 }
 
-PPath GetSceneFile()
+// The first one with the name among the entities and their descendants that scene files have, or an invalid handle.
+PEntityHandle FindEntity(const PScene& Scene, const PArray<PEntityHandle>& Entities, PStringView Name)
 {
-    return PPaths::GetProjectContentDir() / "Sample.pscene";
+    for (const PEntityHandle Entity : Entities)
+    {
+        if (Scene.IsTransient(Entity))
+        {
+            continue;
+        }
+        const PEntityHandle Found = Scene.GetName(Entity) == Name ? Entity
+                                                                  : FindEntity(Scene, Scene.GetChildren(Entity), Name);
+        if (Found.IsValid())
+        {
+            return Found;
+        }
+    }
+    return PEntityHandle();
 }
 
 // Every model of the project, at the origin.
@@ -339,8 +352,28 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     CameraTransform.Translation = {-300.0f, 0.0f, 0.0f};
     Scene.SetTransform(Camera, CameraTransform);
     Scene.AddComponent<PCameraComponent>(Camera);
+    Scene.SetTransient(Camera, true);
     Engine.SetViewCamera(Camera);
-    LoadScene(Engine);
+    const PPath SceneFile = PPaths::GetProjectContentDir() / "Sample.pscene";
+    if (PFileSystem::Exists(SceneFile))
+    {
+        const PResult<void> Loaded = Engine.LoadScene(SceneFile);
+        if (!Loaded.IsOk())
+        {
+            PE_LOG(LogSample, Error, "Failed to load the scene: {}", Loaded.GetError());
+        }
+        else if (!HasLights(Scene))
+        {
+            SpawnLights(Scene);
+            PE_LOG(LogSample, Info, "Added a sun and an ambient light, because the scene file has no lights");
+        }
+    }
+    else
+    {
+        CreateDefaultScene(Engine);
+        FindEntities(Scene);
+        DefaultSceneFile = SceneFile;
+    }
 
     BackgroundShader = LoadShader(Engine, "/Project/Shaders/Background.hlsl", "PixelMain", PShaderStage::Pixel);
     VignetteShader = LoadShader(Engine, "/Project/Shaders/Vignette.hlsl", "ComputeMain", PShaderStage::Compute);
@@ -357,6 +390,12 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 void PSampleApplication::Shutdown(PEngine& Engine)
 {
     Rendering.Shutdown(Engine);
+}
+
+void PSampleApplication::OnSceneChanged(PEngine& Engine)
+{
+    FindEntities(Engine.GetScene());
+    DefaultSceneFile = PPath();
 }
 
 void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
@@ -454,110 +493,67 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
         {StandardSurface, {{"BaseColor", {1.0, 0.8, 0.3, 1.0}}, {"BaseColorTexture", {}, {CheckerTexture, {}}}}});
 }
 
-void PSampleApplication::LoadScene(PEngine& Engine)
+void PSampleApplication::CreateDefaultScene(PEngine& Engine)
 {
     PScene& Scene = Engine.GetScene();
-    const PPath File = GetSceneFile();
-    if (!PFileSystem::Exists(File))
-    {
-        Triangle = Scene.CreateEntity(TriangleName);
-        SpawnMesh(Scene, "Orange Box", {0.0f, -130.0f, -60.0f}, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
-        SpawnMesh(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
-        SpawnMesh(
-            Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
-        SpawnMesh(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
-        SpawnMesh(Scene, "Fuzz Box", {0.0f, 0.0f, 110.0f}, {BoxMesh, {{"Sides", Fuzz}, {"Caps", Fuzz}}});
+    Scene.CreateEntity(TriangleName);
+    SpawnMesh(Scene, "Orange Box", {0.0f, -130.0f, -60.0f}, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
+    SpawnMesh(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
+    SpawnMesh(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
+    SpawnMesh(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
+    SpawnMesh(Scene, "Fuzz Box", {0.0f, 0.0f, 110.0f}, {BoxMesh, {{"Sides", Fuzz}, {"Caps", Fuzz}}});
 
-        // In front of the orange box, which is seen through the holes.
-        SpawnMesh(Scene, "Masked Box", {-100.0f, -125.0f, -15.0f}, {BoxMesh, {{"Sides", Holes}, {"Caps", Holes}}});
+    // In front of the orange box, which is seen through the holes.
+    SpawnMesh(Scene, "Masked Box", {-100.0f, -125.0f, -15.0f}, {BoxMesh, {{"Sides", Holes}, {"Caps", Holes}}});
 
-        // One behind the other, and both in front of the gold box and the blue box.
-        SpawnMesh(Scene, "Red Panel", {-90.0f, 130.0f, -5.0f}, {PanelMesh, {{"Panel", RedGlass}}}, 0.0f);
-        SpawnMesh(Scene, "Blue Panel", {-50.0f, 115.0f, 10.0f}, {PanelMesh, {{"Panel", BlueGlass}}}, 0.0f);
+    // One behind the other, and both in front of the gold box and the blue box.
+    SpawnMesh(Scene, "Red Panel", {-90.0f, 130.0f, -5.0f}, {PanelMesh, {{"Panel", RedGlass}}}, 0.0f);
+    SpawnMesh(Scene, "Blue Panel", {-50.0f, 115.0f, 10.0f}, {PanelMesh, {{"Panel", BlueGlass}}}, 0.0f);
 
-        // Turned so that the camera sees the highlight of the lamp.
-        SpawnMesh(Scene, "Coat Box", {0.0f, -130.0f, 60.0f}, {BoxMesh, {{"Sides", Coat}, {"Caps", Coat}}}, -0.61f);
+    // Turned so that the camera sees the highlight of the lamp.
+    SpawnMesh(Scene, "Coat Box", {0.0f, -130.0f, 60.0f}, {BoxMesh, {{"Sides", Coat}, {"Caps", Coat}}}, -0.61f);
 
-        // Under the checker box, which touches it.
-        SpawnMesh(
-            Scene,
-            "Floor",
-            {0.0f, 0.0f, -143.0f},
-            {BoxMesh, {{"Sides", Gray}, {"Caps", Gray}}},
-            0.0f,
-            {20.0f, 20.0f, 0.1f});
+    // Under the checker box, which touches it.
+    SpawnMesh(
+        Scene,
+        "Floor",
+        {0.0f, 0.0f, -143.0f},
+        {BoxMesh, {{"Sides", Gray}, {"Caps", Gray}}},
+        0.0f,
+        {20.0f, 20.0f, 0.1f});
 
-        // MoveBoxes() moves them.
-        const PVector3 HalfSize = {0.5f, 0.5f, 0.5f};
-        TurningBox = SpawnMesh(
-            Scene,
-            TurningBoxName,
-            {-40.0f, 65.0f, -110.0f},
-            {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}},
-            0.0f,
-            HalfSize);
-        SlidingBox = SpawnMesh(
-            Scene,
-            SlidingBoxName,
-            {-60.0f, 0.0f, -50.0f},
-            {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}},
-            0.0f,
-            HalfSize);
-        SpawnModels(Engine);
-        SpawnLights(Scene);
-        return;
-    }
-
-    const PResult<PArray<PEntityHandle>> Roots = PSceneFile::Load(Scene, Engine.GetAssetRegistry(), File);
-    if (!Roots.IsOk())
-    {
-        PE_LOG(LogSample, Error, "Failed to load the scene: {}", Roots.GetError());
-        bSceneLoadFailed = true;
-        return;
-    }
-    for (const PEntityHandle Root : Roots.GetValue())
-    {
-        const PString& Name = Scene.GetName(Root);
-        if (Name == TriangleName && !Triangle.IsValid())
-        {
-            Triangle = Root;
-        }
-        else if (Name == TurningBoxName && !TurningBox.IsValid())
-        {
-            TurningBox = Root;
-        }
-        else if (Name == SlidingBoxName && !SlidingBox.IsValid())
-        {
-            SlidingBox = Root;
-        }
-    }
-    if (!HasLights(Scene))
-    {
-        SpawnLights(Scene);
-        PE_LOG(LogSample, Info, "Added a sun and an ambient light, because the scene file has no lights");
-    }
+    // MoveBoxes() moves them.
+    const PVector3 HalfSize = {0.5f, 0.5f, 0.5f};
+    SpawnMesh(
+        Scene,
+        TurningBoxName,
+        {-40.0f, 65.0f, -110.0f},
+        {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}},
+        0.0f,
+        HalfSize);
+    SpawnMesh(
+        Scene,
+        SlidingBoxName,
+        {-60.0f, 0.0f, -50.0f},
+        {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}},
+        0.0f,
+        HalfSize);
+    SpawnModels(Engine);
+    SpawnLights(Scene);
 }
 
-// Without the camera, which the code makes.
+void PSampleApplication::FindEntities(const PScene& Scene)
+{
+    Triangle = FindEntity(Scene, Scene.GetRootEntities(), TriangleName);
+    TurningBox = FindEntity(Scene, Scene.GetRootEntities(), TurningBoxName);
+    SlidingBox = FindEntity(Scene, Scene.GetRootEntities(), SlidingBoxName);
+}
+
 void PSampleApplication::SaveScene(PEngine& Engine)
 {
-    const PScene& Scene = Engine.GetScene();
-    PArray<PEntityHandle> Roots;
-    for (const PEntityHandle Root : Scene.GetRootEntities())
-    {
-        if (Root != Camera)
-        {
-            Roots.Add(Root);
-        }
-    }
-
-    const PPath File = GetSceneFile();
-    const PResult<void> Saved = PSceneFile::Save(Scene, Engine.GetAssetRegistry(), Roots, File);
-    if (Saved.IsOk())
-    {
-        PE_LOG(LogSample, Info, "Saved {}", File);
-    }
-    else
+    const PPath& File = Engine.GetSceneFile();
+    const PResult<void> Saved = Engine.SaveScene(File.IsEmpty() ? DefaultSceneFile : File);
+    if (!Saved.IsOk())
     {
         PE_LOG(LogSample, Error, "Failed to save the scene: {}", Saved.GetError());
     }
@@ -598,7 +594,7 @@ void PSampleApplication::ShowUi(PEngine& Engine)
         const PVector3 Position = Engine.GetScene().GetTransform(Camera).Translation;
         ImGui::Text(
             "Camera: (%.0f, %.0f, %.0f)  %.0f cm/s", Position.X, Position.Y, Position.Z, FreeCamera.GetMoveSpeed());
-        ImGui::BeginDisabled(bSceneLoadFailed);
+        ImGui::BeginDisabled(Engine.GetSceneFile().IsEmpty() && DefaultSceneFile.IsEmpty());
         if (ImGui::Button("Save Scene"))
         {
             SaveScene(Engine);

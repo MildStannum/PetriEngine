@@ -6,6 +6,7 @@
 #include "Gui/Gui.h"
 #include "Launch/Engine.h"
 #include "OutlinerPanel.h"
+#include "SceneFileMenu.h"
 
 #include <imgui.h>
 
@@ -19,6 +20,7 @@ struct PEditorState
 {
     PEditorSelection Selection;
     PEditorActions Actions;
+    PSceneFileMenu SceneFileMenu;
     POutlinerPanel Outliner;
     PDetailsPanel Details;
     bool bShowOutliner = true;
@@ -91,6 +93,7 @@ PResult<void> PEditorApplication::Initialize(PEngine& Engine)
 {
     // Not the file of a run without the editor, which would undock the windows.
     Engine.GetGui().SetLayoutFile("Editor.ini");
+    State->SceneFileMenu.Initialize(Engine);
     return Project.Initialize(Engine);
 }
 
@@ -105,11 +108,22 @@ void PEditorApplication::OnResize(PEngine& Engine, int32 Width, int32 Height)
     Project.OnResize(Engine, Width, Height);
 }
 
+void PEditorApplication::OnSceneChanged(PEngine& Engine)
+{
+    Project.OnSceneChanged(Engine);
+}
+
+bool PEditorApplication::CanClose(PEngine& Engine)
+{
+    return State->SceneFileMenu.CanClose(Engine) && Project.CanClose(Engine);
+}
+
 void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
 {
     // The dock space has to come before the windows in it.
     DrawMenuBar();
     DrawDockSpace();
+    State->SceneFileMenu.Update(Engine);
     Project.Update(Engine, DeltaSeconds);
 
     // The details follow a frame later, so that a value that is being typed goes to its entity first.
@@ -136,6 +150,7 @@ void PEditorApplication::DrawMenuBar()
     {
         return;
     }
+    State->SceneFileMenu.DrawMenu();
     if (ImGui::BeginMenu("Window"))
     {
         ImGui::MenuItem(POutlinerPanel::Title, nullptr, &State->bShowOutliner);

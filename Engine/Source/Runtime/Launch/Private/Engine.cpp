@@ -38,10 +38,12 @@
 #include "Scene/Camera.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneComponents.h"
+#include "Scene/SceneFile.h"
 #include "SettingKeys.h"
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace
 {
@@ -56,6 +58,23 @@ struct POutputConstants
 float GetExposure(float Ev100)
 {
     return 1.0f / (1.2f * PMath::Pow(2.0f, Ev100));
+}
+
+// Makes the transient descendants of the entity roots.
+void DetachTransient(PScene& Scene, PEntityHandle Entity)
+{
+    const PArray<PEntityHandle> Children = Scene.GetChildren(Entity);
+    for (const PEntityHandle Child : Children)
+    {
+        if (Scene.IsTransient(Child))
+        {
+            Scene.SetParent(Child, PEntityHandle());
+        }
+        else
+        {
+            DetachTransient(Scene, Child);
+        }
+    }
 }
 
 // Returns the address for the GPU, which is valid in this frame.
@@ -172,19 +191,26 @@ PEngine::~PEngine()
     Window.Reset();
 }
 
-int32 PEngine::Run(PApplication& Application)
+int32 PEngine::Run(PApplication& InApplication)
 {
-    const PResult<void> Initialized = Application.Initialize(*this);
+    Application = &InApplication;
+    const PResult<void> Initialized = Application->Initialize(*this);
     if (Initialized.IsOk())
     {
-        RunFrames(Application);
+        RunFrames();
     }
     else
     {
         PE_LOG(LogLaunch, Error, "Failed to initialize the application: {}", Initialized.GetError());
     }
-    Application.Shutdown(*this);
+    Application->Shutdown(*this);
+    Application = nullptr;
     return Initialized.IsOk() ? 0 : 1;
+}
+
+void PEngine::RequestExit()
+{
+    bExitRequested = true;
 }
 
 PWindow& PEngine::GetWindow()
@@ -342,6 +368,56 @@ PScene& PEngine::GetScene()
     return *Scene;
 }
 
+PResult<void> PEngine::LoadScene(const PPath& File)
+{
+    PE_ASSERT(!bRenderingFrame);
+    const PArray<PEntityHandle> OldRoots = Scene->GetRootEntities();
+    const PResult<PArray<PEntityHandle>> NewRoots = PSceneFile::Load(*Scene, *AssetRegistry, File);
+    if (!NewRoots.IsOk())
+    {
+        return PError{NewRoots.GetError()};
+    }
+    DestroyEntities(OldRoots);
+    FinishSceneChange(File);
+    PE_LOG(LogLaunch, Info, "Loaded {}", File);
+    return {};
+}
+
+PResult<void> PEngine::SaveScene(const PPath& File)
+{
+    const PResult<void> Saved = PSceneFile::Save(*Scene, *AssetRegistry, Scene->GetRootEntities(), File);
+    if (!Saved.IsOk())
+    {
+        return Saved;
+    }
+    SceneFile = File;
+    bSceneModified = false;
+    PE_LOG(LogLaunch, Info, "Saved {}", File);
+    return {};
+}
+
+void PEngine::NewScene()
+{
+    PE_ASSERT(!bRenderingFrame);
+    DestroyEntities(PArray<PEntityHandle>(Scene->GetRootEntities()));
+    FinishSceneChange(PPath());
+}
+
+const PPath& PEngine::GetSceneFile() const
+{
+    return SceneFile;
+}
+
+bool PEngine::IsSceneModified() const
+{
+    return bSceneModified;
+}
+
+void PEngine::MarkSceneModified()
+{
+    bSceneModified = true;
+}
+
 void PEngine::SetViewCamera(PEntityHandle Entity)
 {
     ViewCamera = Entity;
@@ -362,7 +438,7 @@ const PViewConstants& PEngine::GetViewConstants() const
     return ViewConstants;
 }
 
-void PEngine::RunFrames(PApplication& Application)
+void PEngine::RunFrames()
 {
     OutputWidth = SwapChain->GetWidth();
     OutputHeight = SwapChain->GetHeight();
@@ -373,6 +449,19 @@ void PEngine::RunFrames(PApplication& Application)
     while (true)
     {
         Window->PumpMessages();
+        const bool bCloseRequested = Window->ConsumeCloseRequest();
+        if (std::exchange(bExitRequested, false) || bCloseRequested)
+        {
+            if (Application->CanClose(*this))
+            {
+                Window->Close();
+            }
+            else if (Window->IsMinimized())
+            {
+                // The application may have a question.
+                Window->Restore();
+            }
+        }
         if (!Window->IsOpen())
         {
             break;
@@ -385,7 +474,7 @@ void PEngine::RunFrames(PApplication& Application)
         }
 
         SwapChain->Resize(Window->GetWidth(), Window->GetHeight());
-        NotifyResize(Application);
+        NotifyResize();
 
         const double Seconds = PPlatformTime::GetSeconds();
         const double DeltaSeconds = bFirstFrame ? 0.0 : Seconds - LastSeconds;
@@ -407,27 +496,27 @@ void PEngine::RunFrames(PApplication& Application)
         Gui->BeginFrame();
 
         // Before the windows of the engine: a dock space has to come before the windows in it.
-        Application.Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));
-        NotifyResize(Application);
+        Application->Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));
+        NotifyResize();
         DebugUi->Draw(*this, DeltaSeconds);
         DebugUi->DrawDebugView(*this);
         DebugUi->DrawShaderErrors(*this);
 
         Renderer->Extract(*Scene);
-        RenderFrame(Application);
+        RenderFrame();
         SwapChain->Present();
         PRenderDoc::Tick();
     }
 }
 
-void PEngine::NotifyResize(PApplication& Application)
+void PEngine::NotifyResize()
 {
     const PTextureDesc& Desc = Device->GetTexture(GetOutputTexture()).GetDesc();
     if (Desc.Width != OutputWidth || Desc.Height != OutputHeight)
     {
         OutputWidth = Desc.Width;
         OutputHeight = Desc.Height;
-        Application.OnResize(*this, OutputWidth, OutputHeight);
+        Application->OnResize(*this, OutputWidth, OutputHeight);
     }
 }
 
@@ -436,8 +525,31 @@ PTextureHandle PEngine::GetOutputTexture() const
     return ViewportTexture.IsValid() ? ViewportTexture : SwapChain->GetCurrentBackBuffer();
 }
 
-void PEngine::RenderFrame(PApplication& Application)
+void PEngine::DestroyEntities(const PArray<PEntityHandle>& Roots)
 {
+    for (const PEntityHandle Root : Roots)
+    {
+        if (!Scene->IsTransient(Root))
+        {
+            DetachTransient(*Scene, Root);
+            Scene->DestroyEntity(Root);
+        }
+    }
+}
+
+void PEngine::FinishSceneChange(const PPath& File)
+{
+    SceneFile = File;
+    bSceneModified = false;
+    if (Application)
+    {
+        Application->OnSceneChanged(*this);
+    }
+}
+
+void PEngine::RenderFrame()
+{
+    bRenderingFrame = true;
     PCommandList& List = Device->BeginFrame();
     AssetManager->UploadPending(List);
     Renderer->Upload(List);
@@ -447,7 +559,7 @@ void PEngine::RenderFrame(PApplication& Application)
 
     PRenderGraph Graph(*RenderGraphPool, *RenderExtensions);
     Graph.ImportTexture(PFrameResource::BackBuffer, Output);
-    BuildRenderGraph(Application, Graph);
+    BuildRenderGraph(Graph);
     Graph.Execute(List);
     RenderGraphPool->EndFrame();
 
@@ -468,9 +580,10 @@ void PEngine::RenderFrame(PApplication& Application)
     List.EndMarker();
     List.Transition(BackBuffer, PTextureState::Common);
     Device->EndFrame();
+    bRenderingFrame = false;
 }
 
-void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
+void PEngine::BuildRenderGraph(PRenderGraph& Graph)
 {
     const PGraphTextureDesc& BackBufferDesc = Graph.GetTextureDesc(PFrameResource::BackBuffer);
     PGraphTextureDesc ColorDesc;
@@ -501,7 +614,7 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
             [](PRenderGraphContext&)
             {
             });
-    Application.BuildRenderGraph(*this, Graph);
+    Application->BuildRenderGraph(*this, Graph);
     Graph.AddRasterPass(PFramePass::Opaque)
         .Write(PSceneResource::SceneColor)
         .Write(PSceneResource::SceneDepth)

@@ -229,6 +229,10 @@ PJsonValue WriteComponents(const PScene& Scene, const PAssetRegistry& Registry, 
 void WriteEntity(
     const PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity, int32 Parent, PJsonValue& Entities)
 {
+    if (Scene.IsTransient(Entity))
+    {
+        return;
+    }
     const PTransform& Transform = Scene.GetTransform(Entity);
     PJsonValue Json = PJsonValue::MakeObject();
     Json.Set("Name", PStringView(Scene.GetName(Entity)));

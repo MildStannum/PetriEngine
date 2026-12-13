@@ -46,6 +46,12 @@ public:
     void SetParent(PEntityHandle Entity, PEntityHandle NewParent);
     bool IsDescendantOf(PEntityHandle Entity, PEntityHandle Ancestor) const;
 
+    // For entities that code makes in every run, such as a camera. Scene files skip them and their descendants.
+    void SetTransient(PEntityHandle Entity, bool bTransient);
+
+    // True if the entity or one of its ancestors is transient.
+    bool IsTransient(PEntityHandle Entity) const;
+
     // Relative to the parent.
     const PTransform& GetTransform(PEntityHandle Entity) const;
     void SetTransform(PEntityHandle Entity, const PTransform& Transform);

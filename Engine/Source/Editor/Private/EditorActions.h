@@ -8,6 +8,7 @@ class PEngine;
 struct PTransform;
 
 // Every change that the editor makes to the scene. Panels do not change the scene in any other way.
+// The scene counts as modified after a change that a scene file would have.
 class PEditorActions
 {
 public:
@@ -17,6 +18,9 @@ public:
     // False for the camera that draws the view, and for its ancestors.
     bool CanDestroyEntity(PEngine& Engine, PEntityHandle Entity) const;
     void DestroyEntity(PEngine& Engine, PEntityHandle Entity);
+
+    // False for a transient entity.
+    bool CanDuplicateEntity(PEngine& Engine, PEntityHandle Entity) const;
 
     // With its descendants and components, under the same parent. Returns the new entity.
     PEntityHandle DuplicateEntity(PEngine& Engine, PEntityHandle Entity);

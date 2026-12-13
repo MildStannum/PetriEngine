@@ -3,6 +3,7 @@
 #include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
 #include "Asset/TextureAsset.h"
+#include "Core/Misc/Path.h"
 #include "Launch/Application.h"
 #include "Launch/FreeCamera.h"
 #include "RenderCore/PipelineCache.h"
@@ -20,12 +21,14 @@ class PSampleApplication : public PApplication
 public:
     PResult<void> Initialize(PEngine& Engine) override;
     void Shutdown(PEngine& Engine) override;
+    void OnSceneChanged(PEngine& Engine) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
     void CreateMaterials(PEngine& Engine);
-    void LoadScene(PEngine& Engine);
+    void CreateDefaultScene(PEngine& Engine);
+    void FindEntities(const PScene& Scene);
     void SaveScene(PEngine& Engine);
     void MoveBoxes(PScene& Scene, float DeltaSeconds);
     void ShowUi(PEngine& Engine);
@@ -40,10 +43,10 @@ private:
     PFreeCamera FreeCamera;
     PEntityHandle Camera;
 
-    // Invalid if the scene file has no triangle.
+    // Invalid if the scene has no triangle.
     PEntityHandle Triangle;
 
-    // To see how the rendering features follow objects. Invalid if the scene file has none.
+    // To see how the rendering features follow objects. Invalid if the scene has none.
     PEntityHandle TurningBox;
     PEntityHandle SlidingBox;
     float BoxSeconds = 0.0f;
@@ -53,6 +56,7 @@ private:
     PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;
 
-    // Saving would replace the file that could not be read.
-    bool bSceneLoadFailed = false;
+    // Where the default scene is saved. Empty if the scene is another one, also after the file could not be read, which
+    // saving would replace.
+    PPath DefaultSceneFile;
 };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Containers/String.h"
+#include "Core/Containers/StringView.h"
 #include "Core/CoreTypes.h"
 #include "Core/Platform/Input.h"
 
@@ -33,6 +34,16 @@ public:
     bool IsOpen() const;
     bool IsMinimized() const;
 
+    // Back from minimized.
+    void Restore();
+
+    // Whether the user tried to close the window since the last call. Only Close() closes it.
+    bool ConsumeCloseRequest();
+    void Close();
+
+    const PString& GetTitle() const;
+    void SetTitle(PStringView InTitle);
+
     // Keep the last size while minimized.
     int32 GetWidth() const;
     int32 GetHeight() const;
@@ -58,12 +69,14 @@ private:
     class PMessageHandler;
 
     void* NativeHandle = nullptr;
+    PString Title;
     PWindowMessageHook MessageHook = nullptr;
     void* MessageHookUserData = nullptr;
     float DpiScale = 1.0f;
     int32 Width = 0;
     int32 Height = 0;
     bool bMinimized = false;
+    bool bCloseRequested = false;
     bool bMouseCaptured = false;
     PInput Input;
 };

@@ -8,6 +8,7 @@ struct PEntity
     PEntityHandle Parent;
     PArray<PEntityHandle> Children;
     PTransform Transform;
+    bool bTransient = false;
 
     // Valid if bWorldMatrixDirty is false. When an entity is dirty, all its descendants are too.
     mutable PMatrix WorldMatrix;
@@ -92,6 +93,17 @@ bool PScene::IsDescendantOf(PEntityHandle Entity, PEntityHandle Ancestor) const
         }
     }
     return false;
+}
+
+void PScene::SetTransient(PEntityHandle Entity, bool bTransient)
+{
+    Entities.Get(Entity).bTransient = bTransient;
+}
+
+bool PScene::IsTransient(PEntityHandle Entity) const
+{
+    const PEntity& Target = Entities.Get(Entity);
+    return Target.bTransient || (Target.Parent.IsValid() && IsTransient(Target.Parent));
 }
 
 const PTransform& PScene::GetTransform(PEntityHandle Entity) const

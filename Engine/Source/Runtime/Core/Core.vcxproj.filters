@@ -93,6 +93,9 @@
     <ClCompile Include="Private\Misc\SimilarName.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Platform\FileDialog.cpp">
+      <Filter>Private\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Platform\FileSystem.cpp">
       <Filter>Private\Platform</Filter>
     </ClCompile>
@@ -229,6 +232,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\SimilarName.h">
       <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Platform\FileDialog.h">
+      <Filter>Public\Core\Platform</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Platform\FileSystem.h">
       <Filter>Public\Core\Platform</Filter>
