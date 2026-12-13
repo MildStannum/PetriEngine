@@ -620,8 +620,7 @@ void PRenderer::ReportMismatches(PRenderMaterial& Material, const PMaterialAsset
 void PRenderer::UpdatePipelines(const PRenderGraphContext& Context)
 {
     PGraphicsPipelineKey Key = PipelineKey;
-    Key.ColorFormat = Context.GetColorFormat();
-    Key.DepthFormat = Context.GetDepthFormat();
+    Context.SetTargetFormats(Key);
     for (PSurfaceShader& Shader : SurfaceShaders)
     {
         if (!Shader.bShaderLoaded)

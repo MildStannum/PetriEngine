@@ -6,6 +6,10 @@
 #include "RenderCore/RenderCoreLog.h"
 #include "RHI/Device.h"
 
+#include <algorithm>
+#include <bit>
+#include <iterator>
+
 namespace
 {
 PString GetShaderName(const PShader& Shader)
@@ -19,12 +23,18 @@ uint64 PGraphicsPipelineKey::GetHash() const
 {
     uint64 Hash = PHash::Combine(VertexShader.GetHash(), PixelShader.GetHash());
     Hash = PHash::Combine(Hash, VertexLayout.GetHash());
-    Hash = PHash::Combine(Hash, static_cast<uint64>(ColorFormat));
+    for (const PPixelFormat Format : ColorFormats)
+    {
+        Hash = PHash::Combine(Hash, static_cast<uint64>(Format));
+    }
     Hash = PHash::Combine(Hash, static_cast<uint64>(DepthFormat));
     Hash = PHash::Combine(Hash, static_cast<uint64>(CullMode));
     Hash = PHash::Combine(Hash, bDepthTest ? 1 : 0);
     Hash = PHash::Combine(Hash, bDepthWrite ? 1 : 0);
     Hash = PHash::Combine(Hash, static_cast<uint64>(DepthCompare));
+    Hash = PHash::Combine(Hash, static_cast<uint64>(DepthBias));
+    Hash = PHash::Combine(Hash, std::bit_cast<uint32>(SlopeScaledDepthBias));
+    Hash = PHash::Combine(Hash, bDepthClip ? 1 : 0);
     return PHash::Combine(Hash, Blend.GetHash());
 }
 
@@ -60,34 +70,38 @@ PPipelineCache::~PPipelineCache()
 PPipelineHandle PPipelineCache::GetPipeline(const PGraphicsPipelineKey& Key)
 {
     const PShader& VertexShader = ShaderLibrary.GetShader(Key.VertexShader);
-    const PShader& PixelShader = ShaderLibrary.GetShader(Key.PixelShader);
-    if (!VertexShader.HasBytecode() || !PixelShader.HasBytecode())
+    const PShader* PixelShader = Key.PixelShader.IsValid() ? &ShaderLibrary.GetShader(Key.PixelShader) : nullptr;
+    if (!VertexShader.HasBytecode() || (PixelShader && !PixelShader->HasBytecode()))
     {
         return {};
     }
 
     PEntry& Entry = Entries.FindOrAdd(Key);
-    if (Entry.VertexVersion == VertexShader.GetVersion() && Entry.PixelVersion == PixelShader.GetVersion())
+    const uint32 PixelVersion = PixelShader ? PixelShader->GetVersion() : 0;
+    if (Entry.VertexVersion == VertexShader.GetVersion() && Entry.PixelVersion == PixelVersion)
     {
         return Entry.Pipeline;
     }
 
     PGraphicsPipelineDesc Desc;
     Desc.VertexShader = VertexShader.GetBytecode();
-    Desc.PixelShader = PixelShader.GetBytecode();
+    Desc.PixelShader = PixelShader ? PixelShader->GetBytecode() : PShaderBytecode();
     Desc.VertexLayout = Key.VertexLayout;
-    Desc.ColorFormat = Key.ColorFormat;
+    std::copy(std::begin(Key.ColorFormats), std::end(Key.ColorFormats), Desc.ColorFormats);
     Desc.DepthFormat = Key.DepthFormat;
     Desc.CullMode = Key.CullMode;
     Desc.bDepthTest = Key.bDepthTest;
     Desc.bDepthWrite = Key.bDepthWrite;
     Desc.DepthCompare = Key.DepthCompare;
+    Desc.DepthBias = Key.DepthBias;
+    Desc.SlopeScaledDepthBias = Key.SlopeScaledDepthBias;
+    Desc.bDepthClip = Key.bDepthClip;
     Desc.Blend = Key.Blend;
     const PString Name = GetName(Key);
     const PResult<PPipelineHandle> Pipeline = Device.CreateGraphicsPipeline(Desc, Name);
 
     Entry.VertexVersion = VertexShader.GetVersion();
-    Entry.PixelVersion = PixelShader.GetVersion();
+    Entry.PixelVersion = PixelVersion;
     Entry.Error = Pipeline.IsOk() ? PString() : Pipeline.GetError();
     if (Pipeline.IsOk())
     {
@@ -187,10 +201,12 @@ PArray<PPipelineError> PPipelineCache::GetErrors() const
 
 PString PPipelineCache::GetName(const PGraphicsPipelineKey& Key) const
 {
-    return PString::Format(
-        "{} + {}",
-        GetShaderName(ShaderLibrary.GetShader(Key.VertexShader)),
-        GetShaderName(ShaderLibrary.GetShader(Key.PixelShader)));
+    const PString VertexName = GetShaderName(ShaderLibrary.GetShader(Key.VertexShader));
+    if (!Key.PixelShader.IsValid())
+    {
+        return VertexName;
+    }
+    return PString::Format("{} + {}", VertexName, GetShaderName(ShaderLibrary.GetShader(Key.PixelShader)));
 }
 
 PString PPipelineCache::GetName(const PComputePipelineKey& Key) const
@@ -201,7 +217,7 @@ PString PPipelineCache::GetName(const PComputePipelineKey& Key) const
 bool PPipelineCache::HasError(const PGraphicsPipelineKey& Key, const PEntry& Entry) const
 {
     return !Entry.Error.IsEmpty() && ShaderLibrary.GetShader(Key.VertexShader).IsUsed() &&
-           ShaderLibrary.GetShader(Key.PixelShader).IsUsed();
+           (!Key.PixelShader.IsValid() || ShaderLibrary.GetShader(Key.PixelShader).IsUsed());
 }
 
 bool PPipelineCache::HasError(const PComputePipelineKey& Key, const PComputeEntry& Entry) const

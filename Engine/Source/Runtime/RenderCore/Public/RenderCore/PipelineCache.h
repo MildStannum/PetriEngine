@@ -14,14 +14,19 @@ class PDevice;
 struct PGraphicsPipelineKey
 {
     PShaderHandle VertexShader;
+
+    // Invalid for none, which needs a pipeline without color targets.
     PShaderHandle PixelShader;
     PVertexLayout VertexLayout;
-    PPixelFormat ColorFormat = PPixelFormat::Unknown;
+    PPixelFormat ColorFormats[PGraphicsPipelineDesc::MaxColorTargets] = {};
     PPixelFormat DepthFormat = PPixelFormat::Unknown;
     PCullMode CullMode = PCullMode::Back;
     bool bDepthTest = true;
     bool bDepthWrite = true;
     PCompareFunction DepthCompare = PCompareFunction::GreaterEqual;
+    int32 DepthBias = 0;
+    float SlopeScaledDepthBias = 0.0f;
+    bool bDepthClip = true;
     PBlendDesc Blend;
 
     uint64 GetHash() const;

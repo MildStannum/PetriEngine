@@ -369,9 +369,11 @@ PString PPassFiles::ParseTextures(const PJsonValue& Json, const PPassFileInfo& I
 
     if (Info.Type == PRenderGraphPassType::Fullscreen)
     {
-        if (OutPass.Writes.Num() != 1 || !OutPass.ReadWrites.IsEmpty())
+        constexpr int32 MaxCount = PGraphicsPipelineDesc::MaxColorTargets;
+        if (OutPass.Writes.IsEmpty() || OutPass.Writes.Num() > MaxCount || !OutPass.ReadWrites.IsEmpty())
         {
-            return "A fullscreen pass needs one texture in \"Write\" and none in \"ReadWrite\"";
+            return PString::Format(
+                "A fullscreen pass needs 1 to {} textures in \"Write\" and none in \"ReadWrite\"", MaxCount);
         }
     }
     else if (OutPass.Writes.IsEmpty() && OutPass.ReadWrites.IsEmpty())

@@ -50,6 +50,16 @@ uint64 PVertexLayout::GetHash() const
     return Hash;
 }
 
+int32 PGraphicsPipelineDesc::GetColorCount() const
+{
+    int32 Count = 0;
+    while (Count < MaxColorTargets && ColorFormats[Count] != PPixelFormat::Unknown)
+    {
+        ++Count;
+    }
+    return Count;
+}
+
 PGraphicsPipeline::PGraphicsPipeline(PComPtr<ID3D12PipelineState> InState, PStringView InName)
     : State(std::move(InState)),
       Name(InName)

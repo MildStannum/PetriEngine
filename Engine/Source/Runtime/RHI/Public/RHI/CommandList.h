@@ -41,8 +41,9 @@ public:
     // The texture must be in the DepthWrite state.
     void ClearDepth(PTextureHandle Texture, float Depth);
 
-    // Also sets the viewport and the scissor rectangle to the size of Color.
-    void SetRenderTargets(PTextureHandle Color, PTextureHandle Depth = PTextureHandle());
+    // Colors holds up to PGraphicsPipelineDesc::MaxColorTargets textures, and may be null without any. Then there must
+    // be a depth target. Also sets the viewport and the scissor rectangle to the size of the targets.
+    void SetRenderTargets(const PTextureHandle* Colors, int32 ColorCount, PTextureHandle Depth = PTextureHandle());
 
     // Writes values as they are, without the sRGB conversion of the format. For UI colors that are already sRGB.
     // Only back buffers support it. Also sets the viewport and the scissor rectangle.

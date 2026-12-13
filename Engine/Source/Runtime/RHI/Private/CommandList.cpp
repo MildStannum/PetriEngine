@@ -165,26 +165,31 @@ void PCommandList::ClearDepth(PTextureHandle Texture, float Depth)
         Device.DepthStencilHeap->GetCpuHandle(Target.DepthStencilIndex), D3D12_CLEAR_FLAG_DEPTH, Depth, 0, 0, nullptr);
 }
 
-void PCommandList::SetRenderTargets(PTextureHandle Color, PTextureHandle Depth)
+void PCommandList::SetRenderTargets(const PTextureHandle* Colors, int32 ColorCount, PTextureHandle Depth)
 {
-    const PTexture& ColorTarget = Device.GetTexture(Color);
-    PE_ASSERT(ColorTarget.State == PTextureState::RenderTarget);
-    const D3D12_CPU_DESCRIPTOR_HANDLE ColorView = Device.RenderTargetHeap->GetCpuHandle(ColorTarget.RenderTargetIndex);
+    PE_ASSERT(ColorCount >= 0 && ColorCount <= PGraphicsPipelineDesc::MaxColorTargets);
+    PE_ASSERT(ColorCount > 0 || Depth.IsValid());
 
+    D3D12_CPU_DESCRIPTOR_HANDLE ColorViews[PGraphicsPipelineDesc::MaxColorTargets] = {};
+    for (int32 Index = 0; Index < ColorCount; ++Index)
+    {
+        const PTexture& Target = Device.GetTexture(Colors[Index]);
+        PE_ASSERT(Target.State == PTextureState::RenderTarget);
+        ColorViews[Index] = Device.RenderTargetHeap->GetCpuHandle(Target.RenderTargetIndex);
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE DepthView = {};
     if (Depth.IsValid())
     {
-        const PTexture& DepthTarget = Device.GetTexture(Depth);
-        PE_ASSERT(DepthTarget.State == PTextureState::DepthWrite);
-        const D3D12_CPU_DESCRIPTOR_HANDLE DepthView = Device.DepthStencilHeap->GetCpuHandle(
-            DepthTarget.DepthStencilIndex);
-        List->OMSetRenderTargets(1, &ColorView, FALSE, &DepthView);
+        const PTexture& Target = Device.GetTexture(Depth);
+        PE_ASSERT(Target.State == PTextureState::DepthWrite);
+        DepthView = Device.DepthStencilHeap->GetCpuHandle(Target.DepthStencilIndex);
     }
-    else
-    {
-        List->OMSetRenderTargets(1, &ColorView, FALSE, nullptr);
-    }
+    List->OMSetRenderTargets(
+        static_cast<uint32>(ColorCount), ColorViews, FALSE, Depth.IsValid() ? &DepthView : nullptr);
 
-    SetViewport(ColorTarget.Desc.Width, ColorTarget.Desc.Height);
+    const PTextureDesc& Desc = Device.GetTexture(ColorCount > 0 ? Colors[0] : Depth).Desc;
+    SetViewport(Desc.Width, Desc.Height);
 }
 
 void PCommandList::SetRawRenderTarget(PTextureHandle Color)

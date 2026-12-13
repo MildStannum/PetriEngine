@@ -21,6 +21,18 @@ public:
         {
             case PPixelFormat::Unknown:
                 return DXGI_FORMAT_UNKNOWN;
+            case PPixelFormat::R8Unorm:
+                return DXGI_FORMAT_R8_UNORM;
+            case PPixelFormat::R8G8Unorm:
+                return DXGI_FORMAT_R8G8_UNORM;
+            case PPixelFormat::R16Float:
+                return DXGI_FORMAT_R16_FLOAT;
+            case PPixelFormat::R16G16Float:
+                return DXGI_FORMAT_R16G16_FLOAT;
+            case PPixelFormat::R11G11B10Float:
+                return DXGI_FORMAT_R11G11B10_FLOAT;
+            case PPixelFormat::R10G10B10A2Unorm:
+                return DXGI_FORMAT_R10G10B10A2_UNORM;
             case PPixelFormat::R8G8B8A8Unorm:
                 return DXGI_FORMAT_R8G8B8A8_UNORM;
             case PPixelFormat::R8G8B8A8UnormSrgb:

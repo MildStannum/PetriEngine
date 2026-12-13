@@ -697,8 +697,10 @@ PBuffer* PDevice::FindBuffer(PBufferHandle Handle)
 
 PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name)
 {
-    PE_ASSERT(Desc.VertexShader.Data && Desc.PixelShader.Data);
-    PE_ASSERT(Desc.ColorFormat != PPixelFormat::Unknown);
+    const int32 ColorCount = Desc.GetColorCount();
+    PE_ASSERT(Desc.VertexShader.Data);
+    PE_ASSERT(Desc.PixelShader.Data || ColorCount == 0);
+    PE_ASSERT(ColorCount > 0 || Desc.DepthFormat != PPixelFormat::Unknown);
     PE_ASSERT(!Name.IsEmpty());
 
     D3D12_GRAPHICS_PIPELINE_STATE_DESC NativeDesc = {};
@@ -734,10 +736,15 @@ PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipeline
     NativeDesc.SampleMask = UINT_MAX;
     NativeDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
     NativeDesc.RasterizerState.CullMode = PD3D12Convert::ToCullMode(Desc.CullMode);
-    NativeDesc.RasterizerState.DepthClipEnable = TRUE;
+    NativeDesc.RasterizerState.DepthBias = Desc.DepthBias;
+    NativeDesc.RasterizerState.SlopeScaledDepthBias = Desc.SlopeScaledDepthBias;
+    NativeDesc.RasterizerState.DepthClipEnable = Desc.bDepthClip;
     NativeDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-    NativeDesc.NumRenderTargets = 1;
-    NativeDesc.RTVFormats[0] = PD3D12Convert::ToFormat(Desc.ColorFormat);
+    NativeDesc.NumRenderTargets = static_cast<uint32>(ColorCount);
+    for (int32 Index = 0; Index < ColorCount; ++Index)
+    {
+        NativeDesc.RTVFormats[Index] = PD3D12Convert::ToFormat(Desc.ColorFormats[Index]);
+    }
     NativeDesc.SampleDesc.Count = 1;
     if (Desc.DepthFormat != PPixelFormat::Unknown)
     {
@@ -900,6 +907,19 @@ bool PDevice::IsGpuBasedValidationEnabled() const
 bool PDevice::SupportsEnhancedBarriers() const
 {
     return bEnhancedBarriers;
+}
+
+bool PDevice::SupportsUnorderedAccess(PPixelFormat Format, bool bRead) const
+{
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT Support = {};
+    Support.Format = PD3D12Convert::ToFormat(Format);
+    if (FAILED(Device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &Support, sizeof(Support))))
+    {
+        return false;
+    }
+    return (Support.Support1 & D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW) &&
+           (Support.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE) &&
+           (!bRead || (Support.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD));
 }
 
 int32 PDevice::GetDebugMessageCount() const

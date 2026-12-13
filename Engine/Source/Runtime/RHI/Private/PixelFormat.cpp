@@ -6,6 +6,18 @@ PPixelFormatInfo PPixelFormatInfo::Get(PPixelFormat Format)
     {
         case PPixelFormat::Unknown:
             return {"Unknown", 1, 0};
+        case PPixelFormat::R8Unorm:
+            return {"R8Unorm", 1, 1};
+        case PPixelFormat::R8G8Unorm:
+            return {"R8G8Unorm", 1, 2};
+        case PPixelFormat::R16Float:
+            return {"R16Float", 1, 2};
+        case PPixelFormat::R16G16Float:
+            return {"R16G16Float", 1, 4};
+        case PPixelFormat::R11G11B10Float:
+            return {"R11G11B10Float", 1, 4};
+        case PPixelFormat::R10G10B10A2Unorm:
+            return {"R10G10B10A2Unorm", 1, 4};
         case PPixelFormat::R8G8B8A8Unorm:
             return {"R8G8B8A8Unorm", 1, 4};
         case PPixelFormat::R8G8B8A8UnormSrgb:

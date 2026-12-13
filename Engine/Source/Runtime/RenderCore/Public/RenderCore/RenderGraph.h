@@ -20,6 +20,7 @@ class PDevice;
 class PRenderGraph;
 class PRenderGraphContext;
 class PRenderGraphPass;
+struct PGraphicsPipelineKey;
 
 struct PGraphTextureDesc
 {
@@ -63,8 +64,12 @@ public:
     // Of a texture the pass declared.
     const PGraphTextureDesc& GetDesc(PName Name) const;
 
-    // Of the targets of the pass, for the pipeline. Not for compute passes.
-    PPixelFormat GetColorFormat() const;
+    // Sets the formats of all targets of the pass. Not for compute passes.
+    void SetTargetFormats(PGraphicsPipelineKey& Key) const;
+
+    // Of the color targets of the pass, in the order of SV_Target.
+    int32 GetColorCount() const;
+    PPixelFormat GetColorFormat(int32 Index = 0) const;
 
     // Unknown if the pass has no depth target.
     PPixelFormat GetDepthFormat() const;
@@ -88,8 +93,10 @@ public:
     // The pass samples the texture.
     PRenderGraphPass& Read(PName TextureName);
 
-    // The pass draws to the texture. A depth format makes it the depth target. Raster and fullscreen passes need one
-    // color target, and only raster passes can have a depth target.
+    // The pass draws to the texture. A depth format makes it the depth target, which only raster passes can have. The
+    // others are SV_Target0, SV_Target1 and so on in the order of the calls, at most
+    // PGraphicsPipelineDesc::MaxColorTargets. A fullscreen pass needs one, and a raster pass one or a depth target. All
+    // targets must have the same size.
     // A compute pass must write every pixel, because the old content is lost. It ignores Action.
     // With Read() of the same name, the pass draws to a new texture, and the name means that one in later passes.
     PRenderGraphPass& Write(PName TextureName, PLoadAction Action = PLoadAction::Load);
@@ -128,7 +135,8 @@ private:
     PFunction<void(PRenderGraphContext&)> Function;
 
     // Indices into PRenderGraph::Textures.
-    int32 ColorIndex = IndexNone;
+    int32 ColorIndices[PGraphicsPipelineDesc::MaxColorTargets] = {};
+    int32 ColorCount = 0;
     int32 DepthIndex = IndexNone;
 
     // Only the one for the type of the pass, and not for raster passes.
@@ -171,7 +179,7 @@ public:
     // The reference stays valid until the graph is destroyed.
     PRenderGraphPass& AddRasterPass(PName Name);
 
-    // Draws one triangle over the target with PixelShader. Function sets the constants.
+    // Draws one triangle over the targets with PixelShader. Function sets the constants.
     // The shader includes Fullscreen.hlsl and takes PFullscreenVertexOutput.
     PRenderGraphPass& AddFullscreenPass(PName Name, PShaderHandle PixelShader);
 

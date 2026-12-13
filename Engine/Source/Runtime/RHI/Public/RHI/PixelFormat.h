@@ -5,9 +5,17 @@
 enum class PPixelFormat : uint8
 {
     Unknown,
+    R8Unorm,
+    R8G8Unorm,
     R8G8B8A8Unorm,
     R8G8B8A8UnormSrgb,
+    R10G10B10A2Unorm,
+
+    // Linear HDR color without negative values and alpha.
+    R11G11B10Float,
     R16G16Unorm,
+    R16Float,
+    R16G16Float,
     R16G16B16A16Float,
     R32Float,
     D32Float,

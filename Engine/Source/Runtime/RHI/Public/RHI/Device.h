@@ -182,6 +182,10 @@ public:
     bool IsGpuBasedValidationEnabled() const;
     bool SupportsEnhancedBarriers() const;
 
+    // Whether shaders can write to a texture of the format through an unordered access view, and with bRead also read
+    // it.
+    bool SupportsUnorderedAccess(PPixelFormat Format, bool bRead) const;
+
     // Warnings and errors reported by the debug layer.
     int32 GetDebugMessageCount() const;
 

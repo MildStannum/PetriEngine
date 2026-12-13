@@ -27,12 +27,8 @@ bool IsDepthFormat(PPixelFormat Format)
 
 bool HasOneChannel(PPixelFormat Format)
 {
-    return Format == PPixelFormat::R32Float || Format == PPixelFormat::D32Float;
-}
-
-bool SupportsUnorderedAccess(PPixelFormat Format)
-{
-    return Format != PPixelFormat::R8G8B8A8UnormSrgb && !IsDepthFormat(Format);
+    return Format == PPixelFormat::R8Unorm || Format == PPixelFormat::R16Float || Format == PPixelFormat::R32Float ||
+           Format == PPixelFormat::D32Float;
 }
 
 PString JoinNames(const PArray<PString>& Names)
@@ -114,9 +110,24 @@ const PGraphTextureDesc& PRenderGraphContext::GetDesc(PName Name) const
     return Empty;
 }
 
-PPixelFormat PRenderGraphContext::GetColorFormat() const
+void PRenderGraphContext::SetTargetFormats(PGraphicsPipelineKey& Key) const
 {
-    return Graph.Textures[Pass.ColorIndex].Desc.Format;
+    for (int32 Index = 0; Index < PGraphicsPipelineDesc::MaxColorTargets; ++Index)
+    {
+        Key.ColorFormats[Index] = Index < Pass.ColorCount ? GetColorFormat(Index) : PPixelFormat::Unknown;
+    }
+    Key.DepthFormat = GetDepthFormat();
+}
+
+int32 PRenderGraphContext::GetColorCount() const
+{
+    return Pass.ColorCount;
+}
+
+PPixelFormat PRenderGraphContext::GetColorFormat(int32 Index) const
+{
+    PE_ASSERT(Index >= 0 && Index < Pass.ColorCount);
+    return Graph.Textures[Pass.ColorIndices[Index]].Desc.Format;
 }
 
 PPixelFormat PRenderGraphContext::GetDepthFormat() const
@@ -272,7 +283,6 @@ void PRenderGraph::Execute(PCommandList& CommandList)
             Pass->bDisabled = true;
             continue;
         }
-        PE_ASSERT(!Pass->Writes.IsEmpty());
         Pass->bSkipped = !CheckTextures(*Pass) || !FindPipeline(*Pass);
         if (!Pass->bSkipped)
         {
@@ -449,6 +459,15 @@ void PRenderGraph::RunExtension(const PRenderExtensions::PExtension& Extension, 
 
 bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
 {
+    if (Pass.Writes.IsEmpty())
+    {
+        if (Pool.MarkReported(Pass.Name, PName()))
+        {
+            PE_LOG(LogRenderGraph, Error, "Skipped pass '{}': it writes to no texture", Pass.Name);
+        }
+        return false;
+    }
+
     bool bValid = true;
     const auto Fail = [&](PName TextureName, PStringView Reason)
     {
@@ -492,9 +511,11 @@ bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
     {
         Check(Read.Name, true, PTextureUsage::ShaderResource);
     }
+    const bool bCompute = Pass.Type == PRenderGraphPassType::Compute;
+    const PRenderGraphPass::PAccess* FirstTarget = nullptr;
+    int32 ColorCount = 0;
     for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
     {
-        const bool bCompute = Pass.Type == PRenderGraphPassType::Compute;
         Check(Write.Name, Write.bInPlace, bCompute ? PTextureUsage::UnorderedAccess : PTextureUsage::None);
         if (!HasTexture(Write.Name))
         {
@@ -502,9 +523,38 @@ bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
         }
 
         const PGraphTexture& Texture = Textures[*TextureIndices.Find(Write.Name)];
-        if (bCompute && !SupportsUnorderedAccess(Texture.Desc.Format))
+        if (bCompute && !Device.SupportsUnorderedAccess(Texture.Desc.Format, Write.bInPlace))
         {
-            Fail(Write.Name, "has an sRGB or depth format, which compute passes cannot write to");
+            Fail(
+                Write.Name,
+                PString::Format(
+                    "has the format {}, which compute passes cannot {} on this GPU",
+                    PPixelFormatInfo::Get(Texture.Desc.Format).Name,
+                    Write.bInPlace ? "read and write" : "write to"));
+        }
+        if (!bCompute)
+        {
+            FirstTarget = FirstTarget ? FirstTarget : &Write;
+            const PGraphTextureDesc& FirstDesc = GetTextureDesc(FirstTarget->Name);
+            if (Texture.Desc.Width != FirstDesc.Width || Texture.Desc.Height != FirstDesc.Height)
+            {
+                Fail(
+                    Write.Name,
+                    PString::Format(
+                        "is {}x{}, but the target '{}' of the pass is {}x{}",
+                        Texture.Desc.Width,
+                        Texture.Desc.Height,
+                        FirstTarget->Name,
+                        FirstDesc.Width,
+                        FirstDesc.Height));
+            }
+            ColorCount += IsDepthFormat(Texture.Desc.Format) ? 0 : 1;
+            if (ColorCount > PGraphicsPipelineDesc::MaxColorTargets)
+            {
+                Fail(
+                    Write.Name,
+                    PString::Format("is past the limit of {} color targets", PGraphicsPipelineDesc::MaxColorTargets));
+            }
         }
         if (Pass.Type == PRenderGraphPassType::Fullscreen && IsDepthFormat(Texture.Desc.Format))
         {
@@ -525,11 +575,13 @@ bool PRenderGraph::FindPipeline(PRenderGraphPass& Pass)
 {
     if (Pass.Type == PRenderGraphPassType::Fullscreen)
     {
-        PE_ASSERT(Pass.Writes.Num() == 1);
         PGraphicsPipelineKey Key;
         Key.VertexShader = Pool.FullscreenVertexShader;
         Key.PixelShader = Pass.Shader;
-        Key.ColorFormat = GetTextureDesc(Pass.Writes[0].Name).Format;
+        for (int32 Index = 0; Index < Pass.Writes.Num(); ++Index)
+        {
+            Key.ColorFormats[Index] = GetTextureDesc(Pass.Writes[Index].Name).Format;
+        }
         Key.CullMode = PCullMode::None;
         Pass.GraphicsPipeline = Pool.PipelineCache.GetCurrentPipeline(Key);
         return Pass.GraphicsPipeline.IsValid();
@@ -573,25 +625,24 @@ void PRenderGraph::ResolveTextures(PRenderGraphPass& Pass)
         }
         Texture.bWritten = true;
 
+        for (const PRenderGraphPass::PAccess& Other : Pass.Writes)
+        {
+            PE_ASSERT(&Other == &Write || Other.Name != Write.Name);
+        }
         if (Pass.Type == PRenderGraphPassType::Compute)
         {
-            for (const PRenderGraphPass::PAccess& Other : Pass.Writes)
-            {
-                PE_ASSERT(&Other == &Write || Other.Name != Write.Name);
-            }
             continue;
         }
 
-        int32& TargetIndex = IsDepthFormat(Texture.Desc.Format) ? Pass.DepthIndex : Pass.ColorIndex;
-        PE_ASSERT(TargetIndex == IndexNone);
-        TargetIndex = Write.TextureIndex;
-    }
-
-    PE_ASSERT(Pass.Type == PRenderGraphPassType::Compute || Pass.ColorIndex != IndexNone);
-    if (Pass.DepthIndex != IndexNone)
-    {
-        PE_ASSERT(Textures[Pass.ColorIndex].Desc.Width == Textures[Pass.DepthIndex].Desc.Width);
-        PE_ASSERT(Textures[Pass.ColorIndex].Desc.Height == Textures[Pass.DepthIndex].Desc.Height);
+        if (IsDepthFormat(Texture.Desc.Format))
+        {
+            PE_ASSERT(Pass.DepthIndex == IndexNone);
+            Pass.DepthIndex = Write.TextureIndex;
+        }
+        else
+        {
+            Pass.ColorIndices[Pass.ColorCount++] = Write.TextureIndex;
+        }
     }
 }
 
@@ -665,7 +716,10 @@ void PRenderGraph::FindLifetimes()
             }
             continue;
         }
-        AddUse(Pass.ColorIndex, PTextureUsage::RenderTarget);
+        for (int32 ColorIndex = 0; ColorIndex < Pass.ColorCount; ++ColorIndex)
+        {
+            AddUse(Pass.ColorIndices[ColorIndex], PTextureUsage::RenderTarget);
+        }
         if (Pass.DepthIndex != IndexNone)
         {
             AddUse(Pass.DepthIndex, PTextureUsage::DepthStencil);
@@ -675,15 +729,19 @@ void PRenderGraph::FindLifetimes()
 
 void PRenderGraph::BindTargets(const PRenderGraphPass& Pass, PCommandList& CommandList)
 {
-    const PTextureHandle Color = Textures[Pass.ColorIndex].Handle;
-    CommandList.Transition(Color, PTextureState::RenderTarget);
+    PTextureHandle Colors[PGraphicsPipelineDesc::MaxColorTargets];
+    for (int32 Index = 0; Index < Pass.ColorCount; ++Index)
+    {
+        Colors[Index] = Textures[Pass.ColorIndices[Index]].Handle;
+        CommandList.Transition(Colors[Index], PTextureState::RenderTarget);
+    }
     PTextureHandle Depth;
     if (Pass.DepthIndex != IndexNone)
     {
         Depth = Textures[Pass.DepthIndex].Handle;
         CommandList.Transition(Depth, PTextureState::DepthWrite);
     }
-    CommandList.SetRenderTargets(Color, Depth);
+    CommandList.SetRenderTargets(Colors, Pass.ColorCount, Depth);
 
     for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
     {

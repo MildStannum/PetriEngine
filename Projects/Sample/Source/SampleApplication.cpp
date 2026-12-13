@@ -559,8 +559,7 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
         return;
     }
 
-    TriangleKey.ColorFormat = Context.GetColorFormat();
-    TriangleKey.DepthFormat = Context.GetDepthFormat();
+    Context.SetTargetFormats(TriangleKey);
     const PPipelineHandle Pipeline = Engine.GetPipelineCache().GetPipeline(TriangleKey);
 
     // Invalid until the shaders compile for the first time.

@@ -117,16 +117,24 @@ struct PVertexLayout
 
 struct PGraphicsPipelineDesc
 {
+    // The limit of D3D12.
+    static constexpr int32 MaxColorTargets = 8;
+
+    // Up to the first Unknown.
+    int32 GetColorCount() const;
+
     PShaderBytecode VertexShader;
+
+    // Only needed with a color target.
     PShaderBytecode PixelShader;
 
     // Must have every input of the vertex shader, except the system values.
     PVertexLayout VertexLayout;
 
-    // Must match the render targets the pipeline draws to.
-    PPixelFormat ColorFormat = PPixelFormat::Unknown;
+    // Must match the render targets the pipeline draws to. The first Unknown ends them.
+    PPixelFormat ColorFormats[MaxColorTargets] = {};
 
-    // Unknown means no depth target. The depth settings are ignored then.
+    // Unknown means no depth target, which needs a color target. The depth settings are ignored then.
     PPixelFormat DepthFormat = PPixelFormat::Unknown;
 
     // Clockwise triangles are front faces.
@@ -136,6 +144,15 @@ struct PGraphicsPipelineDesc
 
     // Nearer is greater with reverse-Z.
     PCompareFunction DepthCompare = PCompareFunction::GreaterEqual;
+
+    // Added to the depth as D3D12 defines them, so negative values move away from the camera with reverse-Z.
+    int32 DepthBias = 0;
+    float SlopeScaledDepthBias = 0.0f;
+
+    // Without it, triangles outside of the near and the far plane are drawn with their depth clamped.
+    bool bDepthClip = true;
+
+    // For all color targets.
     PBlendDesc Blend;
 };
 
