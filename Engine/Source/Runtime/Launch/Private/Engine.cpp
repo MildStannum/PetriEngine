@@ -3,6 +3,7 @@
 #include "Asset/AssetImportManager.h"
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/AssetWatcher.h"
 #include "Asset/GltfImporter.h"
 #include "Asset/TextureImporter.h"
 #include "Core/Assert.h"
@@ -113,6 +114,9 @@ PEngine::PEngine(const PEngineDesc& Desc)
     AssetRegistry->ScanDirectory(PPaths::GetEngineContentDir());
     AssetRegistry->ScanDirectory(PPaths::GetProjectContentDir());
     AssetManager = PUniquePtr<PAssetManager>::Make(*Device, *AssetRegistry, *AssetImportManager);
+    const PArray<PPath> ContentDirectories = {PPaths::GetEngineContentDir(), PPaths::GetProjectContentDir()};
+    AssetWatcher = PUniquePtr<PAssetWatcher>::Make(
+        *JobQueue, *AssetImportManager, *AssetRegistry, *AssetManager, ContentDirectories);
 
     PSceneComponents::Register();
     Scene = PUniquePtr<PScene>::Make();
@@ -121,6 +125,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
 PEngine::~PEngine()
 {
     Scene.Reset();
+    AssetWatcher.Reset();
     AssetManager.Reset();
     AssetRegistry.Reset();
     AssetImportManager.Reset();
@@ -248,6 +253,11 @@ PAssetManager& PEngine::GetAssetManager()
     return *AssetManager;
 }
 
+const PAssetWatcher& PEngine::GetAssetWatcher() const
+{
+    return *AssetWatcher;
+}
+
 PScene& PEngine::GetScene()
 {
     return *Scene;
@@ -300,6 +310,7 @@ void PEngine::RunFrames(PApplication& Application)
 
         ShaderWatcher->Tick();
         ShaderLibrary->Tick();
+        AssetWatcher->Tick(Seconds);
         if (PassFiles->Tick(Seconds - StartSeconds, std::min<double>(DeltaSeconds, MaxDeltaSeconds)))
         {
             RenderGraphPool->ForgetReportedErrors();

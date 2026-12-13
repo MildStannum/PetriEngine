@@ -99,7 +99,7 @@ PString GetUnsupportedExtensions(const PArray<uint8>& Bytes)
 struct PExternalBuffers
 {
     PArray<PArray<uint8>> Bytes;
-    PArray<PPath> Files;
+    PArray<PImportDependency> Files;
 };
 
 // The LoadExternalBuffers option of fastgltf would drop the paths of the files.
@@ -121,6 +121,11 @@ PResult<void> LoadExternalBuffers(const PPath& SourceFile, fastgltf::Asset& Asse
         const std::string RelativePath = fastgltf::decodePercents(Source->uri->path());
         const PPath File = (SourceFile.GetParent() / PPath(ToView(RelativePath))).GetNormalized();
 
+        const PResult<PFileInfo> Info = PFileSystem::GetFileInfo(File);
+        if (!Info.IsOk())
+        {
+            return PError{Info.GetError()};
+        }
         PResult<PArray<uint8>> Read = PFileSystem::ReadBytes(File);
         if (!Read.IsOk())
         {
@@ -132,10 +137,7 @@ PResult<void> LoadExternalBuffers(const PPath& SourceFile, fastgltf::Asset& Asse
         {
             return PError{PString::Format("{} has {} bytes instead of {}", File, Size, Buffer.byteLength)};
         }
-        if (!OutBuffers.Files.Contains(File))
-        {
-            OutBuffers.Files.Add(File);
-        }
+        OutBuffers.Files.Add({File, Info.GetValue()});
         const std::span<const std::byte> View(reinterpret_cast<const std::byte*>(Bytes.GetData()), Size);
         Buffer.data = fastgltf::sources::ByteView{View};
     }

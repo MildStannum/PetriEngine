@@ -13,6 +13,37 @@
 struct PAssetInfo;
 struct PAssetMeta;
 struct PImportRecord;
+struct PPreparedSource;
+
+// What PAssetImportManager::PrepareDirectory() made. Opaque outside the manager.
+struct PPreparedImports
+{
+    PPreparedImports();
+
+    // Removes the new cache files that were not committed.
+    ~PPreparedImports();
+
+    PPreparedImports(const PPreparedImports&) = delete;
+    PPreparedImports& operator=(const PPreparedImports&) = delete;
+
+    PPath Directory;
+
+    // Every source in the directory, also the ones that were up to date.
+    PArray<PPreparedSource> Sources;
+};
+
+// What changed when prepared imports were committed.
+struct PImportChanges
+{
+    // The .pmeta files of the sources that were imported, added or removed. The removed ones come first, so that the
+    // GUIDs of a moved source are free again.
+    PArray<PPath> MetaFiles;
+
+    // The assets that have other bytes than before or are gone.
+    PArray<PGuid> Assets;
+
+    int32 ImportedSources = 0;
+};
 
 // Keeps the cache of imported assets up to date with the source files.
 class PAssetImportManager
@@ -23,12 +54,20 @@ public:
     void RegisterImporter(PUniquePtr<PAssetImporter> Importer);
 
     // Checks every source file in the directory and below it, and imports the ones whose cache is missing or old.
-    // Creates and updates the .pmeta files. Call it before PAssetRegistry::ScanDirectory().
-    // Does nothing if the directory does not exist. Returns the number of source files that were imported.
+    // Only writes new cache files, so it can run on any thread while the frame thread calls ReadCache(). Only one call
+    // at a time, and not during Commit(). Does nothing if the directory does not exist.
+    PUniquePtr<PPreparedImports> PrepareDirectory(const PPath& Directory) const;
+
+    // On the frame thread. Writes the .pmeta files and the records, and removes the cache files that are no longer
+    // used.
+    PImportChanges Commit(PPreparedImports& Prepared);
+
+    // PrepareDirectory() and Commit(). Call it before PAssetRegistry::ScanDirectory().
+    // Returns the number of source files that were imported.
     int32 ImportDirectory(const PPath& Directory);
 
     // The cache file of an asset. Fails if the source was not imported or the file is damaged. A damaged file is
-    // deleted, so that the next ImportDirectory() makes it again.
+    // deleted, so that the next import makes it again.
     PResult<PArray<uint8>> ReadCache(const PAssetInfo& Asset) const;
 
 private:
@@ -53,25 +92,24 @@ private:
         PArray<PString> Extensions;
     };
 
-    // Returns false if the cache was up to date or the import failed.
-    bool UpdateSource(const PAssetImporter& Importer, const PPath& SourceFile, PCacheUsage& Usage) const;
+    PPreparedSource PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const;
 
-    bool IsUpToDate(
-        const PAssetImporter& Importer, const PString& SourcePath, const PAssetMeta& Meta, PImportRecord& Record) const;
+    bool IsUpToDate(const PAssetImporter& Importer, PPreparedSource& Source) const;
 
-    // Writes the cache files, the .pmeta and the record. Changes no files if the importer fails. Returns what was made,
-    // for the log. OldRecord is null if the source was not imported before.
-    PResult<PString> ImportSource(
-        const PAssetImporter& Importer,
-        const PPath& SourceFile,
-        const PString& SourcePath,
-        const PImportRecord* OldRecord,
-        PAssetMeta& Meta,
-        PImportRecord& OutRecord) const;
+    // Runs the importer and writes the new cache files. Returns what was made, for the log.
+    PResult<PString> ImportSource(const PAssetImporter& Importer, PPreparedSource& Source) const;
+
+    void CommitSource(PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const;
+
+    // Adds the sources that are new or gone since the last commit of the directory.
+    void CommitSourceList(const PPreparedImports& Prepared, PImportChanges& Changes);
 
     void RemoveOldFiles(const PCacheUsage& Usage) const;
     PPath GetRecordFile(const PString& SourcePath) const;
 
     PPath CacheDirectory;
     PArray<PUniquePtr<PAssetImporter>> Importers;
+
+    // The sources of each directory at its last commit.
+    PMap<PString, PArray<PPath>> KnownSources;
 };

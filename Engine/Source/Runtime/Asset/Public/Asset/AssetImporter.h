@@ -7,6 +7,7 @@
 #include "Core/Misc/Json.h"
 #include "Core/Misc/Name.h"
 #include "Core/Misc/Path.h"
+#include "Core/Platform/FileSystem.h"
 #include "Core/Result.h"
 
 struct PImportedAsset
@@ -26,12 +27,20 @@ struct PImportedAsset
     uint64 InputHash = 0;
 };
 
+struct PImportDependency
+{
+    PPath Path;
+
+    // Taken before the file was read.
+    PFileInfo Info;
+};
+
 struct PImportResult
 {
     PArray<PImportedAsset> Assets;
 
     // Files other than the source that were read, such as the .bin of a .gltf.
-    PArray<PPath> Dependencies;
+    PArray<PImportDependency> Dependencies;
 
     // What was made, for the log. Empty shows the number of assets.
     PString Summary;
@@ -47,7 +56,7 @@ public:
     virtual PArray<uint8> FindPrevious(PName Type, PStringView Name, uint64 InputHash) const = 0;
 };
 
-// Turns a source file into assets. Has no state, so one instance imports every file.
+// Turns a source file into assets. Has no state, so one instance imports every file. Import() can run on any thread.
 class PAssetImporter
 {
 public:

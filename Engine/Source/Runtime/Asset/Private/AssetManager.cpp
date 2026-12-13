@@ -4,7 +4,6 @@
 #include "Asset/AssetLog.h"
 #include "Asset/AssetRegistry.h"
 #include "Core/Assert.h"
-#include "Core/Result.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 
@@ -53,13 +52,7 @@ PTextureAssetHandle PAssetManager::LoadTexture(const PGuid& Guid)
         return {};
     }
 
-    const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(*Info);
-    if (!Bytes.IsOk())
-    {
-        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Bytes.GetError());
-        return {};
-    }
-    PResult<PTextureData> Data = PTextureData::Deserialize(Bytes.GetValue());
+    PResult<PTextureData> Data = ReadTexture(*Info);
     if (!Data.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
@@ -77,6 +70,45 @@ PTextureAssetHandle PAssetManager::CreateTexture(const PAssetInfo& Info, const P
         return {};
     }
     return AddTexture(Info.Guid, Info.VirtualPath, Data);
+}
+
+void PAssetManager::Reload(const PArray<PGuid>& Assets)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    for (const PGuid& Guid : Assets)
+    {
+        const PTextureAssetHandle Handle = FindTexture(Guid);
+        if (!Handle.IsValid())
+        {
+            continue;
+        }
+        const PAssetInfo* Info = Registry.Find(Guid);
+        if (!Info)
+        {
+            PE_LOG(LogAsset, Warning, "The loaded texture {} is no longer in its source", Guid.ToString());
+            continue;
+        }
+        PResult<PTextureData> Data = ReadTexture(*Info);
+        if (!Data.IsOk())
+        {
+            PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Data.GetError());
+            continue;
+        }
+
+        // The old one may not have been uploaded yet.
+        for (int32 Index = PendingTextures.Num() - 1; Index >= 0; --Index)
+        {
+            if (PendingTextures[Index].Handle == Handle)
+            {
+                PendingTextures.RemoveAt(Index);
+            }
+        }
+        PTextureAsset& Asset = Textures.Get(Handle);
+        Device.DestroyTexture(Asset.Texture);
+        Asset = MakeTexture(Guid, Info->VirtualPath, Data.GetValue());
+        PendingTextures.Add({Handle, std::move(Data.GetValue())});
+        PE_LOG(LogAsset, Info, "Loaded {} again", Info->VirtualPath);
+    }
 }
 
 PTextureAssetHandle PAssetManager::FindTexture(const PGuid& Guid) const
@@ -112,7 +144,17 @@ void PAssetManager::UploadPending(PCommandList& List)
     PendingTextures = PArray<PPendingTexture>();
 }
 
-PTextureAssetHandle PAssetManager::AddTexture(const PGuid& Guid, PStringView Name, PTextureData Data)
+PResult<PTextureData> PAssetManager::ReadTexture(const PAssetInfo& Info) const
+{
+    const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
+    if (!Bytes.IsOk())
+    {
+        return PError{Bytes.GetError()};
+    }
+    return PTextureData::Deserialize(Bytes.GetValue());
+}
+
+PTextureAsset PAssetManager::MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data)
 {
     PTextureDesc Desc;
     Desc.Width = Data.Width;
@@ -128,8 +170,12 @@ PTextureAssetHandle PAssetManager::AddTexture(const PGuid& Guid, PStringView Nam
     Asset.Format = Data.Format;
     Asset.Content = Data.Content;
     Asset.Texture = Device.CreateTexture(Desc, Name);
+    return Asset;
+}
 
-    const PTextureAssetHandle Handle = Textures.Add(std::move(Asset));
+PTextureAssetHandle PAssetManager::AddTexture(const PGuid& Guid, PStringView Name, PTextureData Data)
+{
+    const PTextureAssetHandle Handle = Textures.Add(MakeTexture(Guid, Name, Data));
     GuidToTexture.Add(Guid, Handle);
     PendingTextures.Add({Handle, std::move(Data)});
     return Handle;

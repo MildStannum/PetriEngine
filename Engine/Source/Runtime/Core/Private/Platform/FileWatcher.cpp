@@ -91,7 +91,7 @@ bool PFileWatcher::Request()
         State->Buffer,
         BufferSize,
         TRUE,
-        FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE,
+        FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE,
         nullptr,
         &State->Overlapped,
         nullptr);

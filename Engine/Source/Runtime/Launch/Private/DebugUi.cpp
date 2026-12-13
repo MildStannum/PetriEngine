@@ -2,6 +2,7 @@
 
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/AssetWatcher.h"
 #include "Core/Misc/Json.h"
 #include "Core/Misc/Path.h"
 #include "Core/Misc/Settings.h"
@@ -680,7 +681,8 @@ void PDebugUi::DrawPassFiles(const PEngine& Engine)
 void PDebugUi::DrawAssets(PEngine& Engine)
 {
     const PAssetRegistry& Registry = Engine.GetAssetRegistry();
-    if (!ImGui::CollapsingHeader(PString::Format("Assets: {}###Assets", Registry.Num()).CStr()))
+    const char* Status = Engine.GetAssetWatcher().IsImporting() ? " (importing)" : "";
+    if (!ImGui::CollapsingHeader(PString::Format("Assets: {}{}###Assets", Registry.Num(), Status).CStr()))
     {
         return;
     }

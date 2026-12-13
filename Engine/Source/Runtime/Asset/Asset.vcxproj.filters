@@ -27,6 +27,9 @@
     <ClCompile Include="Private\AssetRegistry.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\AssetWatcher.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\GltfImporter.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -75,6 +78,9 @@
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\AssetRegistry.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\AssetWatcher.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\GltfImporter.h">

@@ -12,6 +12,7 @@ class PApplication;
 class PAssetImportManager;
 class PAssetManager;
 class PAssetRegistry;
+class PAssetWatcher;
 class PDebugUi;
 class PDevice;
 class PGui;
@@ -82,6 +83,7 @@ public:
 
     // Load assets in PApplication::Initialize() and Update(), not while the frame is recorded.
     PAssetManager& GetAssetManager();
+    const PAssetWatcher& GetAssetWatcher() const;
 
     PScene& GetScene();
 
@@ -119,6 +121,7 @@ private:
     PUniquePtr<PAssetImportManager> AssetImportManager;
     PUniquePtr<PAssetRegistry> AssetRegistry;
     PUniquePtr<PAssetManager> AssetManager;
+    PUniquePtr<PAssetWatcher> AssetWatcher;
     PUniquePtr<PScene> Scene;
     PEntityHandle ViewCamera;
     PViewConstants ViewConstants;

@@ -29,13 +29,17 @@ struct PAssetReference
 };
 
 // Knows every asset of the engine and the project by GUID and by virtual path.
-// Not thread-safe. Pointers it returns are valid until an asset is registered.
+// Not thread-safe. Pointers it returns are valid until an asset is registered or UpdateSource() is called.
 class PAssetRegistry
 {
 public:
     // Registers the assets of every .pmeta in the directory and below it. Does nothing if the directory does not exist.
     // The directory must be inside the engine or the project directory.
     void ScanDirectory(const PPath& Directory);
+
+    // Replaces the assets of the source of this .pmeta with the ones the file lists now. Removes them if the source or
+    // the .pmeta is gone.
+    void UpdateSource(const PPath& MetaFile);
 
     // For assets made by code. Returns false and logs an error if the GUID or the virtual path is already registered.
     bool Register(const PAssetInfo& Info);
@@ -59,6 +63,7 @@ public:
 
 private:
     void RegisterMetaFile(const PPath& MetaFile);
+    void RemoveSource(const PString& SourcePath);
 
     PArray<PAssetInfo> Assets;
 

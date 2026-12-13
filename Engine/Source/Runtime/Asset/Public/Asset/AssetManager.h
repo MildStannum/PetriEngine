@@ -7,6 +7,7 @@
 #include "Core/Containers/Map.h"
 #include "Core/Containers/StringView.h"
 #include "Core/Misc/Guid.h"
+#include "Core/Result.h"
 
 class PAssetImportManager;
 class PAssetRegistry;
@@ -33,6 +34,10 @@ public:
     // Returns an invalid handle if the registry refuses Info.
     PTextureAssetHandle CreateTexture(const PAssetInfo& Info, const PTextureData& Data);
 
+    // Loads again the loaded assets among these. The handles stay the same. Keeps the old one if it fails.
+    // Do not call it while a frame is recorded.
+    void Reload(const PArray<PGuid>& Assets);
+
     // Invalid if the asset is not loaded.
     PTextureAssetHandle FindTexture(const PGuid& Guid) const;
 
@@ -49,6 +54,10 @@ private:
         PTextureData Data;
     };
 
+    PResult<PTextureData> ReadTexture(const PAssetInfo& Info) const;
+
+    // Creates the GPU texture.
+    PTextureAsset MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data);
     PTextureAssetHandle AddTexture(const PGuid& Guid, PStringView Name, PTextureData Data);
 
     PDevice& Device;

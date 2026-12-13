@@ -54,26 +54,40 @@ PResult<uint64> HashFile(const PPath& File)
     return PHash::HashBytes(Bytes.GetValue().GetData(), static_cast<uint64>(Bytes.GetValue().Num()));
 }
 
-PResult<PImportedFile> ReadImportedFile(const PPath& File)
+// Info was taken before the importer read the file.
+PResult<PImportedFile> ReadImportedFile(const PPath& File, const PFileInfo& Info)
 {
     const PResult<PString> VirtualPath = PPaths::ToVirtualPath(File);
     if (!VirtualPath.IsOk())
     {
         return PError{VirtualPath.GetError()};
     }
-
-    // If the file changes after this, the next check finds another time.
-    const PResult<PFileInfo> Info = PFileSystem::GetFileInfo(File);
-    if (!Info.IsOk())
-    {
-        return PError{Info.GetError()};
-    }
     const PResult<uint64> Hash = HashFile(File);
     if (!Hash.IsOk())
     {
         return PError{Hash.GetError()};
     }
-    return PImportedFile{VirtualPath.GetValue(), Info.GetValue(), Hash.GetValue()};
+    return PImportedFile{VirtualPath.GetValue(), Info, Hash.GetValue()};
+}
+
+// Different from the info of every file that exists if there is no file.
+PFileInfo GetInfoIfExists(const PPath& File)
+{
+    const PResult<PFileInfo> Info = PFileSystem::GetFileInfo(File);
+    return Info.IsOk() ? Info.GetValue() : PFileInfo();
+}
+
+bool HaveChanged(const PArray<PImportedFile>& Files)
+{
+    for (const PImportedFile& Imported : Files)
+    {
+        const PResult<PPath> File = PPaths::ToRealPath(Imported.VirtualPath);
+        if (!File.IsOk() || GetInfoIfExists(File.GetValue()) != Imported.Info)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 uint64 ComputeKey(const PAssetImporter& Importer, const PJsonValue& Settings, const PArray<PImportedFile>& Files)
@@ -223,13 +237,50 @@ struct PImportRecord
     }
 };
 
+struct PPreparedSource
+{
+    PPath File;
+    PString VirtualPath;
+
+    // Has no files if the source was not imported before.
+    PImportRecord OldRecord;
+
+    // Only the times of the files are new.
+    bool bOldRecordChanged = false;
+
+    // The rest is for a source that was imported.
+    bool bImported = false;
+    PImportRecord Record;
+    PAssetMeta Meta;
+    PArray<PAssetMetaEntry> OldEntries;
+    bool bMetaChanged = false;
+
+    // Of the .pmeta, taken before it was read.
+    PFileInfo MetaInfo;
+
+    // Not committed yet.
+    PArray<PPath> NewCacheFiles;
+};
+
+PPreparedImports::PPreparedImports() = default;
+
+PPreparedImports::~PPreparedImports()
+{
+    for (const PPreparedSource& Source : Sources)
+    {
+        for (const PPath& File : Source.NewCacheFiles)
+        {
+            PFileSystem::Remove(File);
+        }
+    }
+}
+
 namespace
 {
 class PPreviousImport : public PImportContext
 {
 public:
-    // The record is null if the source was not imported before.
-    PPreviousImport(const PPath& InCacheDirectory, const PAssetMeta& InMeta, const PImportRecord* InRecord)
+    PPreviousImport(const PPath& InCacheDirectory, const PAssetMeta& InMeta, const PImportRecord& InRecord)
         : CacheDirectory(InCacheDirectory),
           Meta(InMeta),
           Record(InRecord)
@@ -239,12 +290,12 @@ public:
     PArray<uint8> FindPrevious(PName Type, PStringView Name, uint64 InputHash) const override
     {
         const PAssetMetaEntry* Entry = Meta.Find(Type, Name);
-        const PCachedAsset* Cached = Entry && Record ? Record->Find(Entry->Guid) : nullptr;
+        const PCachedAsset* Cached = Entry ? Record.Find(Entry->Guid) : nullptr;
         if (!Cached || InputHash == 0 || Cached->InputHash != InputHash)
         {
             return {};
         }
-        const PPath File = CacheDirectory / PPath(GetCacheFileName(Entry->Guid, Record->Key, Cached->Extension));
+        const PPath File = CacheDirectory / PPath(GetCacheFileName(Entry->Guid, Record.Key, Cached->Extension));
         PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(File);
         if (!Bytes.IsOk() || !PAssetCacheFile::IsIntact(Bytes.GetValue()))
         {
@@ -256,7 +307,7 @@ public:
 private:
     const PPath& CacheDirectory;
     const PAssetMeta& Meta;
-    const PImportRecord* Record;
+    const PImportRecord& Record;
 };
 }
 
@@ -287,25 +338,44 @@ void PAssetImportManager::RegisterImporter(PUniquePtr<PAssetImporter> Importer)
     Importers.Add(std::move(Importer));
 }
 
-int32 PAssetImportManager::ImportDirectory(const PPath& Directory)
+PUniquePtr<PPreparedImports> PAssetImportManager::PrepareDirectory(const PPath& Directory) const
 {
-    int32 ImportCount = 0;
-    PCacheUsage Usage;
+    PUniquePtr<PPreparedImports> Prepared = PUniquePtr<PPreparedImports>::Make();
+    Prepared->Directory = Directory;
     for (const PUniquePtr<PAssetImporter>& Importer : Importers)
     {
         for (const PString& Extension : Importer->GetExtensions())
         {
             for (const PPath& SourceFile : PFileSystem::FindFiles(Directory, Extension))
             {
-                if (UpdateSource(*Importer, SourceFile, Usage))
-                {
-                    ++ImportCount;
-                }
+                Prepared->Sources.Add(PrepareSource(*Importer, SourceFile));
             }
         }
     }
-    RemoveOldFiles(Usage);
-    return ImportCount;
+    return Prepared;
+}
+
+PImportChanges PAssetImportManager::Commit(PPreparedImports& Prepared)
+{
+    PImportChanges Changes;
+    CommitSourceList(Prepared, Changes);
+
+    PCacheUsage Usage;
+    for (PPreparedSource& Source : Prepared.Sources)
+    {
+        CommitSource(Source, Usage, Changes);
+    }
+    if (Changes.ImportedSources > 0)
+    {
+        RemoveOldFiles(Usage);
+    }
+    return Changes;
+}
+
+int32 PAssetImportManager::ImportDirectory(const PPath& Directory)
+{
+    const PUniquePtr<PPreparedImports> Prepared = PrepareDirectory(Directory);
+    return Commit(*Prepared).ImportedSources;
 }
 
 PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) const
@@ -327,83 +397,71 @@ PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) c
     return Bytes;
 }
 
-bool PAssetImportManager::UpdateSource(
-    const PAssetImporter& Importer, const PPath& SourceFile, PCacheUsage& Usage) const
+PPreparedSource PAssetImportManager::PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const
 {
-    const PResult<PString> SourcePath = PPaths::ToVirtualPath(SourceFile);
-    if (!SourcePath.IsOk())
+    PPreparedSource Source;
+    Source.File = SourceFile;
+    const PResult<PString> VirtualPath = PPaths::ToVirtualPath(SourceFile);
+    if (!VirtualPath.IsOk())
     {
-        PE_LOG(LogAsset, Error, "{}", SourcePath.GetError());
-        return false;
+        PE_LOG(LogAsset, Error, "{}", VirtualPath.GetError());
+        return Source;
     }
-    const PString& Path = SourcePath.GetValue();
-    PResult<PImportRecord> OldRecord = PImportRecord::Load(GetRecordFile(Path), Path);
+    Source.VirtualPath = VirtualPath.GetValue();
+    PResult<PImportRecord> OldRecord = PImportRecord::Load(GetRecordFile(Source.VirtualPath), Source.VirtualPath);
+    if (OldRecord.IsOk())
+    {
+        Source.OldRecord = std::move(OldRecord.GetValue());
+    }
 
-    PAssetMeta Meta;
     const PPath MetaFile = PAssetMeta::GetMetaFile(SourceFile);
-    const bool bHasMeta = PFileSystem::Exists(MetaFile);
-    if (bHasMeta)
+    Source.MetaInfo = GetInfoIfExists(MetaFile);
+    if (PFileSystem::Exists(MetaFile))
     {
         PResult<PAssetMeta> Loaded = PAssetMeta::Load(MetaFile);
         if (!Loaded.IsOk())
         {
             // Replacing it would lose the GUIDs.
-            PE_LOG(LogAsset, Error, "Failed to import {}: {}", Path, Loaded.GetError());
-            if (OldRecord.IsOk())
-            {
-                Usage.AddRecord(OldRecord.GetValue());
-            }
-            return false;
+            PE_LOG(LogAsset, Error, "Failed to import {}: {}", Source.VirtualPath, Loaded.GetError());
+            return Source;
         }
-        Meta = std::move(Loaded.GetValue());
+        Source.Meta = std::move(Loaded.GetValue());
+        if (IsUpToDate(Importer, Source))
+        {
+            return Source;
+        }
     }
-
-    if (bHasMeta && OldRecord.IsOk() && IsUpToDate(Importer, Path, Meta, OldRecord.GetValue()))
+    else
     {
-        Usage.AddRecord(OldRecord.GetValue());
-        return false;
+        Source.bMetaChanged = true;
     }
 
     const double StartSeconds = PPlatformTime::GetSeconds();
-    const PArray<PAssetMetaEntry> OldEntries = Meta.Assets;
-    PImportRecord Record;
-    const PResult<PString> Imported = ImportSource(
-        Importer, SourceFile, Path, OldRecord.IsOk() ? &OldRecord.GetValue() : nullptr, Meta, Record);
+    const PResult<PString> Imported = ImportSource(Importer, Source);
     if (!Imported.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to import {}: {}", Path, Imported.GetError());
-        if (OldRecord.IsOk())
-        {
-            Usage.AddRecord(OldRecord.GetValue());
-        }
-        return false;
+        PE_LOG(LogAsset, Error, "Failed to import {}: {}", Source.VirtualPath, Imported.GetError());
+        return Source;
     }
+    if (HaveChanged(Source.Record.Files))
+    {
+        PE_LOG(LogAsset, Info, "{} changed while it was imported. Dropped the result", Source.VirtualPath);
+        return Source;
+    }
+    Source.bImported = true;
     const double Milliseconds = (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0;
-    PE_LOG(LogAsset, Info, "Imported {}: {}, {:.1f} ms", Path, Imported.GetValue(), Milliseconds);
-
-    Usage.AddRecord(Record);
-    if (OldRecord.IsOk())
-    {
-        for (const PCachedAsset& Asset : OldRecord.GetValue().Assets)
-        {
-            Usage.AddExtension(Asset.Extension);
-        }
-    }
-    for (const PAssetMetaEntry& Entry : OldEntries)
-    {
-        Usage.Files.FindOrAdd(Entry.Guid).bImported = true;
-    }
-    for (const PAssetMetaEntry& Entry : Meta.Assets)
-    {
-        Usage.Files.FindOrAdd(Entry.Guid).bImported = true;
-    }
-    return true;
+    PE_LOG(LogAsset, Info, "Imported {}: {}, {:.1f} ms", Source.VirtualPath, Imported.GetValue(), Milliseconds);
+    return Source;
 }
 
-bool PAssetImportManager::IsUpToDate(
-    const PAssetImporter& Importer, const PString& SourcePath, const PAssetMeta& Meta, PImportRecord& Record) const
+bool PAssetImportManager::IsUpToDate(const PAssetImporter& Importer, PPreparedSource& Source) const
 {
-    bool bRecordChanged = false;
+    PImportRecord& Record = Source.OldRecord;
+    const PAssetMeta& Meta = Source.Meta;
+    if (Record.Files.IsEmpty())
+    {
+        return false;
+    }
     for (PImportedFile& Imported : Record.Files)
     {
         const PResult<PPath> File = PPaths::ToRealPath(Imported.VirtualPath);
@@ -425,8 +483,10 @@ bool PAssetImportManager::IsUpToDate(
         {
             return false;
         }
+
+        // Otherwise every check would read the files again.
         Imported.Info = Info.GetValue();
-        bRecordChanged = true;
+        Source.bOldRecordChanged = true;
     }
 
     if (!(Meta.Importer == Importer.GetName()) || Record.Key != ComputeKey(Importer, Meta.Settings, Record.Files) ||
@@ -447,84 +507,181 @@ bool PAssetImportManager::IsUpToDate(
             return false;
         }
     }
-
-    if (bRecordChanged)
-    {
-        // Otherwise every check would read the files again.
-        const PResult<void> Saved = Record.Save(GetRecordFile(SourcePath));
-        if (!Saved.IsOk())
-        {
-            PE_LOG(LogAsset, Warning, "{}", Saved.GetError());
-        }
-    }
     return true;
 }
 
-PResult<PString> PAssetImportManager::ImportSource(
-    const PAssetImporter& Importer,
-    const PPath& SourceFile,
-    const PString& SourcePath,
-    const PImportRecord* OldRecord,
-    PAssetMeta& Meta,
-    PImportRecord& OutRecord) const
+PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importer, PPreparedSource& Source) const
 {
-    PResult<PImportedFile> Source = ReadImportedFile(SourceFile);
-    if (!Source.IsOk())
+    const PResult<PFileInfo> Info = PFileSystem::GetFileInfo(Source.File);
+    if (!Info.IsOk())
     {
-        return PError{Source.GetError()};
+        return PError{Info.GetError()};
     }
-    OutRecord.Files.Add(std::move(Source.GetValue()));
 
-    const bool bSettingsChanged = AddMissingSettings(Meta.Settings, Importer.MakeDefaultSettings(SourceFile));
+    PAssetMeta& Meta = Source.Meta;
+    PImportRecord& Record = Source.Record;
+    Source.OldEntries = Meta.Assets;
+    if (AddMissingSettings(Meta.Settings, Importer.MakeDefaultSettings(Source.File)))
+    {
+        Source.bMetaChanged = true;
+    }
     const PResult<PImportResult> Result = Importer.Import(
-        SourceFile, Meta.Settings, PPreviousImport(CacheDirectory, Meta, OldRecord));
+        Source.File, Meta.Settings, PPreviousImport(CacheDirectory, Meta, Source.OldRecord));
     if (!Result.IsOk())
     {
         return PError{Result.GetError()};
     }
-    for (const PPath& Dependency : Result.GetValue().Dependencies)
+
+    PArray<PImportDependency> Files = {{Source.File, Info.GetValue()}};
+    Files.Append(Result.GetValue().Dependencies);
+    for (const PImportDependency& File : Files)
     {
-        PResult<PImportedFile> File = ReadImportedFile(Dependency);
-        if (!File.IsOk())
+        PResult<PImportedFile> Imported = ReadImportedFile(File.Path, File.Info);
+        if (!Imported.IsOk())
         {
-            return PError{File.GetError()};
+            return PError{Imported.GetError()};
         }
-        OutRecord.Files.Add(std::move(File.GetValue()));
+        Record.Files.Add(std::move(Imported.GetValue()));
     }
-    OutRecord.Key = ComputeKey(Importer, Meta.Settings, OutRecord.Files);
+    Record.Key = ComputeKey(Importer, Meta.Settings, Record.Files);
 
     const PArray<PImportedAsset>& Assets = Result.GetValue().Assets;
-    const bool bEntriesChanged = UpdateEntries(Meta, Assets);
+    if (UpdateEntries(Meta, Assets) || !(Meta.Importer == Importer.GetName()))
+    {
+        Meta.Importer = Importer.GetName();
+        Source.bMetaChanged = true;
+    }
     for (const PImportedAsset& Asset : Assets)
     {
         const PGuid Guid = Meta.Find(Asset.Type, Asset.Name)->Guid;
-        const PPath File = CacheDirectory / PPath(GetCacheFileName(Guid, OutRecord.Key, Asset.CacheExtension));
-        const PResult<void> Written = PFileSystem::WriteBytesAtomic(
-            File, Asset.Bytes.GetData(), static_cast<uint64>(Asset.Bytes.Num()));
-        if (!Written.IsOk())
-        {
-            return PError{Written.GetError()};
-        }
-        OutRecord.Assets.Add(PCachedAsset{Guid, Asset.CacheExtension, Asset.InputHash});
-    }
+        const PPath File = CacheDirectory / PPath(GetCacheFileName(Guid, Record.Key, Asset.CacheExtension));
 
-    const PPath MetaFile = PAssetMeta::GetMetaFile(SourceFile);
-    if (bEntriesChanged || bSettingsChanged || !(Meta.Importer == Importer.GetName()) || !PFileSystem::Exists(MetaFile))
-    {
-        Meta.Importer = Importer.GetName();
-        const PResult<void> Saved = Meta.Save(MetaFile);
-        if (!Saved.IsOk())
+        // The same name means the same bytes, and the frame thread may be reading the file.
+        if (!PFileSystem::Exists(File))
         {
-            return PError{Saved.GetError()};
+            const PResult<void> Written = PFileSystem::WriteBytesAtomic(
+                File, Asset.Bytes.GetData(), static_cast<uint64>(Asset.Bytes.Num()));
+            if (!Written.IsOk())
+            {
+                return PError{Written.GetError()};
+            }
+            Source.NewCacheFiles.Add(File);
         }
-    }
-    const PResult<void> Saved = OutRecord.Save(GetRecordFile(SourcePath));
-    if (!Saved.IsOk())
-    {
-        return PError{Saved.GetError()};
+        Record.Assets.Add(PCachedAsset{Guid, Asset.CacheExtension, Asset.InputHash});
     }
     const PString& Summary = Result.GetValue().Summary;
     return Summary.IsEmpty() ? PString::Format("{} assets", Assets.Num()) : Summary;
+}
+
+void PAssetImportManager::CommitSource(PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const
+{
+    const PPath MetaFile = PAssetMeta::GetMetaFile(Source.File);
+    if (Source.bImported && GetInfoIfExists(MetaFile) != Source.MetaInfo)
+    {
+        // Saving it would undo the edit.
+        PE_LOG(LogAsset, Info, "{} changed while it was imported. Dropped the result", MetaFile);
+        Source.bImported = false;
+    }
+    if (Source.bImported)
+    {
+        PResult<void> Saved = Source.bMetaChanged ? Source.Meta.Save(MetaFile) : PResult<void>();
+        if (Saved.IsOk())
+        {
+            Saved = Source.Record.Save(GetRecordFile(Source.VirtualPath));
+        }
+        if (!Saved.IsOk())
+        {
+            PE_LOG(LogAsset, Error, "Failed to import {}: {}", Source.VirtualPath, Saved.GetError());
+            Source.bImported = false;
+        }
+    }
+    if (!Source.bImported)
+    {
+        Usage.AddRecord(Source.OldRecord);
+        if (Source.bOldRecordChanged)
+        {
+            const PResult<void> Saved = Source.OldRecord.Save(GetRecordFile(Source.VirtualPath));
+            if (!Saved.IsOk())
+            {
+                PE_LOG(LogAsset, Warning, "{}", Saved.GetError());
+            }
+        }
+        return;
+    }
+
+    Source.NewCacheFiles.Clear();
+    ++Changes.ImportedSources;
+    if (!Changes.MetaFiles.Contains(MetaFile))
+    {
+        Changes.MetaFiles.Add(MetaFile);
+    }
+    for (const PCachedAsset& Asset : Source.Record.Assets)
+    {
+        const PCachedAsset* Old = Source.OldRecord.Find(Asset.Guid);
+        if (!Old || Asset.InputHash == 0 || Old->InputHash != Asset.InputHash)
+        {
+            Changes.Assets.Add(Asset.Guid);
+        }
+    }
+
+    Usage.AddRecord(Source.Record);
+    for (const PCachedAsset& Asset : Source.OldRecord.Assets)
+    {
+        Usage.AddExtension(Asset.Extension);
+        if (!Source.Record.Find(Asset.Guid))
+        {
+            Changes.Assets.Add(Asset.Guid);
+        }
+    }
+    for (const PAssetMetaEntry& Entry : Source.OldEntries)
+    {
+        Usage.Files.FindOrAdd(Entry.Guid).bImported = true;
+    }
+    for (const PAssetMetaEntry& Entry : Source.Meta.Assets)
+    {
+        Usage.Files.FindOrAdd(Entry.Guid).bImported = true;
+    }
+}
+
+void PAssetImportManager::CommitSourceList(const PPreparedImports& Prepared, PImportChanges& Changes)
+{
+    PArray<PPath> Sources;
+    for (const PPreparedSource& Source : Prepared.Sources)
+    {
+        Sources.Add(Source.File);
+    }
+    PArray<PPath>& Known = KnownSources.FindOrAdd(Prepared.Directory.ToString());
+    if (Sources == Known)
+    {
+        return;
+    }
+
+    for (const PPath& File : Known)
+    {
+        const PResult<PString> VirtualPath = PPaths::ToVirtualPath(File);
+        if (Sources.Contains(File) || !VirtualPath.IsOk())
+        {
+            continue;
+        }
+        Changes.MetaFiles.Add(PAssetMeta::GetMetaFile(File));
+        const PString& Path = VirtualPath.GetValue();
+        const PResult<PImportRecord> Record = PImportRecord::Load(GetRecordFile(Path), Path);
+        if (Record.IsOk())
+        {
+            for (const PCachedAsset& Asset : Record.GetValue().Assets)
+            {
+                Changes.Assets.Add(Asset.Guid);
+            }
+        }
+    }
+    for (const PPath& File : Sources)
+    {
+        if (!Known.Contains(File))
+        {
+            Changes.MetaFiles.Add(PAssetMeta::GetMetaFile(File));
+        }
+    }
+    Known = std::move(Sources);
 }
 
 void PAssetImportManager::RemoveOldFiles(const PCacheUsage& Usage) const

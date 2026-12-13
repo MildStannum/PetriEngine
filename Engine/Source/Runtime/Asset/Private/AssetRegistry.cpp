@@ -6,9 +6,35 @@
 #include "Core/Misc/Paths.h"
 #include "Core/Platform/FileSystem.h"
 
+#include <utility>
+
+namespace
+{
+// "Hero.glb.pmeta" gives "Hero.glb".
+PPath GetSourceFile(const PPath& MetaFile)
+{
+    const PString MetaPath = MetaFile.ToString();
+    return PPath(PStringView(MetaPath).LeftChop(PStringView(PAssetMeta::FileExtension).Length()));
+}
+}
+
 void PAssetRegistry::ScanDirectory(const PPath& Directory)
 {
     for (const PPath& MetaFile : PFileSystem::FindFiles(Directory, PAssetMeta::FileExtension))
+    {
+        RegisterMetaFile(MetaFile);
+    }
+}
+
+void PAssetRegistry::UpdateSource(const PPath& MetaFile)
+{
+    const PPath SourceFile = GetSourceFile(MetaFile);
+    const PResult<PString> SourcePath = PPaths::ToVirtualPath(SourceFile);
+    if (SourcePath.IsOk())
+    {
+        RemoveSource(SourcePath.GetValue());
+    }
+    if (PFileSystem::Exists(SourceFile) && PFileSystem::Exists(MetaFile))
     {
         RegisterMetaFile(MetaFile);
     }
@@ -107,8 +133,7 @@ PString PAssetRegistry::MakeVirtualPath(PStringView SourcePath, PName Type, PStr
 
 void PAssetRegistry::RegisterMetaFile(const PPath& MetaFile)
 {
-    const PString MetaPath = MetaFile.ToString();
-    const PPath SourceFile(PStringView(MetaPath).LeftChop(PStringView(PAssetMeta::FileExtension).Length()));
+    const PPath SourceFile = GetSourceFile(MetaFile);
     const PResult<PString> SourcePath = PPaths::ToVirtualPath(SourceFile);
     if (!SourcePath.IsOk())
     {
@@ -136,5 +161,19 @@ void PAssetRegistry::RegisterMetaFile(const PPath& MetaFile)
         Info.VirtualPath = MakeVirtualPath(SourcePath.GetValue(), Entry.Type, Entry.Name);
         Info.SourcePath = SourcePath.GetValue();
         Register(Info);
+    }
+}
+
+void PAssetRegistry::RemoveSource(const PString& SourcePath)
+{
+    const PArray<PAssetInfo> OldAssets = std::exchange(Assets, {});
+    GuidToIndex.Clear();
+    PathToIndex.Clear();
+    for (const PAssetInfo& Info : OldAssets)
+    {
+        if (Info.SourcePath != SourcePath)
+        {
+            Register(Info);
+        }
     }
 }
