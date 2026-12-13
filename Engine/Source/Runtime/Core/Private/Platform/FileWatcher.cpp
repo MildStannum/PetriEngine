@@ -1,6 +1,7 @@
 #include "Core/Platform/FileWatcher.h"
 
 #include "Core/Containers/WideString.h"
+#include "Core/Platform/FileSystem.h"
 
 #include <Windows.h>
 
@@ -106,7 +107,10 @@ void PFileWatcher::ReadChanges(uint32 Size, PArray<PPath>& OutChanged) const
         const auto* Change = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(State->Buffer + Offset);
         const int32 Length = static_cast<int32>(Change->FileNameLength / sizeof(wchar_t));
         const PPath Path = Directory / PPath(PWideString::ToUtf8(Change->FileName, Length));
-        if (!OutChanged.Contains(Path))
+
+        // The files in it are reported by themselves.
+        const bool bContentsChanged = Change->Action == FILE_ACTION_MODIFIED && PFileSystem::IsDirectory(Path);
+        if (!bContentsChanged && !OutChanged.Contains(Path))
         {
             OutChanged.Add(Path);
         }
