@@ -1,6 +1,8 @@
 #ifndef PE_BRDF_HLSL
 #define PE_BRDF_HLSL
 
+#include "FrameConstants.hlsl"
+
 // Reflection functions for shading models. All directions are normalized and point away from the surface.
 // Roughness is the one of PSurfaceData, and Alpha is its square.
 
@@ -35,6 +37,7 @@ float3 FresnelSchlick(float3 F0, float VoH)
     return F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
 }
 
+// Only the light that leaves after one bounce. GetSpecularEnergy() has the scale for the rest.
 float3 SpecularGgx(float3 F0, float Roughness, float3 Normal, float3 ViewDirection, float3 LightDirection)
 {
     const float Alpha = pow(max(Roughness, PE_MIN_ROUGHNESS), 2.0);
@@ -49,16 +52,29 @@ float3 SpecularGgx(float3 F0, float Roughness, float3 Normal, float3 ViewDirecti
     return DistributionGgx(Alpha, NoH) * VisibilitySmithGgx(Alpha, NoL, NoV) * FresnelSchlick(F0, VoH);
 }
 
-// The share of a light from everywhere that the specular lobe reflects, approximately.
-// EnvBRDFApprox() of Karis, "Physically Based Shading on Mobile", 2014.
-float3 AmbientSpecularGgx(float3 F0, float Roughness, float NoV)
+// What the specular lobe reflects of a light from everywhere, for one view direction.
+struct PSpecularEnergy
 {
-    const float4 C0 = float4(-1.0, -0.0275, -0.572, 0.022);
-    const float4 C1 = float4(1.0, 0.0425, 1.04, -0.04);
-    const float4 R = Roughness * C0 + C1;
-    const float A004 = min(R.x * R.x, exp2(-9.28 * NoV)) * R.x + R.y;
-    const float2 ScaleAndBias = float2(-1.04, 1.04) * A004 + R.zw;
-    return F0 * ScaleAndBias.x + ScaleAndBias.y;
+    // Multiply SpecularGgx() by it. It adds the light that leaves after more than one bounce.
+    float3 Scale;
+
+    // The share that is reflected, with Scale. The layer below gets the rest.
+    float3 Albedo;
+};
+
+// Turquin, "Practical multiple scattering compensation for microfacet models", 2019.
+PSpecularEnergy GetSpecularEnergy(float3 F0, float Roughness, float NoV)
+{
+    const Texture2D<float2> Table = ResourceDescriptorHeap[Frame.DfgTable];
+    const float2 TexCoord = float2(NoV, max(Roughness, PE_MIN_ROUGHNESS));
+    const float2 Dfg = Table.SampleLevel(LinearClampSampler, TexCoord, 0.0);
+
+    // Without Fresnel, all the light that is missing has bounced more than once.
+    const float SingleBounce = Dfg.x + Dfg.y;
+    PSpecularEnergy Energy;
+    Energy.Scale = 1.0 + F0 * (1.0 - SingleBounce) / SingleBounce;
+    Energy.Albedo = (F0 * Dfg.x + Dfg.y) * Energy.Scale;
+    return Energy;
 }
 
 #endif

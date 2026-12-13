@@ -416,6 +416,7 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
     FrameConstants.LightBuffer = Renderer->GetLightBufferIndex();
     FrameConstants.LightCount = static_cast<uint32>(Renderer->GetLightCount());
     FrameConstants.DirectionalLightCount = static_cast<uint32>(Renderer->GetDirectionalLightCount());
+    FrameConstants.DfgTable = Renderer->GetDfgTableIndex();
     Graph.SetFrameConstants(UploadConstants(*Device, FrameConstants));
 
     Graph.AddRasterPass(PFramePass::Clear)

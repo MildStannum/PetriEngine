@@ -51,6 +51,9 @@ public:
     // The indices of the engine textures in the descriptor heap, for PShaderParameters::SetDefaultTextures().
     const uint32* GetDefaultTextures() const;
 
+    // The index of PEngineAssets::DfgTable in the descriptor heap.
+    uint32 GetDfgTableIndex() const;
+
     // Lets materials choose the shading model by its name. A name that is registered already gets the new file, also
     // "Default", which the engine registers. Call it before the first frame.
     void RegisterShadingModel(PStringView Name, PStringView VirtualPath);
@@ -196,6 +199,7 @@ private:
     PPipelineCache& PipelineCache;
     PAssetManager& AssetManager;
     uint32 DefaultTextures[PShaderParameters::DefaultTextureCount] = {};
+    uint32 DfgTableIndex = 0;
 
     // Without the pixel shader, which the material gives.
     PGraphicsPipelineKey PipelineKey;

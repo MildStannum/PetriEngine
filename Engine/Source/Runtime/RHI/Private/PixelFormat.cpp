@@ -10,6 +10,8 @@ PPixelFormatInfo PPixelFormatInfo::Get(PPixelFormat Format)
             return {"R8G8B8A8Unorm", 1, 4};
         case PPixelFormat::R8G8B8A8UnormSrgb:
             return {"R8G8B8A8UnormSrgb", 1, 4};
+        case PPixelFormat::R16G16Unorm:
+            return {"R16G16Unorm", 1, 4};
         case PPixelFormat::R16G16B16A16Float:
             return {"R16G16B16A16Float", 1, 8};
         case PPixelFormat::R32Float:

@@ -33,6 +33,7 @@
     <ClCompile Include="Private\AssetReference.cpp" />
     <ClCompile Include="Private\AssetRegistry.cpp" />
     <ClCompile Include="Private\AssetWatcher.cpp" />
+    <ClCompile Include="Private\DfgTable.cpp" />
     <ClCompile Include="Private\EngineAssets.cpp" />
     <ClCompile Include="Private\GltfImporter.cpp" />
     <ClCompile Include="Private\MaterialData.cpp" />
@@ -47,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\AssetCacheFile.h" />
+    <ClInclude Include="Private\DfgTable.h" />
     <ClInclude Include="Private\TextureCompiler.h" />
     <ClInclude Include="Private\TextureConvert.h" />
     <ClInclude Include="Public\Asset\AssetImporter.h" />

@@ -15,7 +15,10 @@ struct PFrameConstants
 
     // They come first in the buffer.
     uint32 DirectionalLightCount = 0;
-    PVector2 Padding;
+
+    // The index of PEngineAssets::DfgTable in the descriptor heap.
+    uint32 DfgTable = 0;
+    float Padding = 0.0f;
 };
 
 static_assert(sizeof(PFrameConstants) == 32);

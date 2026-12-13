@@ -72,6 +72,7 @@ PRenderer::PRenderer(
     {
         DefaultTextures[Index] = GetTextureIndex(AssetManager.FindTexture(Textures[Index]));
     }
+    DfgTableIndex = GetTextureIndex(AssetManager.FindTexture(PEngineAssets::DfgTable));
 }
 
 PRenderer::~PRenderer()
@@ -90,6 +91,11 @@ PRenderer::~PRenderer()
 const uint32* PRenderer::GetDefaultTextures() const
 {
     return DefaultTextures;
+}
+
+uint32 PRenderer::GetDfgTableIndex() const
+{
+    return DfgTableIndex;
 }
 
 void PRenderer::RegisterShadingModel(PStringView Name, PStringView VirtualPath)

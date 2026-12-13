@@ -4,11 +4,23 @@
 #include "Asset/AssetRegistry.h"
 #include "Asset/TextureData.h"
 #include "Core/Assert.h"
+#include "DfgTable.h"
 
 #include <initializer_list>
 
 namespace
 {
+void CreateTexture(PAssetManager& AssetManager, const PGuid& Guid, const char* Name, const PTextureData& Data)
+{
+    PAssetInfo Info;
+    Info.Guid = Guid;
+    Info.Type = PTextureData::TypeName;
+    Info.Name = Name;
+    Info.VirtualPath = PString::Format("/Engine/Textures/{}", Name);
+    PE_VERIFY(AssetManager.CreateTexture(Info, Data).IsValid());
+}
+
+// One pixel.
 void CreateTexture(
     PAssetManager& AssetManager,
     const PGuid& Guid,
@@ -16,12 +28,6 @@ void CreateTexture(
     PTextureContent Content,
     std::initializer_list<uint8> Pixel)
 {
-    PAssetInfo Info;
-    Info.Guid = Guid;
-    Info.Type = PTextureData::TypeName;
-    Info.Name = Name;
-    Info.VirtualPath = PString::Format("/Engine/Textures/{}", Name);
-
     PTextureData Data;
     Data.Width = 1;
     Data.Height = 1;
@@ -30,7 +36,7 @@ void CreateTexture(
     Data.Bytes = Pixel;
     const int32 Size = Data.Bytes.Num();
     Data.Mips.Add({1, 1, Size, 0, static_cast<uint64>(Size)});
-    PE_VERIFY(AssetManager.CreateTexture(Info, Data).IsValid());
+    CreateTexture(AssetManager, Guid, Name, Data);
 }
 }
 
@@ -39,6 +45,7 @@ void PEngineAssets::Create(PAssetManager& AssetManager)
     CreateTexture(AssetManager, WhiteTexture, "White", PTextureContent::Color, {255, 255, 255, 255});
     CreateTexture(AssetManager, BlackTexture, "Black", PTextureContent::Color, {0, 0, 0, 255});
     CreateTexture(AssetManager, NormalTexture, "Normal", PTextureContent::NormalMap, {128, 128, 255, 255});
+    CreateTexture(AssetManager, DfgTable, "DfgTable", PDfgTable::Make());
 
     PAssetInfo Info;
     Info.Guid = DefaultMaterial;

@@ -25,6 +25,8 @@ public:
                 return DXGI_FORMAT_R8G8B8A8_UNORM;
             case PPixelFormat::R8G8B8A8UnormSrgb:
                 return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+            case PPixelFormat::R16G16Unorm:
+                return DXGI_FORMAT_R16G16_UNORM;
             case PPixelFormat::R16G16B16A16Float:
                 return DXGI_FORMAT_R16G16B16A16_FLOAT;
             case PPixelFormat::R32Float:
