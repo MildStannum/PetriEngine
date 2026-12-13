@@ -43,6 +43,7 @@ constexpr PLogCategory LogSample{"LogSample"};
 constexpr const char* TriangleName = "Triangle";
 
 constexpr PGuid BoxMesh = {0x2c75e0a94b1d4f86, 0xb0e3476da8925c1f};
+constexpr PGuid PanelMesh = {0xe4701b9d3c5a4f82, 0x96ad08f35c71be24};
 constexpr PGuid OrangeStripes = {0x91d3f27c5e084ab6, 0x8a41c0d97be2356f};
 constexpr PGuid BlueStripes = {0x47ae86b10f3c4d29, 0xad5f13e8706bc942};
 constexpr PGuid Green = {0xe80b5c4d72914f03, 0x9c26d7fa31480be5};
@@ -51,6 +52,8 @@ constexpr PGuid Coat = {0xa64fd1380b924e7d, 0x8c35e9f2760ad41b};
 constexpr PGuid Fuzz = {0x1fb8e6527d034ac9, 0x95e07c3ab84d216f};
 constexpr PGuid Holes = {0xc92d5e7a1f634b08, 0xa0f6841d3be9572c};
 constexpr PGuid HolesTexture = {0x5b3a0d94e6c84172, 0xb81f7c25d9460ea3};
+constexpr PGuid RedGlass = {0x73d9c41f82be4065, 0x8f12a6e70b5d39c4};
+constexpr PGuid BlueGlass = {0x0ae8625bf7c14d93, 0xb36f94d21e805a7c};
 constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
 
 constexpr uint32 White = 0xFFFFFFFF;
@@ -167,6 +170,43 @@ PMeshAssetHandle CreateTriangle(PEngine& Engine)
     return Engine.GetAssetManager().CreateMesh(Info, Data);
 }
 
+// A square whose texture is upright along V.
+void AddFace(PMeshData& Data, const PVector3& Center, const PVector3& Normal, const PVector3& V, float Extent)
+{
+    const PVector3 U = PVector3::Cross(V, Normal);
+    const uint32 First = static_cast<uint32>(Data.Positions.Num());
+    for (const PVector2 Corner : {PVector2(-1.0f, -1.0f), {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}})
+    {
+        Data.Positions.Add(Center + (U * Corner.X + V * Corner.Y) * Extent);
+        Data.Normals.Add(Normal);
+        Data.TexCoords.Add({Corner.X * 0.5f + 0.5f, 0.5f - Corner.Y * 0.5f});
+    }
+    for (const uint32 Index : {0, 1, 2, 0, 2, 3})
+    {
+        Data.Indices.Add(First + Index);
+    }
+}
+
+// A square with one side, which faces the start of the camera.
+void CreatePanel(PEngine& Engine)
+{
+    constexpr float Extent = 30.0f;
+
+    PMeshData Data;
+    AddFace(Data, PVector3::Zero, {-1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, Extent);
+    Data.Sections = {{"Panel", {}, 0, 6}};
+    Data.BoundsMin = {0.0f, -Extent, -Extent};
+    Data.BoundsMax = {0.0f, Extent, Extent};
+    Data.ComputeTangents();
+
+    PAssetInfo Info;
+    Info.Guid = PanelMesh;
+    Info.Type = PMeshData::TypeName;
+    Info.Name = "Panel";
+    Info.VirtualPath = "/Project/Meshes/Panel";
+    Engine.GetAssetManager().CreateMesh(Info, Data);
+}
+
 // A cube with the slots "Sides" and "Caps".
 void CreateBox(PEngine& Engine)
 {
@@ -180,18 +220,7 @@ void CreateBox(PEngine& Engine)
     PMeshData Data;
     for (const auto& [Normal, V] : Faces)
     {
-        const PVector3 U = PVector3::Cross(V, Normal);
-        const uint32 First = static_cast<uint32>(Data.Positions.Num());
-        for (const PVector2 Corner : {PVector2(-1.0f, -1.0f), {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}})
-        {
-            Data.Positions.Add((Normal + U * Corner.X + V * Corner.Y) * Extent);
-            Data.Normals.Add(Normal);
-            Data.TexCoords.Add({Corner.X * 0.5f + 0.5f, 0.5f - Corner.Y * 0.5f});
-        }
-        for (const uint32 Index : {0, 1, 2, 0, 2, 3})
-        {
-            Data.Indices.Add(First + Index);
-        }
+        AddFace(Data, Normal * Extent, Normal, V, Extent);
     }
     Data.Sections = {{"Sides", {}, 0, 24}, {"Caps", {}, 24, 12}};
     Data.BoundsMin = {-Extent, -Extent, -Extent};
@@ -216,7 +245,7 @@ PMaterialAssetHandle CreateMaterial(PEngine& Engine, const PGuid& Guid, const ch
     return Engine.GetAssetManager().CreateMaterial(Info, Data);
 }
 
-void SpawnBox(
+void SpawnMesh(
     PScene& Scene, const char* Name, const PVector3& Position, const PMeshComponent& Component, float Yaw = 0.5f)
 {
     const PEntityHandle Entity = Scene.CreateEntity(Name);
@@ -285,6 +314,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     Checker = LoadChecker(Engine);
     TriangleMesh = CreateTriangle(Engine);
     CreateBox(Engine);
+    CreatePanel(Engine);
     Engine.GetRenderer().RegisterShadingModel("Toon", "/Project/Shaders/ShadingModels/Toon.hlsl");
     CreateMaterials(Engine);
 
@@ -385,6 +415,13 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
     HolesData.BlendMode = PBlendMode::Masked;
     HolesData.bTwoSided = true;
     CreateMaterial(Engine, Holes, "Holes", HolesData);
+
+    PMaterialData GlassData = {StandardSurface, {{"BaseColor", {0.9, 0.08, 0.05, 0.5}}, {"Roughness", {0.3}}}};
+    GlassData.BlendMode = PBlendMode::Translucent;
+    GlassData.bTwoSided = true;
+    CreateMaterial(Engine, RedGlass, "RedGlass", GlassData);
+    GlassData.Values[0].Components = {0.05, 0.15, 0.9, 0.5};
+    CreateMaterial(Engine, BlueGlass, "BlueGlass", GlassData);
     CreateMaterial(
         Engine,
         CheckerMaterial,
@@ -399,17 +436,22 @@ void PSampleApplication::LoadScene(PEngine& Engine)
     if (!PFileSystem::Exists(File))
     {
         Triangle = Scene.CreateEntity(TriangleName);
-        SpawnBox(Scene, "Orange Box", {0.0f, -130.0f, -60.0f}, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
-        SpawnBox(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
-        SpawnBox(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
-        SpawnBox(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
-        SpawnBox(Scene, "Fuzz Box", {0.0f, 0.0f, 110.0f}, {BoxMesh, {{"Sides", Fuzz}, {"Caps", Fuzz}}});
+        SpawnMesh(Scene, "Orange Box", {0.0f, -130.0f, -60.0f}, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
+        SpawnMesh(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
+        SpawnMesh(
+            Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
+        SpawnMesh(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
+        SpawnMesh(Scene, "Fuzz Box", {0.0f, 0.0f, 110.0f}, {BoxMesh, {{"Sides", Fuzz}, {"Caps", Fuzz}}});
 
         // In front of the orange box, which is seen through the holes.
-        SpawnBox(Scene, "Masked Box", {-100.0f, -125.0f, -15.0f}, {BoxMesh, {{"Sides", Holes}, {"Caps", Holes}}});
+        SpawnMesh(Scene, "Masked Box", {-100.0f, -125.0f, -15.0f}, {BoxMesh, {{"Sides", Holes}, {"Caps", Holes}}});
+
+        // One behind the other, and both in front of the gold box and the blue box.
+        SpawnMesh(Scene, "Red Panel", {-90.0f, 130.0f, -5.0f}, {PanelMesh, {{"Panel", RedGlass}}}, 0.0f);
+        SpawnMesh(Scene, "Blue Panel", {-50.0f, 115.0f, 10.0f}, {PanelMesh, {{"Panel", BlueGlass}}}, 0.0f);
 
         // Turned so that the camera sees the highlight of the lamp.
-        SpawnBox(Scene, "Coat Box", {0.0f, -130.0f, 60.0f}, {BoxMesh, {{"Sides", Coat}, {"Caps", Coat}}}, -0.61f);
+        SpawnMesh(Scene, "Coat Box", {0.0f, -130.0f, 60.0f}, {BoxMesh, {{"Sides", Coat}, {"Caps", Coat}}}, -0.61f);
         SpawnModels(Engine);
         SpawnLights(Scene);
         return;

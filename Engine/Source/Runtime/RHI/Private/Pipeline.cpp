@@ -6,6 +6,25 @@
 
 #include <utility>
 
+PBlendDesc PBlendDesc::AlphaBlend()
+{
+    return {true, PBlendFactor::SourceAlpha, PBlendFactor::InverseSourceAlpha, PBlendFactor::Zero, PBlendFactor::One};
+}
+
+PBlendDesc PBlendDesc::Additive()
+{
+    return {true, PBlendFactor::One, PBlendFactor::One, PBlendFactor::Zero, PBlendFactor::One};
+}
+
+uint64 PBlendDesc::GetHash() const
+{
+    uint64 Hash = bEnabled ? 1 : 0;
+    Hash = PHash::Combine(Hash, static_cast<uint64>(SourceColor));
+    Hash = PHash::Combine(Hash, static_cast<uint64>(DestColor));
+    Hash = PHash::Combine(Hash, static_cast<uint64>(SourceAlpha));
+    return PHash::Combine(Hash, static_cast<uint64>(DestAlpha));
+}
+
 PVertexLayout::PVertexLayout(std::initializer_list<PVertexElement> Items)
 {
     PE_ASSERT(Items.size() <= MaxElements);

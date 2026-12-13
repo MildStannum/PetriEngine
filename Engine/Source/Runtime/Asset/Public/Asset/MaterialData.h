@@ -27,7 +27,7 @@ enum class PBlendMode : uint8
     // Pixels whose opacity is below the cutoff are not drawn.
     Masked,
 
-    // Drawn like Opaque for now.
+    // Drawn over the others, as much as the opacity says.
     Translucent,
 };
 

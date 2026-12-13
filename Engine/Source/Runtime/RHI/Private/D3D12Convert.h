@@ -91,6 +91,34 @@ public:
         return D3D12_CULL_MODE_NONE;
     }
 
+    static D3D12_BLEND ToBlend(PBlendFactor Factor)
+    {
+        switch (Factor)
+        {
+            case PBlendFactor::Zero:
+                return D3D12_BLEND_ZERO;
+            case PBlendFactor::One:
+                return D3D12_BLEND_ONE;
+            case PBlendFactor::SourceColor:
+                return D3D12_BLEND_SRC_COLOR;
+            case PBlendFactor::InverseSourceColor:
+                return D3D12_BLEND_INV_SRC_COLOR;
+            case PBlendFactor::SourceAlpha:
+                return D3D12_BLEND_SRC_ALPHA;
+            case PBlendFactor::InverseSourceAlpha:
+                return D3D12_BLEND_INV_SRC_ALPHA;
+            case PBlendFactor::DestColor:
+                return D3D12_BLEND_DEST_COLOR;
+            case PBlendFactor::InverseDestColor:
+                return D3D12_BLEND_INV_DEST_COLOR;
+            case PBlendFactor::DestAlpha:
+                return D3D12_BLEND_DEST_ALPHA;
+            case PBlendFactor::InverseDestAlpha:
+                return D3D12_BLEND_INV_DEST_ALPHA;
+        }
+        return D3D12_BLEND_ONE;
+    }
+
     static D3D12_COMPARISON_FUNC ToComparisonFunction(PCompareFunction Function)
     {
         switch (Function)

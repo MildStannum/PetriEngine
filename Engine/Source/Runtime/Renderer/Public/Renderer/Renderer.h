@@ -72,8 +72,13 @@ public:
     // the passes run.
     void Upload(PCommandList& List);
 
-    // Draws the mesh entities. Call it in a raster pass with a color and a depth target.
+    // Draws the mesh entities with opaque and masked materials. Call it in a raster pass with a color and a depth
+    // target.
     void DrawOpaque(PRenderGraphContext& Context);
+
+    // The same for translucent materials. The objects whose bounds have their center the farthest from ViewOrigin come
+    // first. Does not write the depth.
+    void DrawTranslucent(PRenderGraphContext& Context, const PVector3& ViewOrigin);
 
     // Of the last Extract().
     int32 GetObjectCount() const;
@@ -108,10 +113,12 @@ private:
         bool bMirrored = false;
     };
 
-    // The pixel shader for a surface file and a shading model file. Masked and two-sided materials have their own.
+    // The pixel shader for a surface file and a shading model file. Each blend mode has its own, and two-sided
+    // materials too.
     struct PSurfaceShader
     {
         PString SurfacePath;
+        PBlendMode BlendMode = PBlendMode::Opaque;
         bool bTwoSided = false;
 
         // In the current frame.
@@ -184,7 +191,8 @@ private:
     const PShadingModel& ChooseShadingModel(PRenderMaterial& Material, const PMaterialAsset& Asset) const;
 
     // Adds the shader to the ones of the frame, and loads it if the last frame did not use it. Both paths are virtual.
-    int32 UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath, bool bMasked, bool bTwoSided);
+    int32
+    UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath, PBlendMode BlendMode, bool bTwoSided);
 
     // So that the errors of shaders that no material uses any more are not shown.
     void ReleaseUnusedShaders();
@@ -195,6 +203,7 @@ private:
     uint32 FindTextureIndex(const PShaderParameter& Parameter, const PMaterialValue* Value) const;
     void ReportMismatches(PRenderMaterial& Material, const PMaterialAsset& Asset, const PShader& Shader) const;
     void UpdatePipelines(const PRenderGraphContext& Context);
+    void RecordDraws(PRenderGraphContext& Context, const PArray<PRenderDraw>& Draws);
 
     PDevice& Device;
     PShaderLibrary& ShaderLibrary;
@@ -208,7 +217,8 @@ private:
 
     // The render scene.
     PArray<PObjectData> ObjectData;
-    PArray<PRenderDraw> Draws;
+    PArray<PRenderDraw> OpaqueDraws;
+    PArray<PRenderDraw> TranslucentDraws;
     PArray<PMaterialAssetHandle> UsedMaterials;
     PMaterialAssetHandle DefaultMaterial;
 
@@ -225,8 +235,10 @@ private:
     // By the arguments of UseSurfaceShader().
     PMap<PString, int32> SurfaceShaderIndices;
 
-    // Kept to reuse its memory.
+    // Kept to reuse their memory.
     PArray<uint8> MaterialBytes;
+    PArray<uint64> SortKeys;
+    PArray<PRenderDraw> SortedDraws;
 
     PFrameBuffer ObjectBuffer = {"Object Data", sizeof(PObjectData)};
     PFrameBuffer LightBuffer = {"Light Data", sizeof(PLightData)};

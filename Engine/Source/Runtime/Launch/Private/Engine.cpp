@@ -435,6 +435,14 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
             {
                 Renderer->DrawOpaque(Context);
             });
+    Graph.AddRasterPass(PFramePass::Translucent)
+        .Write(PSceneResource::SceneColor)
+        .Write(PSceneResource::SceneDepth)
+        .Execute(
+            [this](PRenderGraphContext& Context)
+            {
+                Renderer->DrawTranslucent(Context, ViewConstants.CameraPosition);
+            });
 
     // The post process of the engine will be between the two hooks.
     Graph.RunHook(PHook::BeforePostProcess);

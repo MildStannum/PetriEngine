@@ -719,7 +719,18 @@ PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipeline
     }
     NativeDesc.InputLayout = {InputElements, static_cast<uint32>(Desc.VertexLayout.ElementCount)};
 
-    NativeDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    D3D12_RENDER_TARGET_BLEND_DESC& Blend = NativeDesc.BlendState.RenderTarget[0];
+    Blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    if (Desc.Blend.bEnabled)
+    {
+        Blend.BlendEnable = TRUE;
+        Blend.SrcBlend = PD3D12Convert::ToBlend(Desc.Blend.SourceColor);
+        Blend.DestBlend = PD3D12Convert::ToBlend(Desc.Blend.DestColor);
+        Blend.BlendOp = D3D12_BLEND_OP_ADD;
+        Blend.SrcBlendAlpha = PD3D12Convert::ToBlend(Desc.Blend.SourceAlpha);
+        Blend.DestBlendAlpha = PD3D12Convert::ToBlend(Desc.Blend.DestAlpha);
+        Blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    }
     NativeDesc.SampleMask = UINT_MAX;
     NativeDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
     NativeDesc.RasterizerState.CullMode = PD3D12Convert::ToCullMode(Desc.CullMode);

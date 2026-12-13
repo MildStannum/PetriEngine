@@ -14,6 +14,7 @@
 #include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
 
+#include <bit>
 #include <iterator>
 #include <utility>
 
@@ -39,6 +40,7 @@ constexpr const char* ShadingModelFileDefine = "PE_SHADING_MODEL_FILE";
 
 // Only for masked materials, because a shader that discards pixels cannot test the depth early.
 constexpr const char* AlphaMaskDefine = "PE_ALPHA_MASK";
+constexpr const char* TranslucentDefine = "PE_TRANSLUCENT";
 constexpr const char* TwoSidedDefine = "PE_TWO_SIDED";
 
 const PMaterialValue* FindValue(const PMaterialAsset& Material, const PString& Name)
@@ -130,7 +132,8 @@ bool PRenderer::HasShadingModel(const PString& Name) const
 void PRenderer::Extract(const PScene& Scene)
 {
     ObjectData.Clear();
-    Draws.Clear();
+    OpaqueDraws.Clear();
+    TranslucentDraws.Clear();
     for (const PMaterialAssetHandle Material : UsedMaterials)
     {
         Materials[static_cast<int32>(Material.Index)].bUsed = false;
@@ -162,10 +165,12 @@ void PRenderer::Extract(const PScene& Scene)
             {
                 const PMaterialAssetHandle Material = FindMaterial(Component, Section);
                 UseMaterial(Material);
-                Draws.Add({ObjectIndex, Mesh, Section.FirstIndex, Section.IndexCount, Material, bMirrored});
+                const bool bTranslucent = AssetManager.GetMaterial(Material).BlendMode == PBlendMode::Translucent;
+                (bTranslucent ? TranslucentDraws : OpaqueDraws)
+                    .Add({ObjectIndex, Mesh, Section.FirstIndex, Section.IndexCount, Material, bMirrored});
             }
         });
-    if (!Draws.IsEmpty())
+    if (!OpaqueDraws.IsEmpty() || !TranslucentDraws.IsEmpty())
     {
         // It replaces the materials that cannot be drawn.
         UseMaterial(DefaultMaterial);
@@ -185,6 +190,35 @@ void PRenderer::Upload(PCommandList& List)
 }
 
 void PRenderer::DrawOpaque(PRenderGraphContext& Context)
+{
+    RecordDraws(Context, OpaqueDraws);
+}
+
+void PRenderer::DrawTranslucent(PRenderGraphContext& Context, const PVector3& ViewOrigin)
+{
+    SortKeys.Clear();
+    for (int32 Index = 0; Index < TranslucentDraws.Num(); ++Index)
+    {
+        const PRenderDraw& Draw = TranslucentDraws[Index];
+        const PMeshAsset& Mesh = AssetManager.GetMesh(Draw.Mesh);
+        const PVector3 Center = (Mesh.BoundsMin + Mesh.BoundsMax) * 0.5f;
+        const PVector3 Offset = ObjectData[Draw.ObjectIndex].ObjectToWorld.TransformPosition(Center) - ViewOrigin;
+
+        // The bits of positive floats have the order of their values. The index keeps the order of equal distances.
+        const uint32 Nearness = ~std::bit_cast<uint32>(PVector3::Dot(Offset, Offset));
+        SortKeys.Add(static_cast<uint64>(Nearness) << 32 | static_cast<uint32>(Index));
+    }
+    SortKeys.Sort();
+
+    SortedDraws.Clear();
+    for (const uint64 Key : SortKeys)
+    {
+        SortedDraws.Add(TranslucentDraws[static_cast<int32>(Key & 0xFFFFFFFF)]);
+    }
+    RecordDraws(Context, SortedDraws);
+}
+
+void PRenderer::RecordDraws(PRenderGraphContext& Context, const PArray<PRenderDraw>& Draws)
 {
     if (Draws.IsEmpty())
     {
@@ -398,8 +432,7 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
         const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
         Material.bUsed = true;
         const PString& ShadingModelPath = ChooseShadingModel(Material, Asset).VirtualPath;
-        const bool bMasked = Asset.BlendMode == PBlendMode::Masked;
-        Material.ShaderIndex = UseSurfaceShader(Asset.Surface, ShadingModelPath, bMasked, Asset.bTwoSided);
+        Material.ShaderIndex = UseSurfaceShader(Asset.Surface, ShadingModelPath, Asset.BlendMode, Asset.bTwoSided);
         Material.AlphaCutoff = Asset.AlphaCutoff;
         UsedMaterials.Add(Handle);
         for (const PMaterialValue& Value : Asset.Values)
@@ -445,9 +478,10 @@ const PShadingModel& PRenderer::ChooseShadingModel(PRenderMaterial& Material, co
 }
 
 int32 PRenderer::UseSurfaceShader(
-    const PString& SurfacePath, const PString& ShadingModelPath, bool bMasked, bool bTwoSided)
+    const PString& SurfacePath, const PString& ShadingModelPath, PBlendMode BlendMode, bool bTwoSided)
 {
-    const PString Key = PString::Format("{}|{}|{}|{}", SurfacePath, ShadingModelPath, bMasked, bTwoSided);
+    const PString Key = PString::Format(
+        "{}|{}|{}|{}", SurfacePath, ShadingModelPath, static_cast<int32>(BlendMode), bTwoSided);
     if (const int32* Found = SurfaceShaderIndices.Find(Key))
     {
         PSurfaceShader& Shader = SurfaceShaders[*Found];
@@ -466,9 +500,13 @@ int32 PRenderer::UseSurfaceShader(
     Desc.Stage = PShaderStage::Pixel;
     Desc.Defines.Add({SurfaceFileDefine, PString::Format("\"{}\"", SurfacePath)});
     Desc.Defines.Add({ShadingModelFileDefine, PString::Format("\"{}\"", ShadingModelPath)});
-    if (bMasked)
+    if (BlendMode == PBlendMode::Masked)
     {
         Desc.Defines.Add({AlphaMaskDefine, "1"});
+    }
+    if (BlendMode == PBlendMode::Translucent)
+    {
+        Desc.Defines.Add({TranslucentDefine, "1"});
     }
     if (bTwoSided)
     {
@@ -476,6 +514,7 @@ int32 PRenderer::UseSurfaceShader(
     }
     PSurfaceShader Shader;
     Shader.SurfacePath = SurfacePath;
+    Shader.BlendMode = BlendMode;
     Shader.bTwoSided = bTwoSided;
     Shader.bUsed = true;
     Shader.bShaderLoaded = true;
@@ -590,6 +629,9 @@ void PRenderer::UpdatePipelines(const PRenderGraphContext& Context)
             continue;
         }
         Key.PixelShader = Shader.PixelShader;
+        const bool bTranslucent = Shader.BlendMode == PBlendMode::Translucent;
+        Key.bDepthWrite = !bTranslucent;
+        Key.Blend = bTranslucent ? PBlendDesc::AlphaBlend() : PBlendDesc();
 
         // Not the last pipeline that worked, because its parameters can be in other places.
         Key.CullMode = Shader.bTwoSided ? PCullMode::None : PCullMode::Back;

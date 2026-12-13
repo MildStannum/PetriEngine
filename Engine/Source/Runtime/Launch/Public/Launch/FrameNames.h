@@ -29,6 +29,9 @@ struct PFramePass
     // Draws the mesh entities over the passes of PApplication::BuildRenderGraph().
     inline static const PName Opaque = "Opaque";
 
+    // Draws the mesh entities with translucent materials over the others.
+    inline static const PName Translucent = "Translucent";
+
     // Copies SceneColor to the back buffer.
     inline static const PName Output = "Output";
 };

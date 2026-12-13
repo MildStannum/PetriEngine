@@ -51,8 +51,8 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
     return Output;
 }
 
-// The renderer defines both files for each pixel shader, PE_ALPHA_MASK for masked materials and PE_TWO_SIDED for
-// two-sided ones.
+// The renderer defines both files for each pixel shader, PE_ALPHA_MASK for masked materials, PE_TRANSLUCENT for
+// translucent ones and PE_TWO_SIDED for two-sided ones.
 #if defined(PE_SURFACE_FILE)
 
 #include PE_SURFACE_FILE
@@ -94,8 +94,14 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
     ShadingInput.ViewDirection = normalize(View.CameraPosition - Input.WorldPosition);
     ShadingInput.PixelPosition = Input.Position.xy;
 
+#if defined(PE_TRANSLUCENT)
+    const float Alpha = saturate(Surface.Opacity);
+#else
+    const float Alpha = 1.0;
+#endif
+
     // The largest half, because infinity would spread in passes that blur the color.
-    return float4(clamp(Shade(Surface, ShadingInput) * View.Exposure, 0.0, 65504.0), 1.0);
+    return float4(clamp(Shade(Surface, ShadingInput) * View.Exposure, 0.0, 65504.0), Alpha);
 #endif
 }
 

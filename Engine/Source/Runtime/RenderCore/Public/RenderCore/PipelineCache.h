@@ -22,6 +22,7 @@ struct PGraphicsPipelineKey
     bool bDepthTest = true;
     bool bDepthWrite = true;
     PCompareFunction DepthCompare = PCompareFunction::GreaterEqual;
+    PBlendDesc Blend;
 
     uint64 GetHash() const;
     friend bool operator==(const PGraphicsPipelineKey&, const PGraphicsPipelineKey&) = default;

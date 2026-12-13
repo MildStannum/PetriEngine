@@ -24,7 +24,8 @@ uint64 PGraphicsPipelineKey::GetHash() const
     Hash = PHash::Combine(Hash, static_cast<uint64>(CullMode));
     Hash = PHash::Combine(Hash, bDepthTest ? 1 : 0);
     Hash = PHash::Combine(Hash, bDepthWrite ? 1 : 0);
-    return PHash::Combine(Hash, static_cast<uint64>(DepthCompare));
+    Hash = PHash::Combine(Hash, static_cast<uint64>(DepthCompare));
+    return PHash::Combine(Hash, Blend.GetHash());
 }
 
 uint64 PComputePipelineKey::GetHash() const
@@ -81,6 +82,7 @@ PPipelineHandle PPipelineCache::GetPipeline(const PGraphicsPipelineKey& Key)
     Desc.bDepthTest = Key.bDepthTest;
     Desc.bDepthWrite = Key.bDepthWrite;
     Desc.DepthCompare = Key.DepthCompare;
+    Desc.Blend = Key.Blend;
     const PString Name = GetName(Key);
     const PResult<PPipelineHandle> Pipeline = Device.CreateGraphicsPipeline(Desc, Name);
 

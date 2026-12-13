@@ -37,6 +37,42 @@ enum class PCompareFunction : uint8
     Always,
 };
 
+enum class PBlendFactor : uint8
+{
+    Zero,
+    One,
+    SourceColor,
+    InverseSourceColor,
+    SourceAlpha,
+    InverseSourceAlpha,
+    DestColor,
+    InverseDestColor,
+    DestAlpha,
+    InverseDestAlpha,
+};
+
+// Result = Source * source factor + Dest * dest factor, where Dest is in the render target.
+struct PBlendDesc
+{
+    // Takes the part of the source that its alpha says, and keeps the alpha of the target.
+    static PBlendDesc AlphaBlend();
+
+    // Adds the color of the source, and keeps the alpha of the target.
+    static PBlendDesc Additive();
+
+    uint64 GetHash() const;
+    friend bool operator==(const PBlendDesc&, const PBlendDesc&) = default;
+
+    // The source replaces the target if it is false.
+    bool bEnabled = false;
+    PBlendFactor SourceColor = PBlendFactor::One;
+    PBlendFactor DestColor = PBlendFactor::Zero;
+
+    // D3D12 refuses the factors of colors for these two.
+    PBlendFactor SourceAlpha = PBlendFactor::One;
+    PBlendFactor DestAlpha = PBlendFactor::Zero;
+};
+
 enum class PVertexFormat : uint8
 {
     Float2,
@@ -100,6 +136,7 @@ struct PGraphicsPipelineDesc
 
     // Nearer is greater with reverse-Z.
     PCompareFunction DepthCompare = PCompareFunction::GreaterEqual;
+    PBlendDesc Blend;
 };
 
 // Draws triangle lists with the global root signature. Created and destroyed by PDevice.
