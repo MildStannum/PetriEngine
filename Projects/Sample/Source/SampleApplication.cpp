@@ -383,6 +383,7 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
     PMaterialData HolesData = {
         StandardSurface, {{"BaseColor", {0.1, 0.6, 0.6, 1.0}}, {"BaseColorTexture", {}, {HolesTexture, {}}}}};
     HolesData.BlendMode = PBlendMode::Masked;
+    HolesData.bTwoSided = true;
     CreateMaterial(Engine, Holes, "Holes", HolesData);
     CreateMaterial(
         Engine,
