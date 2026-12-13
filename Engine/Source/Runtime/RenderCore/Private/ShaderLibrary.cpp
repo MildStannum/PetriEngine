@@ -47,6 +47,16 @@ uint64 PShaderDesc::GetHash() const
     return Hash;
 }
 
+PString PShaderDesc::GetDefineText() const
+{
+    PString Text;
+    for (const PShaderDefine& Define : Defines)
+    {
+        Text += PString::Format(" [{}={}]", Define.Name, Define.Value);
+    }
+    return Text;
+}
+
 PShader::PShader(const PShaderDesc& InDesc) : Desc(InDesc)
 {
 }
@@ -424,7 +434,8 @@ void PShaderLibrary::ApplyIfReady()
                 Shader->Bytecode = std::exchange(Shader->PendingBytecode, {});
                 Shader->Reflection = std::exchange(Shader->PendingReflection, {});
                 ++Shader->Version;
-                PE_LOG(LogShader, Info, "Applied {} ({})", Shader->Desc.VirtualPath, Shader->Desc.EntryPoint);
+                const PShaderDesc& Desc = Shader->Desc;
+                PE_LOG(LogShader, Info, "Applied {} ({}){}", Desc.VirtualPath, Desc.EntryPoint, Desc.GetDefineText());
             }
         }
     }

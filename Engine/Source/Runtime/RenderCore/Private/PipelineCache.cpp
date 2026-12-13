@@ -11,7 +11,7 @@ namespace
 PString GetShaderName(const PShader& Shader)
 {
     const PShaderDesc& Desc = Shader.GetDesc();
-    return PString::Format("{}.{}", PPath(Desc.VirtualPath).GetStem(), Desc.EntryPoint);
+    return PString::Format("{}.{}{}", PPath(Desc.VirtualPath).GetStem(), Desc.EntryPoint, Desc.GetDefineText());
 }
 }
 

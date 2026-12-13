@@ -36,6 +36,9 @@
     <ClCompile Include="Private\ShaderLibrary.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\ShaderParameterValues.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\ShaderParameters.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -69,6 +72,9 @@
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
     <ClInclude Include="Public\RenderCore\ShaderLibrary.h">
+      <Filter>Public\RenderCore</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\RenderCore\ShaderParameterValues.h">
       <Filter>Public\RenderCore</Filter>
     </ClInclude>
     <ClInclude Include="Public\RenderCore\ShaderParameters.h">
