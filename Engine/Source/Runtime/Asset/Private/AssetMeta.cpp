@@ -32,6 +32,7 @@ PResult<PAssetMetaEntry> ParseEntry(const PJsonValue& Json)
     Entry.Guid = Guid.GetValue();
     Entry.Type = PName(PStringView(Json["Type"].GetString()));
     Entry.Name = Json["Name"].GetString();
+    Entry.bMissing = Json["Missing"].GetBool();
     return Entry;
 }
 
@@ -91,9 +92,13 @@ const PAssetMetaEntry& PAssetMeta::FindOrAdd(PName Type, PStringView Name)
 {
     // Load() would fail for them.
     PE_ASSERT(!Type.IsNone() && !Name.IsEmpty());
-    if (const PAssetMetaEntry* Found = Find(Type, Name))
+    for (PAssetMetaEntry& Entry : Assets)
     {
-        return *Found;
+        if (Entry.Type == Type && Entry.Name == Name)
+        {
+            Entry.bMissing = false;
+            return Entry;
+        }
     }
     return Assets.Emplace(PAssetMetaEntry{PGuid::Generate(), Type, PString(Name)});
 }
@@ -123,6 +128,10 @@ PResult<void> PAssetMeta::Save(const PPath& File) const
         Json.Set("Guid", PStringView(Entry.Guid.ToString()));
         Json.Set("Type", PStringView(Entry.Type.ToString()));
         Json.Set("Name", PStringView(Entry.Name));
+        if (Entry.bMissing)
+        {
+            Json.Set("Missing", true);
+        }
         Entries.Add(std::move(Json));
     }
 

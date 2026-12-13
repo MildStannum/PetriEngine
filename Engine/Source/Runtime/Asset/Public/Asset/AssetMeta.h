@@ -14,6 +14,11 @@ struct PAssetMetaEntry
     PGuid Guid;
     PName Type;
     PString Name;
+
+    // The source no longer has the asset. The entry stays, so that the asset gets the same GUID when it comes back.
+    bool bMissing = false;
+
+    friend bool operator==(const PAssetMetaEntry&, const PAssetMetaEntry&) = default;
 };
 
 // The .pmeta file next to a source file: how it was imported and which assets it holds.
@@ -28,11 +33,11 @@ struct PAssetMeta
     PJsonValue Settings = PJsonValue::MakeObject();
     PArray<PAssetMetaEntry> Assets;
 
-    // nullptr if the source has no asset of the type and name.
+    // Also gives missing assets. nullptr if there is no entry with the type and name.
     const PAssetMetaEntry* Find(PName Type, PStringView Name) const;
 
-    // Adds an entry with a new GUID if there is none. An importer calls it for each asset it makes,
-    // so that importing again keeps the GUIDs. The reference is valid until the next entry is added.
+    // Adds an entry with a new GUID if there is none, and clears bMissing. Called for each asset that was imported, so
+    // that importing again keeps the GUIDs. The reference is valid until the next entry is added.
     const PAssetMetaEntry& FindOrAdd(PName Type, PStringView Name);
 
     static PResult<PAssetMeta> Load(const PPath& File);

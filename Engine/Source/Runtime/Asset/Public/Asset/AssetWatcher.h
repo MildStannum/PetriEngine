@@ -14,12 +14,15 @@ class PAssetRegistry;
 class PJobQueue;
 struct PPreparedImports;
 
-// Imports again in the background when a file under the content directories changes.
+// Imports again in the background when a file under the content directories changes. A directory can be created later.
 class PAssetWatcher
 {
 public:
     // Large files take a while to write.
     static constexpr double SettleSeconds = 0.5;
+
+    // Between two tries to watch a directory that does not exist.
+    static constexpr double RetryOpenSeconds = 1.0;
 
     // Everything must outlive the watcher.
     PAssetWatcher(
@@ -49,17 +52,23 @@ private:
 
     bool HasChanges() const;
 
+    // Tries the directories that are not watched. Returns true if one is watched now.
+    bool OpenWatchers();
+
     PJobQueue& JobQueue;
     PAssetImportManager& ImportManager;
     PAssetRegistry& Registry;
     PAssetManager& AssetManager;
 
     PArray<PPath> Directories;
-    PArray<PUniquePtr<PFileWatcher>> Watchers;
 
-    // Something changed after the last import started.
-    bool bChanged = false;
-    double LastChangeSeconds = 0.0;
+    // One for each directory. Not open if the directory does not exist.
+    PArray<PUniquePtr<PFileWatcher>> Watchers;
+    double LastOpenSeconds = 0.0;
+
+    // Something changed after the last import started. The first Tick() checks what changed during the startup.
+    bool bChanged = true;
+    double LastChangeSeconds = -SettleSeconds;
 
     bool bImporting = false;
 

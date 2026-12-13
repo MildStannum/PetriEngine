@@ -117,28 +117,30 @@ bool AddMissingSettings(PJsonValue& Settings, const PJsonValue& Defaults)
     return bChanged;
 }
 
-// Keeps the entries of assets that are still in the source, and their GUIDs. Returns false if nothing changed.
+// Marks the entries of assets that are no longer in the source, and adds the new ones. Returns false if nothing
+// changed.
 bool UpdateEntries(PAssetMeta& Meta, const PArray<PImportedAsset>& Assets)
 {
     const PArray<PAssetMetaEntry> OldEntries = Meta.Assets;
-    Meta.Assets.Clear();
-    for (const PAssetMetaEntry& Entry : OldEntries)
+    for (PAssetMetaEntry& Entry : Meta.Assets)
     {
-        for (const PImportedAsset& Asset : Assets)
-        {
-            if (Asset.Type == Entry.Type && Asset.Name == Entry.Name)
-            {
-                Meta.Assets.Add(Entry);
-                break;
-            }
-        }
+        Entry.bMissing = true;
     }
-    const int32 KeptCount = Meta.Assets.Num();
     for (const PImportedAsset& Asset : Assets)
     {
         Meta.FindOrAdd(Asset.Type, Asset.Name);
     }
-    return KeptCount != OldEntries.Num() || Meta.Assets.Num() != KeptCount;
+    return !(Meta.Assets == OldEntries);
+}
+
+int32 CountAssets(const PAssetMeta& Meta)
+{
+    int32 Count = 0;
+    for (const PAssetMetaEntry& Entry : Meta.Assets)
+    {
+        Count += Entry.bMissing ? 0 : 1;
+    }
+    return Count;
 }
 }
 
@@ -342,15 +344,9 @@ PUniquePtr<PPreparedImports> PAssetImportManager::PrepareDirectory(const PPath& 
 {
     PUniquePtr<PPreparedImports> Prepared = PUniquePtr<PPreparedImports>::Make();
     Prepared->Directory = Directory;
-    for (const PUniquePtr<PAssetImporter>& Importer : Importers)
+    for (const PSourceFile& Source : FindSources(Directory))
     {
-        for (const PString& Extension : Importer->GetExtensions())
-        {
-            for (const PPath& SourceFile : PFileSystem::FindFiles(Directory, Extension))
-            {
-                Prepared->Sources.Add(PrepareSource(*Importer, SourceFile));
-            }
-        }
+        Prepared->Sources.Add(PrepareSource(*Source.Importer, Source.Path));
     }
     return Prepared;
 }
@@ -374,8 +370,21 @@ PImportChanges PAssetImportManager::Commit(PPreparedImports& Prepared)
 
 int32 PAssetImportManager::ImportDirectory(const PPath& Directory)
 {
-    const PUniquePtr<PPreparedImports> Prepared = PrepareDirectory(Directory);
-    return Commit(*Prepared).ImportedSources;
+    PPreparedImports Prepared;
+    Prepared.Directory = Directory;
+    PImportChanges Changes;
+    PCacheUsage Usage;
+    for (const PSourceFile& Source : FindSources(Directory))
+    {
+        PPreparedSource& PreparedSource = Prepared.Sources.Emplace(PrepareSource(*Source.Importer, Source.Path));
+        CommitSource(PreparedSource, Usage, Changes);
+    }
+    CommitSourceList(Prepared, Changes);
+    if (Changes.ImportedSources > 0)
+    {
+        RemoveOldFiles(Usage);
+    }
+    return Changes.ImportedSources;
 }
 
 PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) const
@@ -395,6 +404,22 @@ PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) c
         return PError{PString::Format("The cache file of {} was damaged: {}", Asset.VirtualPath, File)};
     }
     return Bytes;
+}
+
+PArray<PAssetImportManager::PSourceFile> PAssetImportManager::FindSources(const PPath& Directory) const
+{
+    PArray<PSourceFile> Sources;
+    for (const PUniquePtr<PAssetImporter>& Importer : Importers)
+    {
+        for (const PString& Extension : Importer->GetExtensions())
+        {
+            for (const PPath& File : PFileSystem::FindFiles(Directory, Extension))
+            {
+                Sources.Add({Importer.Get(), File});
+            }
+        }
+    }
+    return Sources;
 }
 
 PPreparedSource PAssetImportManager::PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const
@@ -490,12 +515,16 @@ bool PAssetImportManager::IsUpToDate(const PAssetImporter& Importer, PPreparedSo
     }
 
     if (!(Meta.Importer == Importer.GetName()) || Record.Key != ComputeKey(Importer, Meta.Settings, Record.Files) ||
-        Meta.Assets.Num() != Record.Assets.Num())
+        CountAssets(Meta) != Record.Assets.Num())
     {
         return false;
     }
     for (const PAssetMetaEntry& Entry : Meta.Assets)
     {
+        if (Entry.bMissing)
+        {
+            continue;
+        }
         const PCachedAsset* Cached = Record.Find(Entry.Guid);
         if (!Cached)
         {

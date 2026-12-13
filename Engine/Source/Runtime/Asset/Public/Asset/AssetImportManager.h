@@ -62,7 +62,8 @@ public:
     // used.
     PImportChanges Commit(PPreparedImports& Prepared);
 
-    // PrepareDirectory() and Commit(). Call it before PAssetRegistry::ScanDirectory().
+    // PrepareDirectory() and Commit(), but commits each source before it prepares the next one, so that a long import
+    // can be interrupted. Call it before PAssetRegistry::ScanDirectory().
     // Returns the number of source files that were imported.
     int32 ImportDirectory(const PPath& Directory);
 
@@ -92,6 +93,13 @@ private:
         PArray<PString> Extensions;
     };
 
+    struct PSourceFile
+    {
+        const PAssetImporter* Importer = nullptr;
+        PPath Path;
+    };
+
+    PArray<PSourceFile> FindSources(const PPath& Directory) const;
     PPreparedSource PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const;
 
     bool IsUpToDate(const PAssetImporter& Importer, PPreparedSource& Source) const;

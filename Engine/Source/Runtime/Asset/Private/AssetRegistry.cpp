@@ -154,6 +154,10 @@ void PAssetRegistry::RegisterMetaFile(const PPath& MetaFile)
 
     for (const PAssetMetaEntry& Entry : Meta.GetValue().Assets)
     {
+        if (Entry.bMissing)
+        {
+            continue;
+        }
         PAssetInfo Info;
         Info.Guid = Entry.Guid;
         Info.Type = Entry.Type;

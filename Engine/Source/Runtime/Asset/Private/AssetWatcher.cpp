@@ -22,13 +22,11 @@ PAssetWatcher::PAssetWatcher(
 {
     for (const PPath& Directory : Directories)
     {
-        PUniquePtr<PFileWatcher> Watcher = PUniquePtr<PFileWatcher>::Make(Directory);
+        const PUniquePtr<PFileWatcher>& Watcher = Watchers.Emplace(PUniquePtr<PFileWatcher>::Make(Directory));
         if (!Watcher->IsOpen())
         {
-            PE_LOG(LogAsset, Info, "Not watching {}, it cannot be opened", Directory);
-            continue;
+            PE_LOG(LogAsset, Info, "Not watching {} until it exists", Directory);
         }
-        Watchers.Add(std::move(Watcher));
     }
 }
 
@@ -44,7 +42,13 @@ PAssetWatcher::~PAssetWatcher()
 void PAssetWatcher::Tick(double Seconds)
 {
     FinishImport();
-    if (HasChanges())
+    bool bFound = HasChanges();
+    if (Seconds - LastOpenSeconds >= RetryOpenSeconds)
+    {
+        LastOpenSeconds = Seconds;
+        bFound |= OpenWatchers();
+    }
+    if (bFound)
     {
         bChanged = true;
         LastChangeSeconds = Seconds;
@@ -115,4 +119,23 @@ bool PAssetWatcher::HasChanges() const
         }
     }
     return bFound;
+}
+
+bool PAssetWatcher::OpenWatchers()
+{
+    bool bOpened = false;
+    for (int32 Index = 0; Index < Directories.Num(); ++Index)
+    {
+        if (Watchers[Index]->IsOpen())
+        {
+            continue;
+        }
+        Watchers[Index] = PUniquePtr<PFileWatcher>::Make(Directories[Index]);
+        if (Watchers[Index]->IsOpen())
+        {
+            PE_LOG(LogAsset, Info, "Watching {}", Directories[Index]);
+            bOpened = true;
+        }
+    }
+    return bOpened;
 }
