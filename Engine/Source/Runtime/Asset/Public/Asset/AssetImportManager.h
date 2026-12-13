@@ -41,7 +41,7 @@ struct PImportChanges
     // The .pmeta files of the sources that were imported or added.
     PArray<PPath> ChangedMetaFiles;
 
-    // The assets that have other bytes than before or are gone.
+    // The assets of those sources, and the ones that are gone.
     PArray<PGuid> Assets;
 
     int32 ImportedSources = 0;
@@ -60,12 +60,12 @@ public:
     // at a time, and not during Commit(). Does nothing if the directory does not exist.
     PUniquePtr<PPreparedImports> PrepareDirectory(const PPath& Directory) const;
 
-    // On the frame thread. Writes the .pmeta files and the records, and removes the cache files that are no longer
-    // used.
+    // On the frame thread. Writes the .pmeta files, the records and the files extracted from the sources, and removes
+    // the cache files that are no longer used. Needs another PrepareDirectory() to import the extracted files.
     PImportChanges Commit(PPreparedImports& Prepared);
 
     // PrepareDirectory() and Commit(), but commits each source before it prepares the next one, so that a long import
-    // can be interrupted. Call it before PAssetRegistry::ScanDirectory().
+    // can be interrupted. Also imports the files that were extracted. Call it before PAssetRegistry::ScanDirectory().
     // Returns the number of source files that were imported.
     int32 ImportDirectory(const PPath& Directory);
 
@@ -101,6 +101,7 @@ private:
         PPath Path;
     };
 
+    // The sources that affect others come first.
     PArray<PSourceFile> FindSources(const PPath& Directory) const;
     PPreparedSource PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const;
 
@@ -109,7 +110,18 @@ private:
     // Runs the importer and writes the new cache files. Returns what was made, for the log.
     PResult<PString> ImportSource(const PAssetImporter& Importer, PPreparedSource& Source) const;
 
-    void CommitSource(PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const;
+    // Directory is the one that was prepared.
+    void
+    CommitSource(const PPath& Directory, PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const;
+
+    // Writes what is new of a source that was imported, except the cache files.
+    PResult<void> SaveSource(const PPreparedSource& Source) const;
+
+    // Does nothing if the file has a .pmeta or is not a source in the directory.
+    void SaveSuggestion(const PPath& Directory, const PSettingsSuggestion& Suggestion) const;
+
+    // Returns nullptr if no importer reads the file.
+    const PAssetImporter* FindImporter(const PPath& File) const;
 
     // Adds the sources that are new or gone since the last commit of the directory.
     void CommitSourceList(const PPreparedImports& Prepared, PImportChanges& Changes);

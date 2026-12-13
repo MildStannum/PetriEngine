@@ -22,9 +22,6 @@ public:
     // Increase it when the same image would give a different texture.
     static constexpr uint32 Version = 1;
 
-    // Covers everything that decides the texture, for PImportedAsset::InputHash.
-    static uint64 ComputeInputHash(const uint8* FileBytes, uint64 FileSize, PTextureContent Content, bool bCompress);
-
     // Decodes an image file, makes the mips and compresses them on the threads of the queue.
     // Logs a warning that starts with LogName if the size does not allow compression.
     static PResult<PTextureData> Compile(

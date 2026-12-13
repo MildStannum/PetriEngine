@@ -15,7 +15,7 @@
 namespace
 {
 constexpr const char* RecordFileType = "PIMP";
-constexpr uint32 RecordVersion = 2;
+constexpr uint32 RecordVersion = 3;
 constexpr int32 GuidTextLength = 36;
 
 struct PImportedFile
@@ -29,9 +29,6 @@ struct PCachedAsset
 {
     PGuid Guid;
     PString Extension;
-
-    // PImportedAsset::InputHash.
-    uint64 InputHash = 0;
 };
 
 uint64 HashText(PStringView Text)
@@ -229,7 +226,6 @@ struct PImportRecord
         {
             Writer.WriteValue(Asset.Guid);
             Writer.WriteText(Asset.Extension);
-            Writer.WriteValue(Asset.InputHash);
         }
         const PArray<uint8> Bytes = PAssetCacheFile::Finish(std::move(Writer));
         return PFileSystem::WriteBytesAtomic(File, Bytes.GetData(), static_cast<uint64>(Bytes.Num()));
@@ -270,8 +266,7 @@ struct PImportRecord
         for (uint32 Index = 0; Index < AssetCount; ++Index)
         {
             PCachedAsset Asset;
-            if (!Reader.ReadValue(Asset.Guid) || !Reader.ReadText(Asset.Extension) ||
-                !Reader.ReadValue(Asset.InputHash))
+            if (!Reader.ReadValue(Asset.Guid) || !Reader.ReadText(Asset.Extension))
             {
                 return PError{};
             }
@@ -285,6 +280,12 @@ struct PImportRecord
         }
         return Record;
     }
+};
+
+struct PNewFile
+{
+    PPath Path;
+    PArray<uint8> Bytes;
 };
 
 struct PPreparedSource
@@ -310,6 +311,10 @@ struct PPreparedSource
 
     // Not committed yet.
     PArray<PPath> NewCacheFiles;
+
+    // To write next to the source.
+    PArray<PNewFile> NewFiles;
+    PArray<PSettingsSuggestion> Suggestions;
 };
 
 PPreparedImports::PPreparedImports() = default;
@@ -327,37 +332,107 @@ PPreparedImports::~PPreparedImports()
 
 namespace
 {
-class PPreviousImport : public PImportContext
+// Whether Name is BaseName alone or with a number behind it.
+bool IsNumberedName(PStringView Name, PStringView BaseName)
+{
+    const int32 SuffixLength = Name.Length() - BaseName.Length();
+    if (SuffixLength < 0 || !Name.LeftChop(SuffixLength).EqualsIgnoreCase(BaseName))
+    {
+        return false;
+    }
+    for (const char Character : Name.RightChop(BaseName.Length()))
+    {
+        if (Character < '0' || Character > '9')
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool HasBytes(const PPath& File, const PArray<uint8>& Bytes)
+{
+    if (GetInfoIfExists(File).Size != static_cast<uint64>(Bytes.Num()))
+    {
+        return false;
+    }
+    const PResult<PArray<uint8>> Read = PFileSystem::ReadBytes(File);
+    return Read.IsOk() && Read.GetValue() == Bytes;
+}
+
+// Finds a name for the files that importers extract from one source.
+class PExtractedFilePlacer
 {
 public:
-    PPreviousImport(const PPath& InCacheDirectory, const PAssetMeta& InMeta, const PImportRecord& InRecord)
-        : CacheDirectory(InCacheDirectory),
-          Meta(InMeta),
-          Record(InRecord)
+    PExtractedFilePlacer(const PPath& InDirectory, PArray<PNewFile>& InNewFiles)
+        : Directory(InDirectory),
+          NewFiles(InNewFiles)
     {
     }
 
-    PArray<uint8> FindPrevious(PName Type, PStringView Name, uint64 InputHash) const override
+    // Returns the file that already has the bytes, or adds a new file with a name that is free.
+    PPath Place(PExtractedFile& Extracted)
     {
-        const PAssetMetaEntry* Entry = Meta.Find(Type, Name);
-        const PCachedAsset* Cached = Entry ? Record.Find(Entry->Guid) : nullptr;
-        if (!Cached || InputHash == 0 || Cached->InputHash != InputHash)
+        for (const PPath& File : GetFiles(Extracted.Extension))
         {
-            return {};
+            if (IsNumberedName(File.GetStem(), Extracted.BaseName) && HasBytes(File, Extracted.Bytes))
+            {
+                return File;
+            }
         }
-        const PPath File = CacheDirectory / PPath(GetCacheFileName(Entry->Guid, Record.Key, Cached->Extension));
-        PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(File);
-        if (!Bytes.IsOk() || !PAssetCacheFile::IsIntact(Bytes.GetValue()))
+        for (const PNewFile& File : NewFiles)
         {
-            return {};
+            if (IsNumberedName(File.Path.GetStem(), Extracted.BaseName) &&
+                File.Path.GetExtension() == Extracted.Extension && File.Bytes == Extracted.Bytes)
+            {
+                return File.Path;
+            }
         }
-        return std::move(Bytes.GetValue());
+
+        PPath Path = Directory / PPath(Extracted.BaseName + Extracted.Extension);
+        for (int32 Number = 1; PFileSystem::Exists(Path) || IsTaken(Path); ++Number)
+        {
+            Path = Directory / PPath(PString::Format("{}{}{}", Extracted.BaseName, Number, Extracted.Extension));
+        }
+        NewFiles.Add({Path, std::move(Extracted.Bytes)});
+        return Path;
     }
 
 private:
-    const PPath& CacheDirectory;
-    const PAssetMeta& Meta;
-    const PImportRecord& Record;
+    const PArray<PPath>& GetFiles(const PString& Extension)
+    {
+        if (!FilesByExtension.Contains(Extension))
+        {
+            PArray<PPath> Files;
+            for (const PPath& File : PFileSystem::FindFiles(Directory, Extension))
+            {
+                if (File.GetParent() == Directory)
+                {
+                    Files.Add(File);
+                }
+            }
+            FilesByExtension.Add(Extension, std::move(Files));
+        }
+        return *FilesByExtension.Find(Extension);
+    }
+
+    bool IsTaken(const PPath& Path) const
+    {
+        for (const PNewFile& File : NewFiles)
+        {
+            if (PStringView(File.Path.ToString()).EqualsIgnoreCase(Path.ToString()))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    PPath Directory;
+    PArray<PNewFile>& NewFiles;
+
+    // The files in the directory for each extension that was asked for.
+    PMap<PString, PArray<PPath>> FilesByExtension;
 };
 }
 
@@ -407,7 +482,7 @@ PImportChanges PAssetImportManager::Commit(PPreparedImports& Prepared)
     PCacheUsage Usage;
     for (PPreparedSource& Source : Prepared.Sources)
     {
-        CommitSource(Source, Usage, Changes);
+        CommitSource(Prepared.Directory, Source, Usage, Changes);
     }
     if (Changes.ImportedSources > 0)
     {
@@ -422,10 +497,18 @@ int32 PAssetImportManager::ImportDirectory(const PPath& Directory)
     Prepared.Directory = Directory;
     PImportChanges Changes;
     PCacheUsage Usage;
-    for (const PSourceFile& Source : FindSources(Directory))
+    for (const bool bAffectsOthers : {true, false})
     {
-        PPreparedSource& PreparedSource = Prepared.Sources.Emplace(PrepareSource(*Source.Importer, Source.Path));
-        CommitSource(PreparedSource, Usage, Changes);
+        // The second time also finds the files that were extracted.
+        for (const PSourceFile& Source : FindSources(Directory))
+        {
+            if (Source.Importer->AffectsOtherSources() == bAffectsOthers)
+            {
+                PPreparedSource& PreparedSource = Prepared.Sources.Emplace(
+                    PrepareSource(*Source.Importer, Source.Path));
+                CommitSource(Directory, PreparedSource, Usage, Changes);
+            }
+        }
     }
     CommitSourceList(Prepared, Changes);
     if (Changes.ImportedSources > 0)
@@ -457,13 +540,20 @@ PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) c
 PArray<PAssetImportManager::PSourceFile> PAssetImportManager::FindSources(const PPath& Directory) const
 {
     PArray<PSourceFile> Sources;
-    for (const PUniquePtr<PAssetImporter>& Importer : Importers)
+    for (const bool bAffectsOthers : {true, false})
     {
-        for (const PString& Extension : Importer->GetExtensions())
+        for (const PUniquePtr<PAssetImporter>& Importer : Importers)
         {
-            for (const PPath& File : PFileSystem::FindFiles(Directory, Extension))
+            if (Importer->AffectsOtherSources() != bAffectsOthers)
             {
-                Sources.Add({Importer.Get(), File});
+                continue;
+            }
+            for (const PString& Extension : Importer->GetExtensions())
+            {
+                for (const PPath& File : PFileSystem::FindFiles(Directory, Extension))
+                {
+                    Sources.Add({Importer.Get(), File});
+                }
             }
         }
     }
@@ -602,8 +692,7 @@ PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importe
     {
         Source.bMetaChanged = true;
     }
-    const PResult<PImportResult> Result = Importer.Import(
-        Source.File, Meta.Settings, PPreviousImport(CacheDirectory, Meta, Source.OldRecord));
+    PResult<PImportResult> Result = Importer.Import(Source.File, Meta.Settings);
     if (!Result.IsOk())
     {
         return PError{Result.GetError()};
@@ -644,13 +733,26 @@ PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importe
             }
             Source.NewCacheFiles.Add(File);
         }
-        Record.Assets.Add(PCachedAsset{Guid, Asset.CacheExtension, Asset.InputHash});
+        Record.Assets.Add(PCachedAsset{Guid, Asset.CacheExtension});
     }
+
+    PExtractedFilePlacer Placer(Source.File.GetParent(), Source.NewFiles);
+    for (PExtractedFile& Extracted : Result.GetValue().ExtractedFiles)
+    {
+        const PPath File = Placer.Place(Extracted);
+        if (!Extracted.SuggestedSettings.IsNull())
+        {
+            Source.Suggestions.Add({File, std::move(Extracted.SuggestedSettings)});
+        }
+    }
+    Source.Suggestions.Append(Result.GetValue().Suggestions);
+
     const PString& Summary = Result.GetValue().Summary;
     return Summary.IsEmpty() ? PString::Format("{} assets", Assets.Num()) : Summary;
 }
 
-void PAssetImportManager::CommitSource(PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const
+void PAssetImportManager::CommitSource(
+    const PPath& Directory, PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const
 {
     const PPath MetaFile = PAssetMeta::GetMetaFile(Source.File);
     if (Source.bImported && GetInfoIfExists(MetaFile) != Source.MetaInfo)
@@ -659,13 +761,17 @@ void PAssetImportManager::CommitSource(PPreparedSource& Source, PCacheUsage& Usa
         PE_LOG(LogAsset, Info, "{} changed while it was imported. Dropped the result", MetaFile);
         Source.bImported = false;
     }
+    for (const PNewFile& File : Source.NewFiles)
+    {
+        if (Source.bImported && PFileSystem::Exists(File.Path))
+        {
+            PE_LOG(LogAsset, Info, "{} appeared during the import of {}. Dropped the result", File.Path, Source.File);
+            Source.bImported = false;
+        }
+    }
     if (Source.bImported)
     {
-        PResult<void> Saved = Source.bMetaChanged ? Source.Meta.Save(MetaFile) : PResult<void>();
-        if (Saved.IsOk())
-        {
-            Saved = Source.Record.Save(GetRecordFile(Source.VirtualPath));
-        }
+        const PResult<void> Saved = SaveSource(Source);
         if (!Saved.IsOk())
         {
             PE_LOG(LogAsset, Error, "Failed to import {}: {}", Source.VirtualPath, Saved.GetError());
@@ -686,7 +792,12 @@ void PAssetImportManager::CommitSource(PPreparedSource& Source, PCacheUsage& Usa
         return;
     }
 
+    for (const PSettingsSuggestion& Suggestion : Source.Suggestions)
+    {
+        SaveSuggestion(Directory, Suggestion);
+    }
     Source.NewCacheFiles.Clear();
+    Source.NewFiles.Clear();
     ++Changes.ImportedSources;
     if (!Changes.ChangedMetaFiles.Contains(MetaFile))
     {
@@ -694,11 +805,7 @@ void PAssetImportManager::CommitSource(PPreparedSource& Source, PCacheUsage& Usa
     }
     for (const PCachedAsset& Asset : Source.Record.Assets)
     {
-        const PCachedAsset* Old = Source.OldRecord.Find(Asset.Guid);
-        if (!Old || Asset.InputHash == 0 || Old->InputHash != Asset.InputHash)
-        {
-            Changes.Assets.Add(Asset.Guid);
-        }
+        Changes.Assets.Add(Asset.Guid);
     }
 
     Usage.AddRecord(Source.Record);
@@ -718,6 +825,66 @@ void PAssetImportManager::CommitSource(PPreparedSource& Source, PCacheUsage& Usa
     {
         Usage.Files.FindOrAdd(Entry.Guid).bImported = true;
     }
+}
+
+PResult<void> PAssetImportManager::SaveSource(const PPreparedSource& Source) const
+{
+    for (const PNewFile& File : Source.NewFiles)
+    {
+        const PResult<void> Written = PFileSystem::WriteBytesAtomic(
+            File.Path, File.Bytes.GetData(), static_cast<uint64>(File.Bytes.Num()), false);
+        if (!Written.IsOk())
+        {
+            return Written;
+        }
+        PE_LOG(LogAsset, Info, "Extracted {}", File.Path);
+    }
+    if (Source.bMetaChanged)
+    {
+        const PResult<void> Saved = Source.Meta.Save(PAssetMeta::GetMetaFile(Source.File));
+        if (!Saved.IsOk())
+        {
+            return Saved;
+        }
+    }
+    return Source.Record.Save(GetRecordFile(Source.VirtualPath));
+}
+
+void PAssetImportManager::SaveSuggestion(const PPath& Directory, const PSettingsSuggestion& Suggestion) const
+{
+    const PAssetImporter* Importer = FindImporter(Suggestion.File);
+    const PPath MetaFile = PAssetMeta::GetMetaFile(Suggestion.File);
+    const bool bInDirectory = PStringView(Suggestion.File.ToString()).StartsWith(Directory.ToString() + "/");
+    if (!Importer || !bInDirectory || !PFileSystem::Exists(Suggestion.File) || PFileSystem::Exists(MetaFile))
+    {
+        return;
+    }
+
+    PAssetMeta Meta;
+    Meta.Importer = Importer->GetName();
+    Meta.Settings = Suggestion.Settings;
+    AddMissingSettings(Meta.Settings, Importer->MakeDefaultSettings(Suggestion.File));
+    const PResult<void> Saved = Meta.Save(MetaFile);
+    if (!Saved.IsOk())
+    {
+        PE_LOG(LogAsset, Warning, "{}", Saved.GetError());
+    }
+}
+
+const PAssetImporter* PAssetImportManager::FindImporter(const PPath& File) const
+{
+    const PString FileExtension = File.GetExtension();
+    for (const PUniquePtr<PAssetImporter>& Importer : Importers)
+    {
+        for (const PString& Extension : Importer->GetExtensions())
+        {
+            if (PStringView(FileExtension).EqualsIgnoreCase(Extension))
+            {
+                return Importer.Get();
+            }
+        }
+    }
+    return nullptr;
 }
 
 void PAssetImportManager::CommitSourceList(const PPreparedImports& Prepared, PImportChanges& Changes)

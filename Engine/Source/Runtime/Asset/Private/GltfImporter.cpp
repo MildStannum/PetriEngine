@@ -12,10 +12,10 @@
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
 #include "Asset/TextureData.h"
+#include "Asset/TextureImporter.h"
 #include "Core/Containers/Map.h"
 #include "Core/Math/Matrix.h"
 #include "Core/Platform/FileSystem.h"
-#include "TextureCompiler.h"
 
 #include <algorithm>
 #include <cstring>
@@ -27,8 +27,6 @@
 namespace
 {
 constexpr float CentimetersPerMeter = 100.0f;
-
-constexpr const char* CompressKey = "CompressTextures";
 
 // The images of the texture extensions cannot be read, but the rest of such a file can.
 constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization |
@@ -95,6 +93,13 @@ PString GetUnsupportedExtensions(const PArray<uint8>& Bytes)
     return Names;
 }
 
+PPath GetLocalFile(const PPath& SourceFile, const fastgltf::URIView& Uri)
+{
+    // fspath() throws if the text is not UTF-8.
+    const std::string RelativePath = fastgltf::decodePercents(Uri.path());
+    return (SourceFile.GetParent() / PPath(ToView(RelativePath))).GetNormalized();
+}
+
 // The bytes of the .bin files. The asset points into them.
 struct PExternalBuffers
 {
@@ -116,11 +121,7 @@ PResult<void> LoadExternalBuffers(const PPath& SourceFile, fastgltf::Asset& Asse
         {
             return PError{PString::Format("A buffer is not a local file: {}", ToView(Source->uri->string()))};
         }
-
-        // fspath() throws if the text is not UTF-8.
-        const std::string RelativePath = fastgltf::decodePercents(Source->uri->path());
-        const PPath File = (SourceFile.GetParent() / PPath(ToView(RelativePath))).GetNormalized();
-
+        const PPath File = GetLocalFile(SourceFile, *Source->uri);
         const PResult<PFileInfo> Info = PFileSystem::GetFileInfo(File);
         if (!Info.IsOk())
         {
@@ -495,9 +496,9 @@ PArray<PString> MakeNames(const T& Items, const char* DefaultName)
     return Names;
 }
 
-// What each image holds, from the slots of the materials that use it.
-PArray<PTextureContent>
-GetImageContents(const fastgltf::Asset& Asset, const PPath& SourceFile, const PArray<PString>& ImageNames)
+// Settings for the texture importer from the slots of the materials that use each image. Null for an unused image.
+PArray<PJsonValue>
+MakeImageSettings(const fastgltf::Asset& Asset, const PPath& SourceFile, const PArray<PString>& ImageNames)
 {
     struct PUsage
     {
@@ -537,7 +538,7 @@ GetImageContents(const fastgltf::Asset& Asset, const PPath& SourceFile, const PA
         }
     }
 
-    PArray<PTextureContent> Contents;
+    PArray<PJsonValue> Settings;
     for (int32 Index = 0; Index < Usages.Num(); ++Index)
     {
         if (Usages[Index].bConflict)
@@ -549,9 +550,9 @@ GetImageContents(const fastgltf::Asset& Asset, const PPath& SourceFile, const PA
                 SourceFile,
                 ImageNames[Index]);
         }
-        Contents.Add(Usages[Index].Content);
+        Settings.Add(Usages[Index].bUsed ? PTextureImporter::MakeUsageSettings(Usages[Index].Content) : PJsonValue());
     }
-    return Contents;
+    return Settings;
 }
 
 // Empty if the data is not in the file or was not loaded.
@@ -586,68 +587,75 @@ std::span<const std::byte> GetImageBytes(const fastgltf::Asset& Asset, const fas
     return Bytes.subspan(View.byteOffset, View.byteLength);
 }
 
-// Looks at the bytes, because WIC may also read other types, depending on what Windows has installed.
-bool IsPngOrJpeg(std::span<const std::byte> Bytes)
+// Empty if it is not a PNG or a JPEG.
+const char* GetImageExtension(std::span<const std::byte> Bytes)
 {
     constexpr uint8 Png[] = {0x89, 'P', 'N', 'G'};
     constexpr uint8 Jpeg[] = {0xFF, 0xD8, 0xFF};
-    return Bytes.size() > sizeof(Png) &&
-           (std::memcmp(Bytes.data(), Png, sizeof(Png)) == 0 || std::memcmp(Bytes.data(), Jpeg, sizeof(Jpeg)) == 0);
+    if (Bytes.size() > sizeof(Png) && std::memcmp(Bytes.data(), Png, sizeof(Png)) == 0)
+    {
+        return ".png";
+    }
+    return Bytes.size() > sizeof(Jpeg) && std::memcmp(Bytes.data(), Jpeg, sizeof(Jpeg)) == 0 ? ".jpg" : "";
 }
 
-// The images inside the file. Skips what it cannot read, with a warning. Returns how many were reused from the last
-// import.
-int32 AddTextures(
-    const fastgltf::Asset& Asset,
-    const PPath& SourceFile,
-    bool bCompress,
-    const PImportContext& Context,
-    PJobQueue& JobQueue,
-    PArray<PImportedAsset>& OutAssets)
+// Blender names an image after its file, with the extension.
+PString MakeFileName(PStringView ImageName)
 {
-    int32 ReusedCount = 0;
+    for (const char* Extension : {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff", ".webp", ".exr", ".hdr"})
+    {
+        const int32 Length = ImageName.Length() - PStringView(Extension).Length();
+        if (Length > 0 && ImageName.RightChop(Length).EqualsIgnoreCase(Extension))
+        {
+            ImageName = PStringView(ImageName.GetData(), Length);
+            break;
+        }
+    }
+
+    PString Name;
+    for (const char& Character : ImageName)
+    {
+        const bool bInvalid = static_cast<uint8>(Character) < ' ' || std::strchr("<>:\"/\\|?*", Character);
+        Name.Append(bInvalid ? PStringView("_") : PStringView(&Character, 1));
+    }
+    return Name;
+}
+
+// Extracts the images inside the file. Skips the types that cannot be read, with a warning.
+void AddImages(const fastgltf::Asset& Asset, const PPath& SourceFile, PImportResult& Result)
+{
     const PArray<PString> Names = MakeNames(Asset.images, "Image");
-    const PArray<PTextureContent> Contents = GetImageContents(Asset, SourceFile, Names);
+    PArray<PJsonValue> Settings = MakeImageSettings(Asset, SourceFile, Names);
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const fastgltf::Image& Image = Asset.images[static_cast<size_t>(Index)];
-        if (std::holds_alternative<fastgltf::sources::URI>(Image.data))
+        if (const auto* Source = std::get_if<fastgltf::sources::URI>(&Image.data))
         {
-            continue;
-        }
-        const PString LogName = PString::Format("{}, image {}", SourceFile, Names[Index]);
-        const std::span<const std::byte> Bytes = GetImageBytes(Asset, Image);
-        if (!IsPngOrJpeg(Bytes))
-        {
-            PE_LOG(LogAsset, Warning, "{}: Skipped, because it is not a PNG or a JPEG", LogName);
-            continue;
-        }
-        const uint8* FileBytes = reinterpret_cast<const uint8*>(Bytes.data());
-
-        PImportedAsset Imported;
-        Imported.Type = PTextureData::TypeName;
-        Imported.Name = Names[Index];
-        Imported.CacheExtension = PTextureData::CacheExtension;
-        Imported.InputHash = PTextureCompiler::ComputeInputHash(FileBytes, Bytes.size(), Contents[Index], bCompress);
-        Imported.Bytes = Context.FindPrevious(Imported.Type, Imported.Name, Imported.InputHash);
-        if (!Imported.Bytes.IsEmpty())
-        {
-            ++ReusedCount;
-        }
-        else
-        {
-            const PResult<PTextureData> Texture = PTextureCompiler::Compile(
-                FileBytes, Bytes.size(), PImageFileType::Wic, Contents[Index], bCompress, LogName, JobQueue);
-            if (!Texture.IsOk())
+            if (Source->uri->isLocalPath() && !Settings[Index].IsNull())
             {
-                PE_LOG(LogAsset, Warning, "{}: Skipped. {}", LogName, Texture.GetError());
-                continue;
+                Result.Suggestions.Add({GetLocalFile(SourceFile, *Source->uri), std::move(Settings[Index])});
             }
-            Imported.Bytes = Texture.GetValue().Serialize();
+            continue;
         }
-        OutAssets.Add(std::move(Imported));
+        const std::span<const std::byte> Bytes = GetImageBytes(Asset, Image);
+        PExtractedFile File;
+        File.Extension = GetImageExtension(Bytes);
+        if (File.Extension.IsEmpty())
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}, image {}: Skipped, because it is not a PNG or a JPEG",
+                SourceFile,
+                Names[Index]);
+            continue;
+        }
+        File.BaseName = SourceFile.GetStem() + "_" + MakeFileName(Names[Index]);
+        File.Bytes.SetNum(static_cast<int32>(Bytes.size()));
+        std::memcpy(File.Bytes.GetData(), Bytes.data(), Bytes.size());
+        File.SuggestedSettings = std::move(Settings[Index]);
+        Result.ExtractedFiles.Add(std::move(File));
     }
-    return ReusedCount;
 }
 
 fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
@@ -749,10 +757,6 @@ PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString
 }
 }
 
-PGltfImporter::PGltfImporter(PJobQueue& InJobQueue) : JobQueue(InJobQueue)
-{
-}
-
 PName PGltfImporter::GetName() const
 {
     return "Gltf";
@@ -760,10 +764,8 @@ PName PGltfImporter::GetName() const
 
 int32 PGltfImporter::GetVersion() const
 {
-    static_assert(PTextureCompiler::Version < 16 && PTextureData::FormatVersion < 16);
-    constexpr uint32 Textures = (PTextureCompiler::Version << 4) | PTextureData::FormatVersion;
-    constexpr uint32 Formats = (Textures << 16) | (PModelData::FormatVersion << 8) | PMeshData::FormatVersion;
-    return (Version << 24) | static_cast<int32>(Formats);
+    constexpr uint32 Formats = (PModelData::FormatVersion << 8) | PMeshData::FormatVersion;
+    return (Version << 16) | static_cast<int32>(Formats);
 }
 
 PArray<PString> PGltfImporter::GetExtensions() const
@@ -771,20 +773,13 @@ PArray<PString> PGltfImporter::GetExtensions() const
     return {".glb", ".gltf"};
 }
 
-PJsonValue PGltfImporter::MakeDefaultSettings(const PPath&) const
+bool PGltfImporter::AffectsOtherSources() const
 {
-    PJsonValue Settings = PJsonValue::MakeObject();
-    Settings.Set(CompressKey, true);
-    return Settings;
+    return true;
 }
 
-PResult<PImportResult>
-PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings, const PImportContext& Context) const
+PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue&) const
 {
-    if (!Settings[CompressKey].IsBool())
-    {
-        return PError{PString::Format("\"{}\" must be true or false", CompressKey)};
-    }
     const PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(SourceFile);
     if (!Bytes.IsOk())
     {
@@ -875,11 +870,6 @@ PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings, const
         Result.Assets.Add(std::move(Imported));
     }
 
-    const bool bCompress = Settings[CompressKey].GetBool();
-    const int32 ReusedCount = AddTextures(Asset, SourceFile, bCompress, Context, JobQueue, Result.Assets);
-    if (ReusedCount > 0)
-    {
-        Result.Summary = PString::Format("{} assets, {} textures reused", Result.Assets.Num(), ReusedCount);
-    }
+    AddImages(Asset, SourceFile, Result);
     return Result;
 }
