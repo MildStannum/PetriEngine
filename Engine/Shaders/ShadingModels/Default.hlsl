@@ -6,6 +6,12 @@
 // layers above do not reflect.
 float3 Shade(PSurfaceData Surface, PShadingInput Input)
 {
+    // Parameters have no limits, but a layer cannot reflect more than all the light.
+    Surface.DiffuseColor = saturate(Surface.DiffuseColor);
+    Surface.F0 = saturate(Surface.F0);
+    Surface.CoatColor = saturate(Surface.CoatColor);
+    Surface.FuzzColor = saturate(Surface.FuzzColor);
+
     const bool bCoat = Surface.Coat > 0.0;
     const float FuzzWeight = max(Surface.FuzzColor.r, max(Surface.FuzzColor.g, Surface.FuzzColor.b));
     const bool bFuzz = FuzzWeight > 0.0;

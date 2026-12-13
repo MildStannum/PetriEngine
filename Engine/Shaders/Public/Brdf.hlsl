@@ -133,8 +133,9 @@ float GetCoatedRoughness(float Roughness, float Coat, float CoatRoughness)
 float3 GetCoatDarkening(float3 DiffuseColor, float3 F0, float CoatedRoughness, float Coat, float CoatNoV)
 {
     // What the coat reflects back inside: for a smooth base, and for a rough one 1 - (1 - 0.0918) / 1.5^2, where 0.0918
-    // is the Fresnel reflectance of light from everywhere.
-    const float SmoothReflectance = FresnelSchlick(PE_COAT_F0, CoatNoV).x;
+    // is the Fresnel reflectance of light from everywhere. Both are below 1, which would divide zero by zero over a base
+    // that reflects everything.
+    const float SmoothReflectance = FresnelSchlick(PE_COAT_F0, max(CoatNoV, 1e-4)).x;
     const float RoughReflectance = 0.596;
     const float BaseRoughness = lerp(1.0, CoatedRoughness, saturate(max(F0.r, max(F0.g, F0.b))));
     const float Reflectance = lerp(SmoothReflectance, RoughReflectance, BaseRoughness);
