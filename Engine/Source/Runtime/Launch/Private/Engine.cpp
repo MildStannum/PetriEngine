@@ -105,7 +105,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     OutputShader = ShaderLibrary->Load(OutputDesc);
 
     AssetImportManager = PUniquePtr<PAssetImportManager>::Make(PPaths::GetAssetCacheDir());
-    AssetImportManager->RegisterImporter(PUniquePtr<PGltfImporter>::Make());
+    AssetImportManager->RegisterImporter(PUniquePtr<PGltfImporter>::Make(*JobQueue));
     AssetImportManager->RegisterImporter(PUniquePtr<PTextureImporter>::Make(*JobQueue));
     AssetImportManager->ImportDirectory(PPaths::GetEngineContentDir());
     AssetImportManager->ImportDirectory(PPaths::GetProjectContentDir());

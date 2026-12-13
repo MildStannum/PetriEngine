@@ -11,9 +11,11 @@
 #include "Asset/AssetLog.h"
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
+#include "Asset/TextureData.h"
 #include "Core/Containers/Map.h"
 #include "Core/Math/Matrix.h"
 #include "Core/Platform/FileSystem.h"
+#include "TextureCompiler.h"
 
 #include <algorithm>
 #include <cstring>
@@ -26,8 +28,19 @@ namespace
 {
 constexpr float CentimetersPerMeter = 100.0f;
 
-constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization;
-constexpr const char* SupportedExtensionNames[] = {"KHR_mesh_quantization"};
+constexpr const char* CompressKey = "CompressTextures";
+
+// The images of the texture extensions cannot be read, but the rest of such a file can.
+constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization |
+                                                     fastgltf::Extensions::KHR_materials_pbrSpecularGlossiness |
+                                                     fastgltf::Extensions::KHR_texture_basisu |
+                                                     fastgltf::Extensions::EXT_texture_webp;
+constexpr const char* SupportedExtensionNames[] = {
+    "KHR_mesh_quantization",
+    "KHR_materials_pbrSpecularGlossiness",
+    "KHR_texture_basisu",
+    "EXT_texture_webp",
+};
 
 PStringView ToView(std::string_view Text)
 {
@@ -461,14 +474,15 @@ private:
 };
 
 // Each name appears once.
-PArray<PString> MakeMeshNames(const fastgltf::Asset& Asset)
+template <typename T>
+PArray<PString> MakeNames(const T& Items, const char* DefaultName)
 {
     PArray<PString> Names;
     PMap<PString, int32> Used;
-    for (size_t Index = 0; Index < Asset.meshes.size(); ++Index)
+    for (size_t Index = 0; Index < Items.size(); ++Index)
     {
-        const auto& SourceName = Asset.meshes[Index].name;
-        PString Name = SourceName.empty() ? PString::Format("Mesh_{}", Index) : PString(ToView(SourceName));
+        const auto& SourceName = Items[Index].name;
+        PString Name = SourceName.empty() ? PString::Format("{}_{}", DefaultName, Index) : PString(ToView(SourceName));
         while (Used.Contains(Name))
         {
             Name += PString::Format("_{}", Index);
@@ -477,6 +491,153 @@ PArray<PString> MakeMeshNames(const fastgltf::Asset& Asset)
         Names.Add(std::move(Name));
     }
     return Names;
+}
+
+// What each image holds, from the slots of the materials that use it.
+PArray<PTextureContent>
+GetImageContents(const fastgltf::Asset& Asset, const PPath& SourceFile, const PArray<PString>& ImageNames)
+{
+    struct PUsage
+    {
+        PTextureContent Content = PTextureContent::Color;
+        bool bUsed = false;
+        bool bConflict = false;
+    };
+    PArray<PUsage> Usages;
+    Usages.SetNum(ImageNames.Num());
+    const auto AddUsage = [&Asset, &Usages](const auto& Info, PTextureContent Content)
+    {
+        // fastgltf checks the index of the texture only for the slots that are not from an extension.
+        if (!Info.has_value() || Info->textureIndex >= Asset.textures.size() ||
+            !Asset.textures[Info->textureIndex].imageIndex.has_value())
+        {
+            return;
+        }
+        PUsage& Usage = Usages[static_cast<int32>(*Asset.textures[Info->textureIndex].imageIndex)];
+        if (!Usage.bUsed)
+        {
+            Usage.Content = Content;
+            Usage.bUsed = true;
+        }
+        Usage.bConflict |= Usage.Content != Content;
+    };
+    for (const fastgltf::Material& Material : Asset.materials)
+    {
+        AddUsage(Material.pbrData.baseColorTexture, PTextureContent::Color);
+        AddUsage(Material.pbrData.metallicRoughnessTexture, PTextureContent::Data);
+        AddUsage(Material.normalTexture, PTextureContent::NormalMap);
+        AddUsage(Material.occlusionTexture, PTextureContent::Data);
+        AddUsage(Material.emissiveTexture, PTextureContent::Color);
+        if (Material.specularGlossiness)
+        {
+            AddUsage(Material.specularGlossiness->diffuseTexture, PTextureContent::Color);
+            AddUsage(Material.specularGlossiness->specularGlossinessTexture, PTextureContent::Color);
+        }
+    }
+
+    PArray<PTextureContent> Contents;
+    for (int32 Index = 0; Index < Usages.Num(); ++Index)
+    {
+        if (Usages[Index].bConflict)
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}, image {}: Materials use it for different things. Using the first one",
+                SourceFile,
+                ImageNames[Index]);
+        }
+        Contents.Add(Usages[Index].Content);
+    }
+    return Contents;
+}
+
+// Empty if the data is not in the file or was not loaded.
+std::span<const std::byte> GetBytes(const fastgltf::DataSource& Source)
+{
+    if (const auto* Array = std::get_if<fastgltf::sources::Array>(&Source))
+    {
+        return {Array->bytes.data(), Array->bytes.size()};
+    }
+    if (const auto* Vector = std::get_if<fastgltf::sources::Vector>(&Source))
+    {
+        return Vector->bytes;
+    }
+    const auto* View = std::get_if<fastgltf::sources::ByteView>(&Source);
+    return View ? View->bytes : std::span<const std::byte>();
+}
+
+// Empty if the buffer has fewer bytes than it declares, which fastgltf does not check.
+std::span<const std::byte> GetImageBytes(const fastgltf::Asset& Asset, const fastgltf::Image& Image)
+{
+    const auto* Source = std::get_if<fastgltf::sources::BufferView>(&Image.data);
+    if (!Source)
+    {
+        return GetBytes(Image.data);
+    }
+    const fastgltf::BufferView& View = Asset.bufferViews[Source->bufferViewIndex];
+    const std::span<const std::byte> Bytes = GetBytes(Asset.buffers[View.bufferIndex].data);
+    if (View.byteOffset > Bytes.size() || View.byteLength > Bytes.size() - View.byteOffset)
+    {
+        return {};
+    }
+    return Bytes.subspan(View.byteOffset, View.byteLength);
+}
+
+// Looks at the bytes, because WIC may also read other types, depending on what Windows has installed.
+bool IsPngOrJpeg(std::span<const std::byte> Bytes)
+{
+    constexpr uint8 Png[] = {0x89, 'P', 'N', 'G'};
+    constexpr uint8 Jpeg[] = {0xFF, 0xD8, 0xFF};
+    return Bytes.size() > sizeof(Png) &&
+           (std::memcmp(Bytes.data(), Png, sizeof(Png)) == 0 || std::memcmp(Bytes.data(), Jpeg, sizeof(Jpeg)) == 0);
+}
+
+// The images inside the file. Skips what it cannot read, with a warning.
+void AddTextures(
+    const fastgltf::Asset& Asset,
+    const PPath& SourceFile,
+    bool bCompress,
+    PJobQueue& JobQueue,
+    PArray<PImportedAsset>& OutAssets)
+{
+    const PArray<PString> Names = MakeNames(Asset.images, "Image");
+    const PArray<PTextureContent> Contents = GetImageContents(Asset, SourceFile, Names);
+    for (int32 Index = 0; Index < Names.Num(); ++Index)
+    {
+        const fastgltf::Image& Image = Asset.images[static_cast<size_t>(Index)];
+        if (std::holds_alternative<fastgltf::sources::URI>(Image.data))
+        {
+            continue;
+        }
+        const PString LogName = PString::Format("{}, image {}", SourceFile, Names[Index]);
+        const std::span<const std::byte> Bytes = GetImageBytes(Asset, Image);
+        if (!IsPngOrJpeg(Bytes))
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped, because it is not a PNG or a JPEG", LogName);
+            continue;
+        }
+        const PResult<PTextureData> Texture = PTextureCompiler::Compile(
+            reinterpret_cast<const uint8*>(Bytes.data()),
+            Bytes.size(),
+            PImageFileType::Wic,
+            Contents[Index],
+            bCompress,
+            LogName,
+            JobQueue);
+        if (!Texture.IsOk())
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped. {}", LogName, Texture.GetError());
+            continue;
+        }
+
+        PImportedAsset Imported;
+        Imported.Type = PTextureData::TypeName;
+        Imported.Name = Names[Index];
+        Imported.CacheExtension = PTextureData::CacheExtension;
+        Imported.Bytes = Texture.GetValue().Serialize();
+        OutAssets.Add(std::move(Imported));
+    }
 }
 
 fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
@@ -578,6 +739,10 @@ PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString
 }
 }
 
+PGltfImporter::PGltfImporter(PJobQueue& InJobQueue) : JobQueue(InJobQueue)
+{
+}
+
 PName PGltfImporter::GetName() const
 {
     return "Gltf";
@@ -585,7 +750,9 @@ PName PGltfImporter::GetName() const
 
 int32 PGltfImporter::GetVersion() const
 {
-    return (Version << 16) | static_cast<int32>((PModelData::FormatVersion << 8) | PMeshData::FormatVersion);
+    constexpr uint32 Formats = (PTextureData::FormatVersion << 16) | (PModelData::FormatVersion << 8) |
+                               PMeshData::FormatVersion;
+    return (Version << 24) | static_cast<int32>(Formats);
 }
 
 PArray<PString> PGltfImporter::GetExtensions() const
@@ -593,8 +760,19 @@ PArray<PString> PGltfImporter::GetExtensions() const
     return {".glb", ".gltf"};
 }
 
-PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue&) const
+PJsonValue PGltfImporter::MakeDefaultSettings(const PPath&) const
 {
+    PJsonValue Settings = PJsonValue::MakeObject();
+    Settings.Set(CompressKey, true);
+    return Settings;
+}
+
+PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings) const
+{
+    if (!Settings[CompressKey].IsBool())
+    {
+        return PError{PString::Format("\"{}\" must be true or false", CompressKey)};
+    }
     const PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(SourceFile);
     if (!Bytes.IsOk())
     {
@@ -647,7 +825,7 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
 
     PImportResult Result;
     Result.Dependencies = std::move(Buffers.Files);
-    const PArray<PString> Names = MakeMeshNames(Asset);
+    const PArray<PString> Names = MakeNames(Asset.meshes, "Mesh");
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const PString LogName = PString::Format("{}, mesh {}", SourceFile, Names[Index]);
@@ -684,5 +862,7 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Imported.Bytes = Model.GetValue().Serialize();
         Result.Assets.Add(std::move(Imported));
     }
+
+    AddTextures(Asset, SourceFile, Settings[CompressKey].GetBool(), JobQueue, Result.Assets);
     return Result;
 }

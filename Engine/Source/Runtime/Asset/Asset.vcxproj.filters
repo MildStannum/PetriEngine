@@ -36,6 +36,9 @@
     <ClCompile Include="Private\ModelData.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\TextureCompiler.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\TextureConvert.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -48,6 +51,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\AssetCacheFile.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\TextureCompiler.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\TextureConvert.h">
