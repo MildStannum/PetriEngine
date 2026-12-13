@@ -94,6 +94,9 @@ public:
     // Of the last Extract().
     int32 GetObjectCount() const;
 
+    // Whose object each ObjectIndex of MeshPass.hlsl is. Of the last Extract(), so it can change every frame.
+    const PArray<PEntityHandle>& GetObjectEntities() const;
+
     // Of the last Extract(), without the ambient lights. The directional lights come first in the buffer.
     int32 GetLightCount() const;
     int32 GetDirectionalLightCount() const;
@@ -275,6 +278,9 @@ private:
 
     // The render scene.
     PArray<PObjectData> ObjectData;
+
+    // Whose object each one is.
+    PArray<PEntityHandle> ObjectEntities;
     PArray<PRenderDraw> Draws;
 
     // Of the Extract() before the last one.
@@ -306,6 +312,9 @@ private:
 
     // Kept to reuse their memory.
     PArray<uint8> MaterialBytes;
+
+    // For PMeshDrawArgs::Entities. Whether Draw() draws each object.
+    PArray<uint8> DrawnObjects;
 
     // What Draw() draws, in this order. The lower 32 bits are an index into Draws.
     PArray<uint64> DrawKeys;

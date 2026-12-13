@@ -203,6 +203,19 @@ PRenderGraphPass& PRenderGraphPass::ReadWrite(PName TextureName)
     return *this;
 }
 
+PRenderGraphPass& PRenderGraphPass::AlwaysRun()
+{
+    bAlwaysRun = true;
+    return *this;
+}
+
+PRenderGraphPass& PRenderGraphPass::SetBlend(const PBlendDesc& InBlend)
+{
+    PE_ASSERT(Type == PRenderGraphPassType::Fullscreen);
+    Blend = InBlend;
+    return *this;
+}
+
 void PRenderGraphPass::Execute(PFunction<void(PRenderGraphContext&)> InFunction)
 {
     PE_ASSERT(InFunction && !Function);
@@ -456,7 +469,8 @@ void PRenderGraph::AddDebugViewPass(const PRenderGraphPass& Pass)
         DebugViewInfo.Result = PDebugViewResult::NotRun;
         return;
     }
-    if (Textures[*TextureIndices.Find(View.TextureName)].bImported)
+    const PGraphTexture& Viewed = Textures[*TextureIndices.Find(View.TextureName)];
+    if (Viewed.bImported || Viewed.Desc.Format == PPixelFormat::R32Uint)
     {
         DebugViewInfo.Result = PDebugViewResult::Imported;
         return;
@@ -528,7 +542,7 @@ void PRenderGraph::RunExtension(const PRenderExtensions::PExtension& Extension, 
 
 bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
 {
-    if (Pass.Writes.IsEmpty())
+    if (Pass.Writes.IsEmpty() && !(Pass.bAlwaysRun && Pass.Type == PRenderGraphPassType::Compute))
     {
         if (Pool.MarkReported(Pass.Name, PName()))
         {
@@ -659,6 +673,7 @@ bool PRenderGraph::FindPipeline(PRenderGraphPass& Pass)
             Key.ColorFormats[Index] = GetTextureDesc(Pass.Writes[Index].Name).Format;
         }
         Key.CullMode = PCullMode::None;
+        Key.Blend = Pass.Blend;
         Pass.GraphicsPipeline = Pool.PipelineCache.GetCurrentPipeline(Key);
         return Pass.GraphicsPipeline.IsValid();
     }
@@ -765,6 +780,7 @@ void PRenderGraph::FindUsedPasses()
         {
             continue;
         }
+        Pass.bUsed = Pass.bAlwaysRun;
         for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
         {
             Pass.bUsed |= Textures[Write.TextureIndex].bImported || Needed[Write.TextureIndex] != 0;

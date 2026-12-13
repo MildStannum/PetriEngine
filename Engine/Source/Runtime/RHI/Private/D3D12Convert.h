@@ -43,6 +43,8 @@ public:
                 return DXGI_FORMAT_R16G16B16A16_FLOAT;
             case PPixelFormat::R32Float:
                 return DXGI_FORMAT_R32_FLOAT;
+            case PPixelFormat::R32Uint:
+                return DXGI_FORMAT_R32_UINT;
             case PPixelFormat::D32Float:
                 return DXGI_FORMAT_D32_FLOAT;
             case PPixelFormat::BC5Unorm:

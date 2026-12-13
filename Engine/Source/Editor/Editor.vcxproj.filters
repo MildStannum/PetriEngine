@@ -33,6 +33,18 @@
     <ClCompile Include="Private\SceneFileMenu.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\SelectionOutline.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\TransformGizmo.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\ViewportPanel.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\ViewportPicker.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\DetailsPanel.h">
@@ -51,6 +63,18 @@
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\SceneFileMenu.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\SelectionOutline.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\TransformGizmo.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\ViewportPanel.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\ViewportPicker.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Public\Editor\EditorApplication.h">

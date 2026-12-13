@@ -45,6 +45,9 @@ public:
     // be a depth target. Also sets the viewport and the scissor rectangle to the size of the targets.
     void SetRenderTargets(const PTextureHandle* Colors, int32 ColorCount, PTextureHandle Depth = PTextureHandle());
 
+    // Only the pixels in the rectangle are drawn, until the targets are set again. Call it after SetRenderTargets().
+    void SetScissor(int32 X, int32 Y, int32 Width, int32 Height);
+
     // Writes values as they are, without the sRGB conversion of the format. For UI colors that are already sRGB.
     // Only back buffers support it. Also sets the viewport and the scissor rectangle.
     void SetRawRenderTarget(PTextureHandle Color);
@@ -55,6 +58,9 @@ public:
 
     // Copies Data, so it may be freed right after the call. Upload before the commands of this frame use the buffer.
     void UploadBuffer(PBufferHandle Buffer, uint64 Offset, const void* Data, uint64 Size);
+
+    // Waits for earlier writes to Source, also the ones of shaders. The sizes are in bytes.
+    void CopyBuffer(PBufferHandle Dest, uint64 DestOffset, PBufferHandle Source, uint64 SourceOffset, uint64 Size);
 
     // Data holds the whole mip with RowPitch bytes per row. Leaves the texture in the CopyDest state.
     void UploadTexture(PTextureHandle Texture, int32 Mip, const void* Data, int32 RowPitch);

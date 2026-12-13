@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Containers/Array.h"
 #include "Core/Containers/Handle.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
@@ -7,6 +8,7 @@
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Name.h"
 #include "RHI/Pipeline.h"
+#include "Scene/Entity.h"
 
 // Blend modes of materials.
 enum class PMeshPassMaterials : uint8
@@ -62,6 +64,9 @@ struct PMeshDrawArgs
     static constexpr int32 PassConstantCount = 3;
 
     PMeshPassHandle Pass;
+
+    // Only these entities are drawn, without their descendants. All if it is empty.
+    PArray<PEntityHandle> Entities;
 
     // The objects whose bounds have their center the farthest from ViewOrigin come first.
     bool bSortBackToFront = false;

@@ -35,6 +35,7 @@ class PShaderParameters;
 class PShaderWatcher;
 class PSwapChain;
 class PWindow;
+struct PCameraComponent;
 
 struct PEngineDesc
 {
@@ -141,6 +142,10 @@ public:
     // Of the last frame that was drawn.
     const PViewConstants& GetViewConstants() const;
 
+    // Of the view camera as it is now, without the jitter. The size is of the targets. Only the size is set without a
+    // camera.
+    PViewConstants MakeViewConstants(int32 Width, int32 Height) const;
+
 private:
     void RunFrames();
     void NotifyResize();
@@ -153,6 +158,9 @@ private:
     // The texture that the frame ends in.
     PTextureHandle GetOutputTexture() const;
     void BuildRenderGraph(PRenderGraph& Graph);
+
+    // nullptr without one.
+    const PCameraComponent* FindViewCamera() const;
 
     // Width and Height are of the scene textures.
     void UpdateViewConstants(int32 Width, int32 Height);

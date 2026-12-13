@@ -438,6 +438,31 @@ const PViewConstants& PEngine::GetViewConstants() const
     return ViewConstants;
 }
 
+PViewConstants PEngine::MakeViewConstants(int32 Width, int32 Height) const
+{
+    PViewConstants Constants;
+    Constants.ViewSize = {static_cast<float>(Width), static_cast<float>(Height)};
+    Constants.InverseViewSize = PVector2::One / Constants.ViewSize;
+    const PCameraComponent* Camera = FindViewCamera();
+    if (!Camera)
+    {
+        return Constants;
+    }
+
+    // The values can come from a file or an editor, and MakePerspective() only takes these.
+    constexpr float MinVerticalFov = 0.01f;
+    constexpr float MinNearPlane = 0.01f;
+    const float VerticalFov = PMath::Clamp(Camera->VerticalFov, MinVerticalFov, PMath::Pi - MinVerticalFov);
+    const float NearPlane = PMath::Max(Camera->NearPlane, MinNearPlane);
+    const float AspectRatio = Constants.ViewSize.X / Constants.ViewSize.Y;
+    return PViewConstants::Make(
+        Scene->GetWorldMatrix(ViewCamera),
+        PMatrix::MakePerspective(VerticalFov, AspectRatio, NearPlane),
+        Constants.ViewSize,
+        NearPlane,
+        GetExposure(Camera->Ev100));
+}
+
 void PEngine::RunFrames()
 {
     OutputWidth = SwapChain->GetWidth();
@@ -648,36 +673,20 @@ void PEngine::BuildRenderGraph(PRenderGraph& Graph)
             });
 }
 
+const PCameraComponent* PEngine::FindViewCamera() const
+{
+    return Scene->IsAlive(ViewCamera) ? std::as_const(*Scene).FindComponent<PCameraComponent>(ViewCamera) : nullptr;
+}
+
 void PEngine::UpdateViewConstants(int32 Width, int32 Height)
 {
     const PVector2 LastJitter = ViewConstants.Jitter;
-    ViewConstants = PViewConstants();
-    ViewConstants.ViewSize = {static_cast<float>(Width), static_cast<float>(Height)};
-    ViewConstants.InverseViewSize = PVector2::One / ViewConstants.ViewSize;
-
-    const PCameraComponent* Camera = nullptr;
-    if (Scene->IsAlive(ViewCamera))
-    {
-        Camera = Scene->FindComponent<PCameraComponent>(ViewCamera);
-    }
-    if (!Camera)
+    ViewConstants = MakeViewConstants(Width, Height);
+    if (!FindViewCamera())
     {
         bHasLastView = false;
         return;
     }
-
-    // The values can come from a file or an editor, and MakePerspective() only takes these.
-    constexpr float MinVerticalFov = 0.01f;
-    constexpr float MinNearPlane = 0.01f;
-    const float VerticalFov = PMath::Clamp(Camera->VerticalFov, MinVerticalFov, PMath::Pi - MinVerticalFov);
-    const float NearPlane = PMath::Max(Camera->NearPlane, MinNearPlane);
-    const float AspectRatio = ViewConstants.ViewSize.X / ViewConstants.ViewSize.Y;
-    ViewConstants = PViewConstants::Make(
-        Scene->GetWorldMatrix(ViewCamera),
-        PMatrix::MakePerspective(VerticalFov, AspectRatio, NearPlane),
-        ViewConstants.ViewSize,
-        NearPlane,
-        GetExposure(Camera->Ev100));
 
     const PMatrix WorldToClip = ViewConstants.WorldToClip;
     ViewConstants.AddJitter(ViewJitter);

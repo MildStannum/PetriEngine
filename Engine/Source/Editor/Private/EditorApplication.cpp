@@ -7,13 +7,12 @@
 #include "Launch/Engine.h"
 #include "OutlinerPanel.h"
 #include "SceneFileMenu.h"
+#include "ViewportPanel.h"
 
 #include <imgui.h>
 
 // For ImHashStr() and DockBuilder only.
 #include <imgui_internal.h>
-
-#include <algorithm>
 
 // What the panels share, and the panels.
 struct PEditorState
@@ -23,14 +22,13 @@ struct PEditorState
     PSceneFileMenu SceneFileMenu;
     POutlinerPanel Outliner;
     PDetailsPanel Details;
+    PViewportPanel Viewport;
     bool bShowOutliner = true;
     bool bShowDetails = true;
 };
 
 namespace
 {
-constexpr const char* ViewportTitle = "Viewport";
-
 void BuildDefaultLayout(ImGuiID DockSpace)
 {
     constexpr float LeftRatio = 0.28f;
@@ -50,34 +48,8 @@ void BuildDefaultLayout(ImGuiID DockSpace)
     ImGui::DockBuilderDockWindow("Engine", Left);
     ImGui::DockBuilderDockWindow(POutlinerPanel::Title, Outliner);
     ImGui::DockBuilderDockWindow(PDetailsPanel::Title, Details);
-    ImGui::DockBuilderDockWindow(ViewportTitle, Center);
+    ImGui::DockBuilderDockWindow(PViewportPanel::Title, Center);
     ImGui::DockBuilderFinish(DockSpace);
-}
-
-void DrawViewport(PEngine& Engine)
-{
-    const ImVec2 WorkSize = ImGui::GetMainViewport()->WorkSize;
-    ImGui::SetNextWindowSize(ImVec2(WorkSize.x * 0.5f, WorkSize.y * 0.5f), ImGuiCond_FirstUseEver);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    const bool bVisible = ImGui::Begin(
-        ViewportTitle, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleVar();
-
-    bool bHovered = false;
-    if (bVisible)
-    {
-        // One texel for each pixel.
-        const ImVec2 Available = ImGui::GetContentRegionAvail();
-        const int32 Width = std::max(static_cast<int32>(Available.x), 1);
-        const int32 Height = std::max(static_cast<int32>(Available.y), 1);
-        Engine.SetViewportSize(Width, Height);
-        ImGui::Image(
-            Engine.GetGui().GetTextureId(Engine.GetViewportTexture()),
-            ImVec2(static_cast<float>(Width), static_cast<float>(Height)));
-        bHovered = ImGui::IsItemHovered();
-    }
-    Engine.SetViewportHovered(bHovered);
-    ImGui::End();
 }
 }
 
@@ -94,11 +66,19 @@ PResult<void> PEditorApplication::Initialize(PEngine& Engine)
     // Not the file of a run without the editor, which would undock the windows.
     Engine.GetGui().SetLayoutFile("Editor.ini");
     State->SceneFileMenu.Initialize(Engine);
-    return Project.Initialize(Engine);
+
+    // After the project, so that the passes of the editor come last.
+    const PResult<void> Initialized = Project.Initialize(Engine);
+    if (Initialized.IsOk())
+    {
+        State->Viewport.Initialize(Engine, State->Selection);
+    }
+    return Initialized;
 }
 
 void PEditorApplication::Shutdown(PEngine& Engine)
 {
+    State->Viewport.Shutdown(Engine);
     Engine.SetViewportSize(0, 0);
     Project.Shutdown(Engine);
 }
@@ -136,7 +116,7 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     {
         State->Details.Draw(Engine, ShownSelection, State->Actions, State->bShowDetails);
     }
-    DrawViewport(Engine);
+    State->Viewport.Draw(Engine, State->Selection, State->Actions);
 }
 
 void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)

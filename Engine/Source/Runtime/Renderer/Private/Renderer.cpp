@@ -185,6 +185,7 @@ void PRenderer::Extract(const PScene& Scene)
     ++ExtractNumber;
     std::swap(ObjectData, PrevObjectData);
     ObjectData.Clear();
+    ObjectEntities.Clear();
     Draws.Clear();
     for (const PMaterialAssetHandle Material : UsedMaterials)
     {
@@ -332,6 +333,11 @@ int32 PRenderer::GetObjectCount() const
     return ObjectData.Num();
 }
 
+const PArray<PEntityHandle>& PRenderer::GetObjectEntities() const
+{
+    return ObjectEntities;
+}
+
 int32 PRenderer::GetLightCount() const
 {
     return LightData.Num();
@@ -405,6 +411,7 @@ int32 PRenderer::AddObject(PEntityHandle Entity, const PMatrix& ObjectToWorld)
         Object.PrevObjectToWorld = PrevObjectData[Record.ObjectIndex].ObjectToWorld;
     }
     Record = {Entity, ObjectData.Add(Object), ExtractNumber};
+    ObjectEntities.Add(Entity);
     return Record.ObjectIndex;
 }
 
@@ -757,10 +764,22 @@ void PRenderer::FindDraws(const PMeshDrawArgs& Args)
 {
     const PMeshPassMaterials DrawnMaterials = MeshPasses[static_cast<int32>(Args.Pass.Index)].Desc.Materials;
     DrawKeys.Clear();
+    DrawnObjects.Clear();
+    DrawnObjects.SetNum(ObjectData.Num());
+    for (const PEntityHandle Entity : Args.Entities)
+    {
+        const int32 RecordIndex = static_cast<int32>(Entity.Index);
+        if (RecordIndex < ObjectRecords.Num() && ObjectRecords[RecordIndex].Entity == Entity &&
+            ObjectRecords[RecordIndex].ExtractNumber == ExtractNumber)
+        {
+            DrawnObjects[ObjectRecords[RecordIndex].ObjectIndex] = 1;
+        }
+    }
     for (int32 Index = 0; Index < Draws.Num(); ++Index)
     {
         const PRenderDraw& Draw = Draws[Index];
-        if (!PEnumFlags::HasAny(DrawnMaterials, Draw.BlendMode))
+        if (!PEnumFlags::HasAny(DrawnMaterials, Draw.BlendMode) ||
+            (!Args.Entities.IsEmpty() && DrawnObjects[Draw.ObjectIndex] == 0))
         {
             continue;
         }

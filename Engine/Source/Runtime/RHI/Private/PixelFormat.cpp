@@ -28,6 +28,8 @@ PPixelFormatInfo PPixelFormatInfo::Get(PPixelFormat Format)
             return {"R16G16B16A16Float", 1, 8};
         case PPixelFormat::R32Float:
             return {"R32Float", 1, 4};
+        case PPixelFormat::R32Uint:
+            return {"R32Uint", 1, 4};
         case PPixelFormat::D32Float:
             return {"D32Float", 1, 4};
         case PPixelFormat::BC5Unorm:

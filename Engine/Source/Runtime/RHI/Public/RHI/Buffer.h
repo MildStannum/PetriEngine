@@ -33,6 +33,11 @@ struct PBufferDesc
     // Stays mapped in memory the CPU writes directly. The caller must not overwrite data the GPU still reads.
     // PCommandList::UploadBuffer() and UnorderedAccess are not available.
     bool bCpuWritable = false;
+
+    // Stays mapped in memory the CPU reads. Only PCommandList::CopyBuffer() writes to it, so it must have no usage. The
+    // data is there when the GPU finished the frame of the copy: in PApplication::Update(), after
+    // PDevice::FrameCount + 1 frames.
+    bool bCpuReadable = false;
 };
 
 // Created and destroyed by PDevice.
@@ -49,7 +54,8 @@ public:
 
     uint64 GetGpuAddress() const;
 
-    // Write only, because reading this memory is slow. Returns nullptr unless the buffer is bCpuWritable.
+    // Write only if the buffer is bCpuWritable, because reading that memory is slow. Read only if it is bCpuReadable.
+    // nullptr for other buffers.
     void* GetMappedData() const;
 
     ID3D12Resource* GetNative() const;

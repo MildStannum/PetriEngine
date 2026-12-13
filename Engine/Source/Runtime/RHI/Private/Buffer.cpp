@@ -21,6 +21,10 @@ PBuffer::PBuffer(PComPtr<ID3D12Resource> InResource, const PBufferDesc& InDesc, 
         const D3D12_RANGE ReadRange = {0, 0};
         PE_CHECK_HR(Resource->Map(0, &ReadRange, &MappedData));
     }
+    else if (Desc.bCpuReadable)
+    {
+        PE_CHECK_HR(Resource->Map(0, nullptr, &MappedData));
+    }
 }
 
 const PBufferDesc& PBuffer::GetDesc() const

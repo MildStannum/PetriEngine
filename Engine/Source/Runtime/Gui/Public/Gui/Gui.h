@@ -29,7 +29,7 @@ public:
     // Keeps the layout in this file of the Saved directory instead of ImGui.ini. Call it before the first BeginFrame().
     void SetLayoutFile(PStringView FileName);
 
-    // ImGui functions can be called from here until Render(), on the thread that runs the frames.
+    // ImGui and ImGuizmo functions can be called from here until Render(), on the thread that runs the frames.
     // Skip both calls while the window is minimized.
     void BeginFrame();
 

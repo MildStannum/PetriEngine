@@ -135,6 +135,13 @@ public:
     // Compute passes only. The pass reads and writes the texture in place.
     PRenderGraphPass& ReadWrite(PName TextureName);
 
+    // The pass runs even if no texture it writes is used, and it needs no Write(). For results outside of the graph,
+    // such as a buffer.
+    PRenderGraphPass& AlwaysRun();
+
+    // Fullscreen passes only. How the output of the shader is mixed with the targets. Replaces them without a call.
+    PRenderGraphPass& SetBlend(const PBlendDesc& InBlend);
+
     // Call it once, last, and before the next pass is added. The passes that replace or follow this one are added here.
     // Function runs inside PRenderGraph::Execute() if the pass is used.
     void Execute(PFunction<void(PRenderGraphContext&)> InFunction);
@@ -176,6 +183,8 @@ private:
     // Only the one for the type of the pass, and not for raster passes.
     PPipelineHandle GraphicsPipeline;
     PComputePipelineHandle ComputePipeline;
+    PBlendDesc Blend;
+    bool bAlwaysRun = false;
     bool bSkipped = false;
     bool bUsed = false;
     bool bReplaced = false;

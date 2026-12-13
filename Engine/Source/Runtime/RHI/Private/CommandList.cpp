@@ -17,6 +17,10 @@ constexpr PBarrierState BufferReadState = {
     D3D12_BARRIER_ACCESS_VERTEX_BUFFER | D3D12_BARRIER_ACCESS_INDEX_BUFFER | D3D12_BARRIER_ACCESS_CONSTANT_BUFFER |
         D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
 
+// Whatever else uses the buffer.
+constexpr PBarrierState BufferAnyState = {D3D12_BARRIER_SYNC_ALL, D3D12_BARRIER_ACCESS_COMMON};
+constexpr PBarrierState BufferCopySourceState = {D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE};
+
 void TransitionTexture(
     ID3D12GraphicsCommandList7* List, ID3D12Resource* Texture, const PBarrierState& Before, const PBarrierState& After)
 {
@@ -192,6 +196,12 @@ void PCommandList::SetRenderTargets(const PTextureHandle* Colors, int32 ColorCou
     SetViewport(Desc.Width, Desc.Height);
 }
 
+void PCommandList::SetScissor(int32 X, int32 Y, int32 Width, int32 Height)
+{
+    const D3D12_RECT Scissor = {X, Y, X + Width, Y + Height};
+    List->RSSetScissorRects(1, &Scissor);
+}
+
 void PCommandList::SetRawRenderTarget(PTextureHandle Color)
 {
     const PTexture& Target = Device.GetTexture(Color);
@@ -228,6 +238,22 @@ void PCommandList::UploadBuffer(PBufferHandle Buffer, uint64 Offset, const void*
     List->CopyBufferRegion(Target.GetNative(), Offset, Allocation.Resource, Allocation.Offset, Size);
     TransitionBuffer(List.Get(), Target.GetNative(), BufferCopyState, BufferReadState);
     Target.LastUploadFrame = Device.FrameNumber;
+}
+
+void PCommandList::CopyBuffer(
+    PBufferHandle Dest, uint64 DestOffset, PBufferHandle Source, uint64 SourceOffset, uint64 Size)
+{
+    const PBuffer& Target = Device.GetBuffer(Dest);
+    const PBuffer& Origin = Device.GetBuffer(Source);
+    PE_ASSERT(Dest != Source && !Target.Desc.bCpuWritable && !Origin.Desc.bCpuReadable);
+    PE_ASSERT(DestOffset <= Target.Desc.Size && Size <= Target.Desc.Size - DestOffset);
+    PE_ASSERT(SourceOffset <= Origin.Desc.Size && Size <= Origin.Desc.Size - SourceOffset);
+
+    TransitionBuffer(List.Get(), Origin.GetNative(), BufferAnyState, BufferCopySourceState);
+    TransitionBuffer(List.Get(), Target.GetNative(), BufferAnyState, BufferCopyState);
+    List->CopyBufferRegion(Target.GetNative(), DestOffset, Origin.GetNative(), SourceOffset, Size);
+    TransitionBuffer(List.Get(), Origin.GetNative(), BufferCopySourceState, BufferAnyState);
+    TransitionBuffer(List.Get(), Target.GetNative(), BufferCopyState, BufferAnyState);
 }
 
 void PCommandList::UploadTexture(PTextureHandle Texture, int32 Mip, const void* Data, int32 RowPitch)

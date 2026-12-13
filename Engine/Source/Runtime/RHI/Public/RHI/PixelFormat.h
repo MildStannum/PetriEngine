@@ -18,6 +18,7 @@ enum class PPixelFormat : uint8
     R16G16Float,
     R16G16B16A16Float,
     R32Float,
+    R32Uint,
     D32Float,
 
     // Two channels.

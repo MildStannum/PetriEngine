@@ -1248,6 +1248,11 @@ PBuffer PDevice::MakeBuffer(const PBufferDesc& Desc, PStringView Name)
 
     D3D12_HEAP_PROPERTIES HeapProperties = {};
     HeapProperties.Type = Desc.bCpuWritable ? D3D12_HEAP_TYPE_UPLOAD : D3D12_HEAP_TYPE_DEFAULT;
+    if (Desc.bCpuReadable)
+    {
+        PE_ASSERT(!Desc.bCpuWritable && Desc.Usage == PBufferUsage::None);
+        HeapProperties.Type = D3D12_HEAP_TYPE_READBACK;
+    }
     PComPtr<ID3D12Resource> Resource;
     PE_CHECK_HR(Device->CreateCommittedResource3(
         &HeapProperties,

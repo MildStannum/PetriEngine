@@ -14,6 +14,9 @@
 #include <imgui.h>
 #include <Windows.h>
 
+// After imgui.h, which it needs.
+#include <ImGuizmo.h>
+
 #include <imm.h>
 
 #include <utility>
@@ -141,6 +144,7 @@ void PGui::BeginFrame()
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+    ImGuizmo::BeginFrame();
 }
 
 void PGui::Render(PCommandList& CommandList, PTextureHandle Target)

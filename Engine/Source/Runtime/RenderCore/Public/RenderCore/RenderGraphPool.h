@@ -85,7 +85,7 @@ enum class PDebugViewResult : uint8
     // The pass does not write a texture with the name.
     NoTexture,
 
-    // The texture was imported.
+    // The texture was imported or holds integers.
     Imported,
 
     // The pass or the pass of the view did not run.
