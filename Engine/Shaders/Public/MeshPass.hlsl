@@ -43,7 +43,8 @@ cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
 
 struct PMeshVertexOutput
 {
-    float4 Position : SV_Position;
+    // Passes can compare depth for equality, so all vertex shaders must compute the same bits.
+    precise float4 Position : SV_Position;
     float3 WorldPosition : POSITION;
     float3 WorldNormal : NORMAL;
     float4 WorldTangent : TANGENT;
