@@ -19,6 +19,9 @@ struct PShadingInput
     // In world space, normalized. The normal to shade with.
     float3 Normal;
 
+    // In world space, normalized. The one of the vertices, without the normal map.
+    float3 GeometricNormal;
+
     // In world space, normalized. The normal of the coat.
     float3 CoatNormal;
 

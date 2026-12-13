@@ -141,6 +141,7 @@ PMeshSurface GetMeshSurface(PMeshPixelInput Input)
     Output.Surface = Surface;
     Output.ShadingInput.WorldPosition = Input.WorldPosition;
     Output.ShadingInput.Normal = TangentToWorld(Surface.Normal, Input.WorldNormal, Input.WorldTangent) * Facing;
+    Output.ShadingInput.GeometricNormal = SurfaceInput.WorldNormal;
     Output.ShadingInput.CoatNormal = TangentToWorld(Surface.CoatNormal, Input.WorldNormal, Input.WorldTangent) * Facing;
     Output.ShadingInput.ViewDirection = normalize(View.CameraPosition - Input.WorldPosition);
     Output.ShadingInput.PixelPosition = Input.Position.xy;
