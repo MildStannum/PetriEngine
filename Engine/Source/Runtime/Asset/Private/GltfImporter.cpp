@@ -208,8 +208,9 @@ public:
         {
             if (IsUsable(Primitive))
             {
-                bHasTangents |= FindAttribute(Asset, Primitive, "TANGENT") != nullptr;
-                bHasTexCoords |= FindAttribute(Asset, Primitive, "TEXCOORD_0") != nullptr;
+                const bool bTexCoords = FindAttribute(Asset, Primitive, "TEXCOORD_0") != nullptr;
+                bHasTangents |= bTexCoords || FindAttribute(Asset, Primitive, "TANGENT") != nullptr;
+                bHasTexCoords |= bTexCoords;
                 bHasColors |= FindAttribute(Asset, Primitive, "COLOR_0") != nullptr;
             }
         }
@@ -267,6 +268,10 @@ private:
         if (!FindAttribute(Asset, Primitive, "NORMAL"))
         {
             ComputeNormals(FirstVertex, FirstIndex);
+        }
+        if (!FindAttribute(Asset, Primitive, "TANGENT") && FindAttribute(Asset, Primitive, "TEXCOORD_0"))
+        {
+            Mesh.ComputeTangents(FirstVertex, FirstIndex);
         }
 
         PMeshSection Section;

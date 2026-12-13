@@ -5,6 +5,7 @@
 #include "MeshVertex.hlsl"
 #include "ObjectData.hlsl"
 #include "ShadingModel.hlsl"
+#include "TangentSpace.hlsl"
 #include "ViewConstants.hlsl"
 
 cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
@@ -21,6 +22,7 @@ struct PVertexOutput
     float4 Position : SV_Position;
     float3 WorldPosition : POSITION;
     float3 WorldNormal : NORMAL;
+    float4 WorldTangent : TANGENT;
     float2 TexCoord : TEXCOORD0;
     float4 Color : COLOR0;
 };
@@ -33,7 +35,8 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
     PVertexOutput Output;
     Output.Position = mul(WorldPosition, View.WorldToClip);
     Output.WorldPosition = WorldPosition.xyz;
-    Output.WorldNormal = mul(Vertex.Normal, (float3x3)Object.NormalToWorld);
+    Output.WorldNormal = normalize(mul(Vertex.Normal, (float3x3)Object.NormalToWorld));
+    Output.WorldTangent = TransformTangent(Vertex.Tangent, Object.ObjectToWorld);
     Output.TexCoord = Vertex.TexCoord;
     Output.Color = Vertex.Color;
     return Output;
@@ -62,7 +65,7 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
 #else
     PShadingInput ShadingInput;
     ShadingInput.WorldPosition = Input.WorldPosition;
-    ShadingInput.Normal = SurfaceInput.WorldNormal;
+    ShadingInput.Normal = TangentToWorld(Surface.Normal, Input.WorldNormal, Input.WorldTangent);
     ShadingInput.ViewDirection = normalize(View.CameraPosition - Input.WorldPosition);
     ShadingInput.PixelPosition = Input.Position.xy;
 

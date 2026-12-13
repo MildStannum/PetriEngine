@@ -22,7 +22,7 @@ struct PMeshSection
 // A mesh in the units and axes of the engine. What an importer makes and the cache keeps.
 struct PMeshData
 {
-    static constexpr uint32 FormatVersion = 2;
+    static constexpr uint32 FormatVersion = 3;
     static constexpr const char* CacheExtension = ".pmesh";
     inline static const PName TypeName = "Mesh";
 
@@ -45,6 +45,10 @@ struct PMeshData
     PArray<PMeshSection> Sections;
     PVector3 BoundsMin;
     PVector3 BoundsMax;
+
+    // Makes the tangents for normal maps with MikkTSpace, for the vertices and triangles from these to the end. Adds
+    // copies of vertices that need more than one tangent. Does nothing without texture coordinates.
+    void ComputeTangents(int32 FirstVertex = 0, int32 FirstIndex = 0);
 
     // The file of the cache: a header with the type, FormatVersion and a checksum, then the arrays.
     PArray<uint8> Serialize() const;

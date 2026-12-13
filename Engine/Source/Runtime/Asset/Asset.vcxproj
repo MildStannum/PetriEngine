@@ -22,7 +22,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\ThirdParty\DirectXTex;$(PetriEngineDir)Engine\Source\ThirdParty\fastgltf\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Public;$(ProjectDir)Private;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\ThirdParty\DirectXTex;$(PetriEngineDir)Engine\Source\ThirdParty\fastgltf\include;$(PetriEngineDir)Engine\Source\ThirdParty\MikkTSpace;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -40,6 +40,7 @@
     <ClCompile Include="Private\MaterialImporter.cpp" />
     <ClCompile Include="Private\MeshAsset.cpp" />
     <ClCompile Include="Private\MeshData.cpp" />
+    <ClCompile Include="Private\MeshTangents.cpp" />
     <ClCompile Include="Private\ModelData.cpp" />
     <ClCompile Include="Private\TextureCompiler.cpp" />
     <ClCompile Include="Private\TextureConvert.cpp" />
@@ -83,6 +84,9 @@
     </ProjectReference>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\fastgltf\fastgltf.vcxproj">
       <Project>{28D937F3-CB9A-570C-BB10-98C098BABAA7}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\ThirdParty\MikkTSpace\MikkTSpace.vcxproj">
+      <Project>{5C1E7A93-24BD-4F06-9A78-D3E0B16F8C42}</Project>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

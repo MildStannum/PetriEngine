@@ -54,6 +54,9 @@
     <ClCompile Include="Private\MeshData.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\MeshTangents.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\ModelData.cpp">
       <Filter>Private</Filter>
     </ClCompile>

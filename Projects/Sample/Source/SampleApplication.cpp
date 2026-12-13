@@ -35,6 +35,9 @@ namespace
 // Used instead of the checker made by code if the project has it.
 constexpr const char* CheckerPath = "/Project/Content/Checker.png:Texture/Checker";
 
+// The normal map of the gold box, if the project has it.
+constexpr const char* BumpPath = "/Project/Content/Bump.png:Texture/Bump";
+
 constexpr PLogCategory LogSample{"LogSample"};
 
 constexpr const char* TriangleName = "Triangle";
@@ -165,6 +168,7 @@ void CreateBox(PEngine& Engine)
     Data.Sections = {{"Sides", {}, 0, 24}, {"Caps", {}, 24, 12}};
     Data.BoundsMin = {-Extent, -Extent, -Extent};
     Data.BoundsMax = {Extent, Extent, Extent};
+    Data.ComputeTangents();
 
     PAssetInfo Info;
     Info.Guid = BoxMesh;
@@ -322,11 +326,13 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
     const char* StandardSurface = "/Engine/Shaders/Surfaces/Standard.hlsl";
     const PGuid CheckerTexture = Engine.GetAssetManager().GetTexture(Checker).Guid;
     CreateMaterial(Engine, Green, "Green", {StandardSurface, {{"BaseColor", {0.1, 0.6, 0.15, 1.0}}}});
-    CreateMaterial(
-        Engine,
-        Gold,
-        "Gold",
-        {StandardSurface, {{"BaseColor", {1.0, 0.77, 0.34, 1.0}}, {"Metallic", {1.0}}, {"Roughness", {0.35}}}});
+    PMaterialData GoldData = {
+        StandardSurface, {{"BaseColor", {1.0, 0.77, 0.34, 1.0}}, {"Metallic", {1.0}}, {"Roughness", {0.35}}}};
+    if (const PAssetInfo* Bump = Engine.GetAssetRegistry().FindByPath(BumpPath))
+    {
+        GoldData.Values.Add({"NormalTexture", {}, {Bump->Guid, {}}});
+    }
+    CreateMaterial(Engine, Gold, "Gold", GoldData);
     CreateMaterial(
         Engine,
         CheckerMaterial,

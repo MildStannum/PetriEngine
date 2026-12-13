@@ -20,7 +20,7 @@ void CreateTexture(PAssetManager& AssetManager, const PGuid& Guid, const char* N
     PE_VERIFY(AssetManager.CreateTexture(Info, Data).IsValid());
 }
 
-// One pixel.
+// One pixel of a color or a normal map.
 void CreateTexture(
     PAssetManager& AssetManager,
     const PGuid& Guid,
@@ -31,7 +31,7 @@ void CreateTexture(
     PTextureData Data;
     Data.Width = 1;
     Data.Height = 1;
-    Data.Format = Content == PTextureContent::Color ? PPixelFormat::R8G8B8A8UnormSrgb : PPixelFormat::R8G8B8A8Unorm;
+    Data.Format = Content == PTextureContent::Color ? PPixelFormat::R8G8B8A8UnormSrgb : PPixelFormat::R16G16Unorm;
     Data.Content = Content;
     Data.Bytes = Pixel;
     const int32 Size = Data.Bytes.Num();
@@ -44,7 +44,9 @@ void PEngineAssets::Create(PAssetManager& AssetManager)
 {
     CreateTexture(AssetManager, WhiteTexture, "White", PTextureContent::Color, {255, 255, 255, 255});
     CreateTexture(AssetManager, BlackTexture, "Black", PTextureContent::Color, {0, 0, 0, 255});
-    CreateTexture(AssetManager, NormalTexture, "Normal", PTextureContent::NormalMap, {128, 128, 255, 255});
+
+    // Red and green of 0x8000. The middle of 8 bits would tilt the normal by 0.3 degrees.
+    CreateTexture(AssetManager, NormalTexture, "Normal", PTextureContent::NormalMap, {0x00, 0x80, 0x00, 0x80});
     CreateTexture(AssetManager, DfgTable, "DfgTable", PDfgTable::Make());
 
     PAssetInfo Info;
