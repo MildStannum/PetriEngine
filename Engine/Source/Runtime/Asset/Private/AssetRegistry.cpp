@@ -231,7 +231,11 @@ PResult<void> PAssetRegistry::Add(const PAssetInfo& Info)
     if (const PAssetInfo* Existing = Find(Info.Guid))
     {
         return PError{PString::Format(
-            "Skipped {}: {} already has the GUID {}", Info.VirtualPath, Existing->VirtualPath, Info.Guid.ToString())};
+            "Skipped {}: {} already has the GUID {}. If its source was copied with the .pmeta, delete the .pmeta of "
+            "the copy to import it as a new asset",
+            Info.VirtualPath,
+            Existing->VirtualPath,
+            Info.Guid.ToString())};
     }
     if (FindByPath(Info.VirtualPath))
     {
