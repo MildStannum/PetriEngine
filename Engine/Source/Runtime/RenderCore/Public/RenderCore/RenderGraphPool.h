@@ -143,7 +143,7 @@ public:
     // The sum of the sizes of the heaps.
     uint64 GetHeapBytes() const;
 
-    // The most memory that the textures of the last frame used at the same time.
+    // The most memory that the textures of the last frame used at the same time, with the ones kept between frames.
     uint64 GetPeakBytes() const;
 
     // Of the graph that ran last.
@@ -173,6 +173,13 @@ private:
 
         // No other texture may use the memory now.
         bool bAcquired = false;
+    };
+
+    // Stays acquired until the end of the next graph.
+    struct PKeptTexture
+    {
+        PName Name;
+        PTextureHandle Texture;
     };
 
     struct PReportedError
@@ -238,6 +245,9 @@ private:
     PShaderHandle FullscreenVertexShader;
     PShaderHandle DebugViewShader;
     PArray<PPooledTexture> Textures;
+
+    // Of the last graph. See PRenderGraph::KeepTexture().
+    PArray<PKeptTexture> KeptTextures;
 
     // In the order they were created.
     PArray<PMemoryHeapHandle> Heaps;

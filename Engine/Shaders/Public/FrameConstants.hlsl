@@ -18,7 +18,9 @@ struct PFrameConstants
 
     // Texture2D<float2>. Read it with GetSpecularEnergy() in Brdf.hlsl.
     uint DfgTable;
-    float Padding;
+
+    // One more in each frame.
+    uint FrameIndex;
 };
 
 ConstantBuffer<PFrameConstants> Frame : register(PE_REGISTER_FRAME_CONSTANTS);

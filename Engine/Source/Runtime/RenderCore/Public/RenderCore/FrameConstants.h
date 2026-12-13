@@ -18,7 +18,7 @@ struct PFrameConstants
 
     // The index of PEngineAssets::DfgTable in the descriptor heap.
     uint32 DfgTable = 0;
-    float Padding = 0.0f;
+    uint32 FrameIndex = 0;
 };
 
 static_assert(sizeof(PFrameConstants) == 32);

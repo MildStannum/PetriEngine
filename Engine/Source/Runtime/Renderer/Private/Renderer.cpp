@@ -182,6 +182,8 @@ PMeshPassHandle PRenderer::GetTranslucentPass() const
 
 void PRenderer::Extract(const PScene& Scene)
 {
+    ++ExtractNumber;
+    std::swap(ObjectData, PrevObjectData);
     ObjectData.Clear();
     Draws.Clear();
     for (const PMaterialAssetHandle Material : UsedMaterials)
@@ -210,7 +212,7 @@ void PRenderer::Extract(const PScene& Scene)
             }
             const PMatrix ObjectToWorld = Scene.GetWorldMatrix(Entity);
             const bool bMirrored = PObjectData::IsMirrored(ObjectToWorld);
-            const int32 ObjectIndex = ObjectData.Add(PObjectData::Make(ObjectToWorld));
+            const int32 ObjectIndex = AddObject(Entity, ObjectToWorld);
             for (const PMeshSection& Section : AssetManager.GetMesh(Mesh).Sections)
             {
                 const PMaterialAssetHandle Material = FindMaterial(Component, Section);
@@ -340,6 +342,11 @@ int32 PRenderer::GetDirectionalLightCount() const
     return DirectionalLightCount;
 }
 
+int32 PRenderer::FindLightIndex(PEntityHandle Entity) const
+{
+    return LightEntities.IndexOf(Entity);
+}
+
 const PVector3& PRenderer::GetAmbientColor() const
 {
     return AmbientColor;
@@ -384,15 +391,34 @@ bool PRenderer::IsSurfaceShader(const PShaderDesc& Desc)
     return false;
 }
 
+int32 PRenderer::AddObject(PEntityHandle Entity, const PMatrix& ObjectToWorld)
+{
+    PObjectData Object = PObjectData::Make(ObjectToWorld);
+    const int32 RecordIndex = static_cast<int32>(Entity.Index);
+    if (RecordIndex >= ObjectRecords.Num())
+    {
+        ObjectRecords.SetNum(RecordIndex + 1);
+    }
+    PObjectRecord& Record = ObjectRecords[RecordIndex];
+    if (Record.Entity == Entity && Record.ExtractNumber + 1 == ExtractNumber)
+    {
+        Object.PrevObjectToWorld = PrevObjectData[Record.ObjectIndex].ObjectToWorld;
+    }
+    Record = {Entity, ObjectData.Add(Object), ExtractNumber};
+    return Record.ObjectIndex;
+}
+
 void PRenderer::ExtractLights(const PScene& Scene)
 {
     LightData.Clear();
+    LightEntities.Clear();
     Scene.ForEachComponent<PDirectionalLightComponent>(
         [this, &Scene](PEntityHandle Entity, const PDirectionalLightComponent& Light)
         {
             if (Light.Illuminance > 0.0f)
             {
                 LightData.Add(PLightData::Make(Light, Scene.GetWorldMatrix(Entity)));
+                LightEntities.Add(Entity);
             }
         });
     DirectionalLightCount = LightData.Num();
@@ -401,6 +427,7 @@ void PRenderer::ExtractLights(const PScene& Scene)
         if (Light.Intensity > 0.0f && Light.Range > 0.0f)
         {
             LightData.Add(PLightData::Make(Light, Scene.GetWorldMatrix(Entity)));
+            LightEntities.Add(Entity);
         }
     };
     Scene.ForEachComponent<PPointLightComponent>(AddLocalLight);

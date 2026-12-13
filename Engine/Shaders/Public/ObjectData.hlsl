@@ -8,6 +8,9 @@ struct PObjectData
 
     // For normals. Normalize the result.
     float4x4 NormalToWorld;
+
+    // ObjectToWorld of the last frame. The one of this frame if the object was not drawn then.
+    float4x4 PrevObjectToWorld;
 };
 
 // The engine gives both indices in the draw constants.

@@ -67,6 +67,10 @@ public:
     // Of a texture the pass declared.
     const PGraphTextureDesc& GetDesc(PName Name) const;
 
+    // Whether a texture that the pass declared with ReadOptional() can be read. If not, do not call the functions above
+    // with it.
+    bool HasContent(PName Name) const;
+
     // Draws from another view until the function of the pass ends.
     void SetViewConstants(const PViewConstants& Constants) const;
 
@@ -112,6 +116,10 @@ public:
     // The pass samples the texture.
     PRenderGraphPass& Read(PName TextureName);
 
+    // The same, but the pass also runs if the texture does not exist or has no content, for example because the shader
+    // of the pass that writes it has an error. Ask PRenderGraphContext::HasContent().
+    PRenderGraphPass& ReadOptional(PName TextureName);
+
     // The pass draws to the texture. A depth format makes it the depth target, which only raster passes can have. The
     // others are SV_Target0, SV_Target1 and so on in the order of the calls, at most
     // PGraphicsPipelineDesc::MaxColorTargets. A fullscreen pass needs one, and a raster pass one or a depth target. All
@@ -139,7 +147,10 @@ private:
         PLoadAction Action = PLoadAction::Load;
         bool bInPlace = false;
 
-        // Index into PRenderGraph::Textures.
+        // Only for reads.
+        bool bOptional = false;
+
+        // Index into PRenderGraph::Textures. IndexNone if an optional one has no content.
         int32 TextureIndex = IndexNone;
     };
 
@@ -190,6 +201,15 @@ public:
 
     // The graph issues the barriers of the texture from the state it is in.
     void ImportTexture(PName Name, PTextureHandle Texture);
+
+    // The next frame can read the texture that the name means after the last pass. Nothing is kept if no pass wrote to
+    // it. The call can come before or after the passes are added. Not for imported textures.
+    void KeepTexture(PName Name);
+
+    // Adds the texture that the last frame kept as Name. Passes can only read it. It has the size it had then, so check
+    // GetTextureDesc() if the window can be resized.
+    // Returns false and adds nothing if the last frame kept none, for example in the first frame.
+    bool ImportPrevious(PName Name, PName NewName);
     bool HasTexture(PName Name) const;
 
     // The reference is valid until the next texture is added.
@@ -236,6 +256,12 @@ private:
         int32 LastPass = IndexNone;
         bool bImported = false;
 
+        // Comes from the last frame.
+        bool bReadOnly = false;
+
+        // The next frame can read it.
+        bool bKept = false;
+
         // An earlier pass draws to it.
         bool bWritten = false;
     };
@@ -260,10 +286,14 @@ private:
 
     // Finds the texture that each name of the pass means.
     void ResolveTextures(PRenderGraphPass& Pass);
+    void FindKeptTextures();
     void FindUsedPasses();
     void FindLifetimes();
     void BindTargets(const PRenderGraphPass& Pass, PCommandList& CommandList);
     void RunPass(int32 PassIndex, PCommandList& CommandList);
+
+    // Releases the textures that the last frame kept, and keeps the ones of this frame.
+    void UpdateKeptTextures(PCommandList& CommandList);
     void UpdatePassInfos();
 
     // Warns about extensions whose hook or pass is not in this frame.
@@ -277,6 +307,9 @@ private:
     // What each name means after the passes resolved so far.
     PMap<PName, int32> TextureIndices;
     PArray<PUniquePtr<PRenderGraphPass>> Passes;
+
+    // See KeepTexture().
+    PArray<PName> KeptNames;
 
     // The hooks that ran.
     PArray<PName> Hooks;

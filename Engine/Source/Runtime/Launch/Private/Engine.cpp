@@ -308,6 +308,11 @@ PEntityHandle PEngine::GetViewCamera() const
     return ViewCamera;
 }
 
+void PEngine::SetViewJitter(const PVector2& Pixels)
+{
+    ViewJitter = Pixels;
+}
+
 const PViewConstants& PEngine::GetViewConstants() const
 {
     return ViewConstants;
@@ -417,6 +422,7 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
     FrameConstants.LightCount = static_cast<uint32>(Renderer->GetLightCount());
     FrameConstants.DirectionalLightCount = static_cast<uint32>(Renderer->GetDirectionalLightCount());
     FrameConstants.DfgTable = Renderer->GetDfgTableIndex();
+    FrameConstants.FrameIndex = FrameIndex++;
     Graph.SetFrameConstants(UploadConstants(*Device, FrameConstants));
 
     Graph.AddRasterPass(PFramePass::Clear)
@@ -462,6 +468,7 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
 
 void PEngine::UpdateViewConstants(int32 Width, int32 Height)
 {
+    const PVector2 LastJitter = ViewConstants.Jitter;
     ViewConstants = PViewConstants();
     ViewConstants.ViewSize = {static_cast<float>(Width), static_cast<float>(Height)};
     ViewConstants.InverseViewSize = PVector2::One / ViewConstants.ViewSize;
@@ -473,6 +480,7 @@ void PEngine::UpdateViewConstants(int32 Width, int32 Height)
     }
     if (!Camera)
     {
+        bHasLastView = false;
         return;
     }
 
@@ -483,4 +491,14 @@ void PEngine::UpdateViewConstants(int32 Width, int32 Height)
         ViewConstants.ViewSize,
         Camera->NearPlane,
         GetExposure(Camera->Ev100));
+
+    const PMatrix WorldToClip = ViewConstants.WorldToClip;
+    ViewConstants.AddJitter(ViewJitter);
+    ViewConstants.PrevJitter = bHasLastView ? LastJitter : ViewConstants.Jitter;
+    if (bHasLastView)
+    {
+        ViewConstants.PrevWorldToClip = LastWorldToClip;
+    }
+    LastWorldToClip = WorldToClip;
+    bHasLastView = true;
 }

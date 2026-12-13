@@ -54,7 +54,11 @@ void PRenderGraphPool::EndFrame()
     for (int32 Index = Textures.Num() - 1; Index >= 0; --Index)
     {
         PPooledTexture& Pooled = Textures[Index];
-        PE_ASSERT(!Pooled.bAcquired);
+        if (Pooled.bAcquired)
+        {
+            // The graph kept it for the next frame.
+            continue;
+        }
         ++Pooled.UnusedFrameCount;
         if (Pooled.UnusedFrameCount > UnusedFrameLimit)
         {
@@ -75,7 +79,7 @@ void PRenderGraphPool::EndFrame()
             Heaps.RemoveAt(Index);
         }
     }
-    PeakBytes = std::exchange(FramePeakBytes, 0);
+    PeakBytes = std::exchange(FramePeakBytes, UsedBytes);
 
     if (DebugView.PassName.IsNone() && DebugViewTexture.IsValid())
     {

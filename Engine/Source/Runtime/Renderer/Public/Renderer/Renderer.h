@@ -15,6 +15,7 @@
 #include "Renderer/MeshPass.h"
 #include "Renderer/ObjectData.h"
 #include "RHI/Buffer.h"
+#include "Scene/Entity.h"
 
 class PAssetManager;
 class PCommandList;
@@ -96,6 +97,10 @@ public:
     // Of the last Extract(), without the ambient lights. The directional lights come first in the buffer.
     int32 GetLightCount() const;
     int32 GetDirectionalLightCount() const;
+
+    // The index of the light of the entity in the light buffer, for shaders that treat one light differently. IndexNone
+    // if it is not there, for example because it has no intensity. Of the last Extract(), so it can change every frame.
+    int32 FindLightIndex(PEntityHandle Entity) const;
 
     // In nit, the sum of the ambient lights of the last Extract().
     const PVector3& GetAmbientColor() const;
@@ -187,6 +192,14 @@ private:
         uint32 ReportedShadingModel = 0;
     };
 
+    // Where the last Extract() that had the entity put it.
+    struct PObjectRecord
+    {
+        PEntityHandle Entity;
+        int32 ObjectIndex = 0;
+        uint32 ExtractNumber = 0;
+    };
+
     // Holds an array that is written every frame.
     struct PFrameBuffer
     {
@@ -198,6 +211,8 @@ private:
         PBufferHandle Handle;
     };
 
+    // Adds the object of the frame, with the matrix it had in the last one. Returns its index.
+    int32 AddObject(PEntityHandle Entity, const PMatrix& ObjectToWorld);
     void ExtractLights(const PScene& Scene);
     void CreateFrameBuffer(PFrameBuffer& Buffer, int32 Capacity);
 
@@ -261,11 +276,23 @@ private:
     // The render scene.
     PArray<PObjectData> ObjectData;
     PArray<PRenderDraw> Draws;
+
+    // Of the Extract() before the last one.
+    PArray<PObjectData> PrevObjectData;
+
+    // By PEntityHandle::Index.
+    PArray<PObjectRecord> ObjectRecords;
+
+    // Counts the calls of Extract().
+    uint32 ExtractNumber = 0;
     PArray<PMaterialAssetHandle> UsedMaterials;
     PMaterialAssetHandle DefaultMaterial;
 
     // The directional lights come first.
     PArray<PLightData> LightData;
+
+    // Whose light each one is.
+    PArray<PEntityHandle> LightEntities;
     int32 DirectionalLightCount = 0;
     PVector3 AmbientColor;
 

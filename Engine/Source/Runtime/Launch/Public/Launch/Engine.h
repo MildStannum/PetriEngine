@@ -2,6 +2,8 @@
 
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Matrix.h"
+#include "Core/Math/Vector.h"
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Path.h"
 #include "RenderCore/ShaderLibrary.h"
@@ -95,6 +97,10 @@ public:
     void SetViewCamera(PEntityHandle Entity);
     PEntityHandle GetViewCamera() const;
 
+    // Moves the picture by a part of a pixel, X to the right and Y down, usually from -0.5 to 0.5. Stays until the next
+    // call. Call it in PApplication::Update(). In BuildRenderGraph(), it is for the next frame.
+    void SetViewJitter(const PVector2& Pixels);
+
     // Of the last frame that was drawn.
     const PViewConstants& GetViewConstants() const;
 
@@ -128,6 +134,12 @@ private:
     PUniquePtr<PRenderer> Renderer;
     PUniquePtr<PScene> Scene;
     PEntityHandle ViewCamera;
+    PVector2 ViewJitter;
     PViewConstants ViewConstants;
+
+    // Of the last frame, without the jitter. Only if it had a camera.
+    PMatrix LastWorldToClip;
+    bool bHasLastView = false;
+    uint32 FrameIndex = 0;
     bool bGuiInputDisabled = false;
 };

@@ -62,7 +62,7 @@ uint32 PRenderGraphContext::GetIndex(PName Name) const
 {
     for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
     {
-        if (Read.Name == Name)
+        if (Read.Name == Name && Read.TextureIndex != IndexNone)
         {
             const PTextureHandle Texture = Graph.Textures[Read.TextureIndex].Handle;
             return Graph.Device.GetTexture(Texture).GetShaderResourceIndex();
@@ -101,7 +101,7 @@ const PGraphTextureDesc& PRenderGraphContext::GetDesc(PName Name) const
     {
         for (const PRenderGraphPass::PAccess& Access : *Accesses)
         {
-            if (Access.Name == Name)
+            if (Access.Name == Name && Access.TextureIndex != IndexNone)
             {
                 return Graph.Textures[Access.TextureIndex].Desc;
             }
@@ -110,6 +110,19 @@ const PGraphTextureDesc& PRenderGraphContext::GetDesc(PName Name) const
     PE_ASSERT(false);
     static const PGraphTextureDesc Empty;
     return Empty;
+}
+
+bool PRenderGraphContext::HasContent(PName Name) const
+{
+    for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
+    {
+        if (Read.Name == Name)
+        {
+            return Read.TextureIndex != IndexNone;
+        }
+    }
+    PE_ASSERT(false);
+    return false;
 }
 
 void PRenderGraphContext::SetViewConstants(const PViewConstants& Constants) const
@@ -169,6 +182,14 @@ PRenderGraphPass& PRenderGraphPass::Read(PName TextureName)
     return *this;
 }
 
+PRenderGraphPass& PRenderGraphPass::ReadOptional(PName TextureName)
+{
+    PAccess& Access = Reads.Emplace();
+    Access.Name = TextureName;
+    Access.bOptional = true;
+    return *this;
+}
+
 PRenderGraphPass& PRenderGraphPass::Write(PName TextureName, PLoadAction Action)
 {
     Writes.Add({TextureName, Type == PRenderGraphPassType::Compute ? PLoadAction::Clear : Action});
@@ -221,6 +242,33 @@ void PRenderGraph::ImportTexture(PName Name, PTextureHandle Handle)
     Texture.Usage = Desc.Usage;
     Texture.bImported = true;
     AddTexture(std::move(Texture));
+}
+
+void PRenderGraph::KeepTexture(PName Name)
+{
+    PE_ASSERT(!bExecuted);
+    if (!KeptNames.Contains(Name))
+    {
+        KeptNames.Add(Name);
+    }
+}
+
+bool PRenderGraph::ImportPrevious(PName Name, PName NewName)
+{
+    for (const PRenderGraphPool::PKeptTexture& Kept : Pool.KeptTextures)
+    {
+        if (Kept.Name == Name)
+        {
+            const bool bAdded = !HasTexture(NewName);
+            ImportTexture(NewName, Kept.Texture);
+            if (bAdded)
+            {
+                Textures.Last().bReadOnly = true;
+            }
+            return bAdded;
+        }
+    }
+    return false;
 }
 
 bool PRenderGraph::HasTexture(PName Name) const
@@ -309,6 +357,7 @@ void PRenderGraph::Execute(PCommandList& CommandList)
         }
     }
 
+    FindKeptTextures();
     FindUsedPasses();
     FindLifetimes();
     for (int32 Index = 0; Index < Passes.Num(); ++Index)
@@ -327,6 +376,7 @@ void PRenderGraph::Execute(PCommandList& CommandList)
             RunPass(Index, CommandList);
         }
     }
+    UpdateKeptTextures(CommandList);
     UpdatePassInfos();
     ReportUnusedExtensions();
 }
@@ -497,7 +547,7 @@ bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
         }
     };
 
-    const auto Check = [&](PName TextureName, bool bNeedsContent, PTextureUsage Usage)
+    const auto Check = [&](PName TextureName, bool bNeedsContent, bool bWrites, PTextureUsage Usage)
     {
         const int32* Index = TextureIndices.Find(TextureName);
         if (!Index)
@@ -516,6 +566,10 @@ bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
         {
             Fail(TextureName, "has no content, because no earlier pass writes to it");
         }
+        if (Texture.bReadOnly && bWrites)
+        {
+            Fail(TextureName, "comes from the last frame, so passes can only read it");
+        }
         if (Texture.bImported && !PEnumFlags::HasAll(Texture.Usage, Usage))
         {
             Fail(
@@ -528,14 +582,17 @@ bool PRenderGraph::CheckTextures(const PRenderGraphPass& Pass)
 
     for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
     {
-        Check(Read.Name, true, PTextureUsage::ShaderResource);
+        if (!Read.bOptional || HasTexture(Read.Name))
+        {
+            Check(Read.Name, !Read.bOptional, false, PTextureUsage::ShaderResource);
+        }
     }
     const bool bCompute = Pass.Type == PRenderGraphPassType::Compute;
     const PRenderGraphPass::PAccess* FirstTarget = nullptr;
     int32 ColorCount = 0;
     for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
     {
-        Check(Write.Name, Write.bInPlace, bCompute ? PTextureUsage::UnorderedAccess : PTextureUsage::None);
+        Check(Write.Name, Write.bInPlace, true, bCompute ? PTextureUsage::UnorderedAccess : PTextureUsage::None);
         if (!HasTexture(Write.Name))
         {
             continue;
@@ -617,7 +674,12 @@ void PRenderGraph::ResolveTextures(PRenderGraphPass& Pass)
 {
     for (PRenderGraphPass::PAccess& Read : Pass.Reads)
     {
-        Read.TextureIndex = *TextureIndices.Find(Read.Name);
+        const int32* Index = TextureIndices.Find(Read.Name);
+        if (Index && (Textures[*Index].bImported || Textures[*Index].bWritten))
+        {
+            Read.TextureIndex = *Index;
+        }
+        PE_ASSERT(Read.bOptional || Read.TextureIndex != IndexNone);
     }
 
     for (PRenderGraphPass::PAccess& Write : Pass.Writes)
@@ -665,11 +727,36 @@ void PRenderGraph::ResolveTextures(PRenderGraphPass& Pass)
     }
 }
 
+void PRenderGraph::FindKeptTextures()
+{
+    for (const PName Name : KeptNames)
+    {
+        const int32* Index = TextureIndices.Find(Name);
+        if (Index && !Textures[*Index].bImported)
+        {
+            Textures[*Index].bKept = Textures[*Index].bWritten;
+        }
+        else if (Pool.MarkReported(PName(), Name))
+        {
+            PE_LOG(
+                LogRenderGraph,
+                Error,
+                "Cannot keep texture '{}': it {}",
+                Name,
+                Index ? "was imported" : "does not exist");
+        }
+    }
+}
+
 void PRenderGraph::FindUsedPasses()
 {
-    // Whether a later pass needs the content of each texture.
+    // Whether a later pass or the next frame needs the content of each texture.
     PArray<uint8> Needed;
     Needed.SetNum(Textures.Num());
+    for (int32 Index = 0; Index < Textures.Num(); ++Index)
+    {
+        Needed[Index] = Textures[Index].bKept ? 1 : 0;
+    }
 
     for (int32 Index = Passes.Num() - 1; Index >= 0; --Index)
     {
@@ -692,7 +779,10 @@ void PRenderGraph::FindUsedPasses()
         }
         for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
         {
-            Needed[Read.TextureIndex] = 1;
+            if (Read.TextureIndex != IndexNone)
+            {
+                Needed[Read.TextureIndex] = 1;
+            }
         }
     }
 }
@@ -716,6 +806,10 @@ void PRenderGraph::FindLifetimes()
                 return;
             }
             Texture.Usage = Texture.Usage | Usage;
+            if (Texture.bKept)
+            {
+                Texture.Usage = Texture.Usage | PTextureUsage::ShaderResource;
+            }
             if (Texture.FirstPass == IndexNone)
             {
                 Texture.FirstPass = Index;
@@ -725,7 +819,10 @@ void PRenderGraph::FindLifetimes()
 
         for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
         {
-            AddUse(Read.TextureIndex, PTextureUsage::ShaderResource);
+            if (Read.TextureIndex != IndexNone)
+            {
+                AddUse(Read.TextureIndex, PTextureUsage::ShaderResource);
+            }
         }
         if (Pass.Type == PRenderGraphPassType::Compute)
         {
@@ -806,7 +903,10 @@ void PRenderGraph::RunPass(int32 PassIndex, PCommandList& CommandList)
 
     for (const PRenderGraphPass::PAccess& Read : Pass.Reads)
     {
-        CommandList.Transition(Textures[Read.TextureIndex].Handle, PTextureState::ShaderResource);
+        if (Read.TextureIndex != IndexNone)
+        {
+            CommandList.Transition(Textures[Read.TextureIndex].Handle, PTextureState::ShaderResource);
+        }
     }
     if (Pass.Type == PRenderGraphPassType::Compute)
     {
@@ -842,7 +942,7 @@ void PRenderGraph::RunPass(int32 PassIndex, PCommandList& CommandList)
 
     for (const PGraphTexture& Texture : Textures)
     {
-        if (Texture.LastPass == PassIndex)
+        if (Texture.LastPass == PassIndex && !Texture.bKept)
         {
             CommandList.DeactivateTexture(Texture.Handle);
             Pool.ReleaseTexture(Texture.Handle);
@@ -852,6 +952,23 @@ void PRenderGraph::RunPass(int32 PassIndex, PCommandList& CommandList)
     const int32 EndIndex = CommandList.WriteTimestamp();
     CommandList.EndMarker();
     Pool.AddTimestamps(Pass.Name, BeginIndex, EndIndex);
+}
+
+void PRenderGraph::UpdateKeptTextures(PCommandList& CommandList)
+{
+    for (const PRenderGraphPool::PKeptTexture& Kept : Pool.KeptTextures)
+    {
+        CommandList.DeactivateTexture(Kept.Texture);
+        Pool.ReleaseTexture(Kept.Texture);
+    }
+    Pool.KeptTextures.Clear();
+    for (const PGraphTexture& Texture : Textures)
+    {
+        if (Texture.bKept)
+        {
+            Pool.KeptTextures.Add({Texture.Name, Texture.Handle});
+        }
+    }
 }
 
 void PRenderGraph::UpdatePassInfos()

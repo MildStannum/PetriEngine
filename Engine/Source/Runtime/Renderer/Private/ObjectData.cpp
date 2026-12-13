@@ -10,7 +10,7 @@ PObjectData PObjectData::Make(const PMatrix& ObjectToWorld)
     {
         Linear.M[3][Column] = 0.0f;
     }
-    return {ObjectToWorld, Linear.GetInverse().GetTransposed()};
+    return {ObjectToWorld, Linear.GetInverse().GetTransposed(), ObjectToWorld};
 }
 
 bool PObjectData::IsMirrored(const PMatrix& ObjectToWorld)
