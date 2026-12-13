@@ -9,7 +9,7 @@
 class PGltfImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 7;
+    static constexpr int32 Version = 8;
 
     PName GetName() const override;
     int32 GetVersion() const override;

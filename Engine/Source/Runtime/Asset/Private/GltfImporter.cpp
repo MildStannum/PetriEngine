@@ -33,15 +33,19 @@ constexpr const char* MaterialsKey = PGeneratedMaterial::SettingsKey;
 // The images of the texture extensions cannot be read and the transforms are not applied, but the rest of such a file
 // can be read.
 constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization |
+                                                     fastgltf::Extensions::KHR_materials_clearcoat |
                                                      fastgltf::Extensions::KHR_materials_emissive_strength |
                                                      fastgltf::Extensions::KHR_materials_pbrSpecularGlossiness |
+                                                     fastgltf::Extensions::KHR_materials_sheen |
                                                      fastgltf::Extensions::KHR_texture_basisu |
                                                      fastgltf::Extensions::KHR_texture_transform |
                                                      fastgltf::Extensions::EXT_texture_webp;
 constexpr const char* SupportedExtensionNames[] = {
     "KHR_mesh_quantization",
+    "KHR_materials_clearcoat",
     "KHR_materials_emissive_strength",
     "KHR_materials_pbrSpecularGlossiness",
+    "KHR_materials_sheen",
     "KHR_texture_basisu",
     "KHR_texture_transform",
     "EXT_texture_webp",
@@ -533,6 +537,21 @@ int32 GetImageIndex(const fastgltf::Asset& Asset, const InfoType& Info)
     return IndexNone;
 }
 
+bool HasCoat(const fastgltf::Material& Material)
+{
+    return Material.clearcoat && Material.clearcoat->clearcoatFactor > 0.0f;
+}
+
+bool HasFuzz(const fastgltf::Material& Material)
+{
+    if (!Material.sheen)
+    {
+        return false;
+    }
+    const auto& Color = Material.sheen->sheenColorFactor;
+    return Color.x() > 0.0f || Color.y() > 0.0f || Color.z() > 0.0f;
+}
+
 // Settings for the texture importer from the slots of the materials that use each image. Null for an unused image.
 PArray<PJsonValue>
 MakeImageSettings(const fastgltf::Asset& Asset, const PPath& SourceFile, const PArray<PString>& ImageNames)
@@ -562,15 +581,31 @@ MakeImageSettings(const fastgltf::Asset& Asset, const PPath& SourceFile, const P
     };
     for (const fastgltf::Material& Material : Asset.materials)
     {
-        AddUsage(Material.pbrData.baseColorTexture, PTextureContent::Color);
-        AddUsage(Material.pbrData.metallicRoughnessTexture, PTextureContent::Data);
-        AddUsage(Material.normalTexture, PTextureContent::NormalMap);
-        AddUsage(Material.occlusionTexture, PTextureContent::Data);
-        AddUsage(Material.emissiveTexture, PTextureContent::Color);
+        // Only the textures that PMaterialBuilder copies.
         if (Material.specularGlossiness)
         {
             AddUsage(Material.specularGlossiness->diffuseTexture, PTextureContent::Color);
             AddUsage(Material.specularGlossiness->specularGlossinessTexture, PTextureContent::Color);
+        }
+        else
+        {
+            AddUsage(Material.pbrData.baseColorTexture, PTextureContent::Color);
+            AddUsage(Material.pbrData.metallicRoughnessTexture, PTextureContent::Data);
+        }
+        AddUsage(Material.normalTexture, PTextureContent::NormalMap);
+        AddUsage(Material.occlusionTexture, PTextureContent::Data);
+        AddUsage(Material.emissiveTexture, PTextureContent::Color);
+        if (!Material.specularGlossiness && HasCoat(Material))
+        {
+            AddUsage(Material.clearcoat->clearcoatTexture, PTextureContent::Data);
+            AddUsage(Material.clearcoat->clearcoatRoughnessTexture, PTextureContent::Data);
+            AddUsage(Material.clearcoat->clearcoatNormalTexture, PTextureContent::NormalMap);
+        }
+        if (!Material.specularGlossiness && HasFuzz(Material))
+        {
+            // The roughness is in alpha, which is linear, and often in the image of the color.
+            AddUsage(Material.sheen->sheenColorTexture, PTextureContent::Color);
+            AddUsage(Material.sheen->sheenRoughnessTexture, PTextureContent::Color);
         }
     }
 
@@ -747,7 +782,7 @@ PArray<PString> MakeMaterialFileNames(const fastgltf::Asset& Asset, const PPath&
     return Names;
 }
 
-// Copies one material of a glTF to the standard surface.
+// Copies one material of a glTF to the surface of the engine that has its values.
 class PMaterialBuilder
 {
 public:
@@ -771,31 +806,88 @@ public:
 private:
     void AddParameters(const fastgltf::Material& Source)
     {
-        Material.Data.Surface = "/Engine/Shaders/Surfaces/Standard.hlsl";
+        const bool bCoat = HasCoat(Source);
+        const bool bFuzz = HasFuzz(Source);
         if (Source.specularGlossiness)
         {
-            PE_LOG(
-                LogAsset,
-                Warning,
-                "{}: Only the diffuse color is used, because it is a specular-glossiness material",
-                LogName);
-            const auto& Diffuse = Source.specularGlossiness->diffuseFactor;
-            AddValue("BaseColor", {Diffuse.x(), Diffuse.y(), Diffuse.z(), Diffuse.w()});
-            AddTexture("BaseColorTexture", Source.specularGlossiness->diffuseTexture);
+            Material.Data.Surface = "/Engine/Shaders/Surfaces/SpecularGlossiness.hlsl";
+            AddSpecularGlossiness(*Source.specularGlossiness);
+            AddCommon(Source);
+            if (bCoat || bFuzz)
+            {
+                PE_LOG(
+                    LogAsset,
+                    Warning,
+                    "{}: Its clear coat or sheen is not used, because it is a specular-glossiness material",
+                    LogName);
+            }
             return;
         }
 
-        const auto& BaseColor = Source.pbrData.baseColorFactor;
+        const bool bLayers = bCoat || bFuzz;
+        Material.Data.Surface = bLayers ? "/Engine/Shaders/Surfaces/StandardCoatFuzz.hlsl"
+                                        : "/Engine/Shaders/Surfaces/Standard.hlsl";
+        AddMetallicRoughness(Source.pbrData);
+        AddCommon(Source);
+        if (bCoat)
+        {
+            AddCoat(*Source.clearcoat);
+        }
+        if (bFuzz)
+        {
+            AddFuzz(*Source.sheen);
+        }
+    }
+
+    void AddMetallicRoughness(const fastgltf::PBRData& Source)
+    {
+        const auto& BaseColor = Source.baseColorFactor;
         AddValue("BaseColor", {BaseColor.x(), BaseColor.y(), BaseColor.z(), BaseColor.w()});
-        AddValue("Metallic", {Source.pbrData.metallicFactor});
-        AddValue("Roughness", {Source.pbrData.roughnessFactor});
+        AddValue("Metallic", {Source.metallicFactor});
+        AddValue("Roughness", {Source.roughnessFactor});
+        AddTexture("BaseColorTexture", Source.baseColorTexture);
+        AddTexture("MetallicRoughnessTexture", Source.metallicRoughnessTexture);
+    }
+
+    void AddSpecularGlossiness(const fastgltf::MaterialSpecularGlossiness& Source)
+    {
+        const auto& Diffuse = Source.diffuseFactor;
+        const auto& Specular = Source.specularFactor;
+        AddValue("Diffuse", {Diffuse.x(), Diffuse.y(), Diffuse.z(), Diffuse.w()});
+        AddValue("Specular", {Specular.x(), Specular.y(), Specular.z()});
+        AddValue("Glossiness", {Source.glossinessFactor});
+        AddTexture("DiffuseTexture", Source.diffuseTexture);
+        AddTexture("SpecularGlossinessTexture", Source.specularGlossinessTexture);
+    }
+
+    void AddCoat(const fastgltf::MaterialClearcoat& Source)
+    {
+        const auto& Normal = Source.clearcoatNormalTexture;
+        AddValue("Coat", {Source.clearcoatFactor});
+        AddValue("CoatRoughness", {Source.clearcoatRoughnessFactor});
+        AddValue("CoatNormalScale", {Normal.has_value() ? Normal->scale : 1.0f});
+        AddTexture("CoatTexture", Source.clearcoatTexture);
+        AddTexture("CoatRoughnessTexture", Source.clearcoatRoughnessTexture);
+        AddTexture("CoatNormalTexture", Normal);
+    }
+
+    void AddFuzz(const fastgltf::MaterialSheen& Source)
+    {
+        const auto& Color = Source.sheenColorFactor;
+        AddValue("FuzzColor", {Color.x(), Color.y(), Color.z()});
+        AddValue("FuzzRoughness", {Source.sheenRoughnessFactor});
+        AddTexture("FuzzColorTexture", Source.sheenColorTexture);
+        AddTexture("FuzzRoughnessTexture", Source.sheenRoughnessTexture);
+    }
+
+    // What every surface of the engine has.
+    void AddCommon(const fastgltf::Material& Source)
+    {
         AddValue("NormalScale", {Source.normalTexture.has_value() ? Source.normalTexture->scale : 1.0f});
         AddValue("OcclusionStrength", {Source.occlusionTexture.has_value() ? Source.occlusionTexture->strength : 1.0f});
         const float Strength = Source.emissiveStrength;
         const auto& Emissive = Source.emissiveFactor;
         AddValue("Emissive", {Emissive.x() * Strength, Emissive.y() * Strength, Emissive.z() * Strength});
-        AddTexture("BaseColorTexture", Source.pbrData.baseColorTexture);
-        AddTexture("MetallicRoughnessTexture", Source.pbrData.metallicRoughnessTexture);
         AddTexture("NormalTexture", Source.normalTexture);
         AddTexture("OcclusionTexture", Source.occlusionTexture);
         AddTexture("EmissiveTexture", Source.emissiveTexture);
