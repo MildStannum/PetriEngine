@@ -15,7 +15,7 @@
 namespace
 {
 constexpr const char* RecordFileType = "PIMP";
-constexpr uint32 RecordVersion = 3;
+constexpr uint32 RecordVersion = 4;
 constexpr int32 GuidTextLength = 36;
 
 struct PImportedFile
@@ -198,6 +198,9 @@ struct PImportRecord
     PArray<PImportedFile> Files;
     PArray<PCachedAsset> Assets;
 
+    // The virtual paths of the files that did not exist when settings were suggested for them.
+    PArray<PString> AwaitedFiles;
+
     const PCachedAsset* Find(const PGuid& Guid) const
     {
         for (const PCachedAsset& Asset : Assets)
@@ -226,6 +229,11 @@ struct PImportRecord
         {
             Writer.WriteValue(Asset.Guid);
             Writer.WriteText(Asset.Extension);
+        }
+        Writer.WriteValue(static_cast<uint32>(AwaitedFiles.Num()));
+        for (const PString& Awaited : AwaitedFiles)
+        {
+            Writer.WriteText(Awaited);
         }
         const PArray<uint8> Bytes = PAssetCacheFile::Finish(std::move(Writer));
         return PFileSystem::WriteBytesAtomic(File, Bytes.GetData(), static_cast<uint64>(Bytes.Num()));
@@ -271,6 +279,20 @@ struct PImportRecord
                 return PError{};
             }
             Record.Assets.Add(std::move(Asset));
+        }
+        uint32 AwaitedCount = 0;
+        if (!Reader.ReadValue(AwaitedCount))
+        {
+            return PError{};
+        }
+        for (uint32 Index = 0; Index < AwaitedCount; ++Index)
+        {
+            PString Awaited;
+            if (!Reader.ReadText(Awaited))
+            {
+                return PError{};
+            }
+            Record.AwaitedFiles.Add(std::move(Awaited));
         }
 
         // The name of the file is only a hash of the path.
@@ -652,6 +674,17 @@ bool PAssetImportManager::IsUpToDate(const PAssetImporter& Importer, PPreparedSo
         Source.bOldRecordChanged = true;
     }
 
+    // Importing again suggests the settings.
+    for (const PString& Awaited : Record.AwaitedFiles)
+    {
+        const PResult<PPath> File = PPaths::ToRealPath(Awaited);
+        if (File.IsOk() && PFileSystem::Exists(File.GetValue()) &&
+            !PFileSystem::Exists(PAssetMeta::GetMetaFile(File.GetValue())))
+        {
+            return false;
+        }
+    }
+
     if (!(Meta.Importer == Importer.GetName()) || Record.Key != ComputeKey(Importer, Meta, Record.Files) ||
         CountAssets(Meta) != Record.Assets.Num())
     {
@@ -771,7 +804,7 @@ void PAssetImportManager::CommitSource(
     }
     if (Source.bImported)
     {
-        const PResult<void> Saved = SaveSource(Source);
+        const PResult<void> Saved = SaveSource(Directory, Source);
 
         // Also after a failure, because the next import of the files that were written would use the default settings.
         for (const PSettingsSuggestion& Suggestion : Source.Suggestions)
@@ -829,7 +862,7 @@ void PAssetImportManager::CommitSource(
     }
 }
 
-PResult<void> PAssetImportManager::SaveSource(const PPreparedSource& Source) const
+PResult<void> PAssetImportManager::SaveSource(const PPath& Directory, PPreparedSource& Source) const
 {
     for (const PNewFile& File : Source.NewFiles)
     {
@@ -849,29 +882,45 @@ PResult<void> PAssetImportManager::SaveSource(const PPreparedSource& Source) con
             return Saved;
         }
     }
+    for (const PSettingsSuggestion& Suggestion : Source.Suggestions)
+    {
+        if (CanSuggest(Directory, Suggestion.File) && !PFileSystem::Exists(Suggestion.File))
+        {
+            const PResult<PString> VirtualPath = PPaths::ToVirtualPath(Suggestion.File);
+            if (VirtualPath.IsOk())
+            {
+                Source.Record.AwaitedFiles.Add(VirtualPath.GetValue());
+            }
+        }
+    }
     return Source.Record.Save(GetRecordFile(Source.VirtualPath));
+}
+
+bool PAssetImportManager::CanSuggest(const PPath& Directory, const PPath& File) const
+{
+    return FindImporter(File) && PStringView(File.ToString()).StartsWith(Directory.ToString() + "/") &&
+           !PFileSystem::Exists(PAssetMeta::GetMetaFile(File));
 }
 
 void PAssetImportManager::SaveSuggestion(const PPath& Directory, const PSettingsSuggestion& Suggestion) const
 {
-    const PAssetImporter* Importer = FindImporter(Suggestion.File);
-    const PPath MetaFile = PAssetMeta::GetMetaFile(Suggestion.File);
-    const bool bInDirectory = PStringView(Suggestion.File.ToString()).StartsWith(Directory.ToString() + "/");
-    if (!Importer || !bInDirectory || PFileSystem::Exists(MetaFile))
+    if (!CanSuggest(Directory, Suggestion.File))
     {
         return;
     }
     if (!PFileSystem::Exists(Suggestion.File))
     {
-        PE_LOG(LogAsset, Warning, "{} does not exist, so the settings suggested for it are lost", Suggestion.File);
+        PE_LOG(
+            LogAsset, Warning, "{} does not exist, so the settings suggested for it were not saved", Suggestion.File);
         return;
     }
 
+    const PAssetImporter* Importer = FindImporter(Suggestion.File);
     PAssetMeta Meta;
     Meta.Importer = Importer->GetName();
     Meta.Settings = Suggestion.Settings;
     AddMissingSettings(Meta.Settings, Importer->MakeDefaultSettings(Suggestion.File));
-    const PResult<void> Saved = Meta.Save(MetaFile);
+    const PResult<void> Saved = Meta.Save(PAssetMeta::GetMetaFile(Suggestion.File));
     if (!Saved.IsOk())
     {
         PE_LOG(LogAsset, Warning, "{}", Saved.GetError());

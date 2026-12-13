@@ -115,9 +115,12 @@ private:
     CommitSource(const PPath& Directory, PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const;
 
     // Writes what is new of a source that was imported, except the cache files.
-    PResult<void> SaveSource(const PPreparedSource& Source) const;
+    PResult<void> SaveSource(const PPath& Directory, PPreparedSource& Source) const;
 
-    // Does nothing if the file has a .pmeta or is not a source in the directory.
+    // Whether the file is a source in the directory without a .pmeta, or would be one if it existed.
+    bool CanSuggest(const PPath& Directory, const PPath& File) const;
+
+    // Does nothing if the file cannot have suggested settings.
     void SaveSuggestion(const PPath& Directory, const PSettingsSuggestion& Suggestion) const;
 
     // Returns nullptr if no importer reads the file.
