@@ -63,7 +63,8 @@ public:
 
     // Index of the unordered access view of a mip of a texture that a compute pass declared with Write() or
     // ReadWrite(). Only imported textures can have more than one mip. To make one mip from another of the same texture,
-    // read both through this view, and call PCommandList::UnorderedAccessBarrier() between the dispatches.
+    // declare it with ReadWrite(), use this view for both, and call PCommandList::UnorderedAccessBarrier() between the
+    // dispatches.
     uint32 GetWriteIndex(PName Name, int32 Mip = 0) const;
 
     // Of a texture the pass declared.
