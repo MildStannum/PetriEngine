@@ -54,6 +54,12 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
     SurfaceInput.WorldNormal = normalize(Input.WorldNormal);
     const PSurfaceData Surface = EvaluateSurface(SurfaceInput);
 
+#if defined(PE_REFLECT_PARAMETERS)
+    // The parameters belong to the surface, so they must not depend on what the shading model reads.
+    const float3 Colors = Surface.DiffuseColor + Surface.F0 + Surface.Normal + Surface.Emissive;
+    const float Scalars = Surface.Opacity + Surface.Roughness + Surface.Occlusion;
+    return float4(Colors, Scalars) + Surface.CustomData0 + Surface.CustomData1;
+#else
     PShadingInput ShadingInput;
     ShadingInput.WorldPosition = Input.WorldPosition;
     ShadingInput.Normal = SurfaceInput.WorldNormal;
@@ -62,6 +68,7 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
 
     // The largest half, because infinity would spread in passes that blur the color.
     return float4(clamp(Shade(Surface, ShadingInput) * View.Exposure, 0.0, 65504.0), 1.0);
+#endif
 }
 
 #endif
