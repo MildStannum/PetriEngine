@@ -224,7 +224,7 @@ void POutlinerPanel::DrawMenu(PEngine& Engine, PEditorSelection& Selection, PEdi
     }
     const PEntityHandle Entity = Selection.Get(Engine.GetScene());
     const bool bSelected = Entity.IsValid();
-    if (ImGui::MenuItem("Create Empty"))
+    if (ImGui::MenuItem("Create Empty", nullptr, false, Actions.CanCreateEntity(Engine, Entity)))
     {
         const PEntityHandle NewEntity = Actions.CreateEntity(Engine, Entity);
         Selection.Set(NewEntity);

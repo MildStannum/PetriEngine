@@ -61,8 +61,14 @@ void MarkModified(PEngine& Engine, PEntityHandle Entity)
 }
 }
 
+bool PEditorActions::CanCreateEntity(PEngine& Engine, PEntityHandle Parent) const
+{
+    return !Parent.IsValid() || !Engine.GetScene().IsTransient(Parent);
+}
+
 PEntityHandle PEditorActions::CreateEntity(PEngine& Engine, PEntityHandle Parent)
 {
+    PE_ASSERT(CanCreateEntity(Engine, Parent));
     const PEntityHandle Entity = Engine.GetScene().CreateEntity("Entity", Parent);
     MarkModified(Engine, Entity);
     return Entity;
@@ -108,14 +114,17 @@ void PEditorActions::SetName(PEngine& Engine, PEntityHandle Entity, PStringView 
 bool PEditorActions::CanSetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent) const
 {
     const PScene& Scene = Engine.GetScene();
-    return Scene.IsAlive(Entity) &&
-           (!NewParent.IsValid() || (NewParent != Entity && !Scene.IsDescendantOf(NewParent, Entity)));
+    if (!Scene.IsAlive(Entity) || !NewParent.IsValid())
+    {
+        return Scene.IsAlive(Entity);
+    }
+    return NewParent != Entity && !Scene.IsDescendantOf(NewParent, Entity) &&
+           (Scene.IsTransient(Entity) || !Scene.IsTransient(NewParent));
 }
 
 void PEditorActions::SetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent)
 {
-    // It can come from or go to a transient entity.
-    MarkModified(Engine, Entity);
+    PE_ASSERT(CanSetParent(Engine, Entity, NewParent));
     Engine.GetScene().SetParent(Entity, NewParent);
     MarkModified(Engine, Entity);
 }

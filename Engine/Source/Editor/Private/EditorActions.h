@@ -12,6 +12,9 @@ struct PTransform;
 class PEditorActions
 {
 public:
+    // False under a transient entity, because scene files would not have the new one.
+    bool CanCreateEntity(PEngine& Engine, PEntityHandle Parent) const;
+
     // An invalid Parent makes a root entity.
     PEntityHandle CreateEntity(PEngine& Engine, PEntityHandle Parent);
 
@@ -27,7 +30,8 @@ public:
 
     void SetName(PEngine& Engine, PEntityHandle Entity, PStringView Name);
 
-    // False if the new parent is the entity or one of its descendants.
+    // False if the new parent is the entity or one of its descendants, and if scene files would lose the entity because
+    // only the new parent is transient.
     bool CanSetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent) const;
     void SetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent);
     void SetTransform(PEngine& Engine, PEntityHandle Entity, const PTransform& Transform);
