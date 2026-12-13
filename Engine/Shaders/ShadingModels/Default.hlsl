@@ -7,16 +7,18 @@ float3 Shade(PSurfaceData Surface, PShadingInput Input)
 {
     const float NoV = saturate(dot(Input.Normal, Input.ViewDirection));
     const PSpecularEnergy Energy = GetSpecularEnergy(Surface.F0, Surface.Roughness, NoV);
-    const float3 DiffuseColor = Surface.DiffuseColor * (1.0 - Energy.Albedo);
-    const float3 Diffuse = DiffuseLambert(DiffuseColor);
+    const float3 DiffuseShare = 1.0 - Energy.Albedo;
     float3 Radiance = Surface.Emissive;
     for (uint Index = 0; Index < GetLightCount(); ++Index)
     {
         const PLightSample Light = SampleLight(GetLight(Index), Input.WorldPosition);
         const float NoL = saturate(dot(Input.Normal, Light.Direction));
+        const float VoL = dot(Input.ViewDirection, Light.Direction);
+        const float3 Diffuse = DiffuseEon(Surface.DiffuseColor, Surface.Roughness, NoV, NoL, VoL);
         const float3 Specular = SpecularGgx(
             Surface.F0, Surface.Roughness, Input.Normal, Input.ViewDirection, Light.Direction);
-        Radiance += Light.Illuminance * NoL * (Diffuse + Specular * Energy.Scale);
+        Radiance += Light.Illuminance * NoL * (Diffuse * DiffuseShare + Specular * Energy.Scale);
     }
-    return Radiance + Frame.AmbientColor * Surface.Occlusion * (DiffuseColor + Energy.Albedo);
+    const float3 Reflectance = Surface.DiffuseColor * DiffuseShare + Energy.Albedo;
+    return Radiance + Frame.AmbientColor * Surface.Occlusion * Reflectance;
 }

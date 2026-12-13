@@ -16,6 +16,28 @@ float3 DiffuseLambert(float3 DiffuseColor)
     return DiffuseColor / PE_PI;
 }
 
+// The energy-preserving Oren-Nayar model with the approximations that Unreal Engine makes. Portsmouth, Kutz and Hill,
+// "EON: A Practical Energy-Preserving Rough Diffuse BRDF", 2025. VoL is from -1 to 1.
+float3 DiffuseEon(float3 DiffuseColor, float Roughness, float NoV, float NoL, float VoL)
+{
+    // Roughness is for the specular lobe, and the full range would be too rough here.
+    const float DiffuseRoughness = 0.4 * Roughness;
+
+    // Keeps the color close to the one of Lambert, because the light of many bounces is more saturated.
+    const float3 Albedo = DiffuseColor * (1.0 + 0.189468 * (1.0 - DiffuseColor) * DiffuseRoughness);
+
+    // The falloff is close to 1 / (1 + Constant * DiffuseRoughness).
+    const float Constant = 0.5 - 2.0 / (3.0 * PE_PI);
+    const float Falloff = 1.0 - DiffuseRoughness * Constant / (1.0 + Constant);
+    const float Difference = VoL - NoV * NoL;
+    const float Facing = Difference > 0.0 ? Difference / max(max(NoV, NoL), 1e-4) : Difference;
+    const float SingleBounce = Falloff * (1.0 + DiffuseRoughness * Facing);
+
+    // What one bounce does not return to the view direction.
+    const float ManyBounces = 1.0 - Falloff * (1.0 + 0.262048 * DiffuseRoughness * (1.0 - NoV));
+    return Albedo / PE_PI * (SingleBounce + Albedo * ManyBounces);
+}
+
 float DistributionGgx(float Alpha, float NoH)
 {
     const float SquaredAlpha = Alpha * Alpha;
@@ -70,7 +92,7 @@ PSpecularEnergy GetSpecularEnergy(float3 F0, float Roughness, float NoV)
     const float2 Dfg = Table.SampleLevel(LinearClampSampler, TexCoord, 0.0);
 
     // Without Fresnel, all the light that is missing has bounced more than once.
-    const float SingleBounce = Dfg.x + Dfg.y;
+    const float SingleBounce = max(Dfg.x + Dfg.y, 1e-4);
     PSpecularEnergy Energy;
     Energy.Scale = 1.0 + F0 * (1.0 - SingleBounce) / SingleBounce;
     Energy.Albedo = (F0 * Dfg.x + Dfg.y) * Energy.Scale;
