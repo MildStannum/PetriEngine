@@ -9,7 +9,7 @@
 
 #include <imgui.h>
 
-// For NavJustMovedToId only.
+// For NavJustMovedToId and SetFocusID() only.
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -31,8 +31,10 @@ bool OpenMenuOnItemClick()
 {
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
     {
-        // A left click does this too. It ends the edit in another panel before the selection changes.
+        // A left click does this too. It ends the edit in another panel before the selection changes, and the arrow
+        // keys go on from the item.
         ImGui::SetWindowFocus();
+        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
     }
 
     // The menu opens on release, and can open on another item than the one that was pressed.
