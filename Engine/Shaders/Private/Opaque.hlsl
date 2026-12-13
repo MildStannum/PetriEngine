@@ -1,7 +1,7 @@
 #include "Bindings.hlsl"
-#include "Lights.hlsl"
 #include "MeshVertex.hlsl"
 #include "ObjectData.hlsl"
+#include "ShadingModel.hlsl"
 #include "ViewConstants.hlsl"
 
 cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
@@ -36,10 +36,11 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
     return Output;
 }
 
-// The renderer defines it for the pixel shader of each surface.
+// The renderer defines both for each pixel shader.
 #if defined(PE_SURFACE_FILE)
 
 #include PE_SURFACE_FILE
+#include PE_SHADING_MODEL_FILE
 
 float4 PixelMain(PVertexOutput Input) : SV_Target
 {
@@ -50,16 +51,12 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
     SurfaceInput.WorldNormal = normalize(Input.WorldNormal);
     const PSurfaceData Surface = EvaluateSurface(SurfaceInput);
 
-    // Only diffuse, until there are shading models.
-    const float Pi = 3.14159265;
-    float3 Illuminance = 0.0;
-    for (uint Index = 0; Index < GetLightCount(); ++Index)
-    {
-        const PLightSample Light = SampleLight(GetLight(Index), Input.WorldPosition);
-        Illuminance += Light.Illuminance * saturate(dot(SurfaceInput.WorldNormal, Light.Direction));
-    }
-    const float3 Reflected = Surface.BaseColor * (Illuminance / Pi + Frame.AmbientColor * Surface.Occlusion);
-    return float4((Reflected + Surface.Emissive) * View.Exposure, 1.0);
+    PShadingInput ShadingInput;
+    ShadingInput.WorldPosition = Input.WorldPosition;
+    ShadingInput.Normal = SurfaceInput.WorldNormal;
+    ShadingInput.ViewDirection = normalize(View.CameraPosition - Input.WorldPosition);
+    ShadingInput.PixelPosition = Input.Position.xy;
+    return float4(Shade(Surface, ShadingInput) * View.Exposure, 1.0);
 }
 
 #endif

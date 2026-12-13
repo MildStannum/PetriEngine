@@ -29,6 +29,7 @@ private:
     void MarkEdited(const PMaterialAsset& Asset);
 
     void DrawButtons(PAssetManager& Manager, PMaterialAssetHandle Handle, const PAssetInfo* Info);
+    void DrawShadingModel(PEngine& Engine, PMaterialAssetHandle Handle);
     void DrawValues(PEngine& Engine, PMaterialAssetHandle Handle);
     void DrawNumbers(PAssetManager& Manager, PMaterialAssetHandle Handle, const PShaderParameter& Parameter);
     void DrawTexture(PEngine& Engine, PMaterialAssetHandle Handle, const PShaderParameter& Parameter);

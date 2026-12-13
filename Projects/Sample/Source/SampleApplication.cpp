@@ -15,6 +15,7 @@
 #include "RenderCore/RenderGraph.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderParameters.h"
+#include "Renderer/Renderer.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "Scene/Camera.h"
@@ -42,6 +43,7 @@ constexpr PGuid BoxMesh = {0x2c75e0a94b1d4f86, 0xb0e3476da8925c1f};
 constexpr PGuid OrangeStripes = {0x91d3f27c5e084ab6, 0x8a41c0d97be2356f};
 constexpr PGuid BlueStripes = {0x47ae86b10f3c4d29, 0xad5f13e8706bc942};
 constexpr PGuid Green = {0xe80b5c4d72914f03, 0x9c26d7fa31480be5};
+constexpr PGuid Gold = {0x7c1e94b25ad34f68, 0x9b07e2c4136fd58a};
 constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
 
 constexpr uint32 White = 0xFFFFFFFF;
@@ -200,6 +202,16 @@ void SpawnLights(PScene& Scene)
     Scene.SetTransform(Sun, Transform);
     Scene.AddComponent<PDirectionalLightComponent>(Sun);
     Scene.AddComponent<PAmbientLightComponent>(Scene.CreateEntity("Ambient Light"));
+
+    // Where the camera sees its highlight on the gold box.
+    const PEntityHandle Lamp = Scene.CreateEntity("Lamp");
+    Transform = PTransform();
+    Transform.Translation = {-150.0f, 30.0f, 90.0f};
+    Scene.SetTransform(Lamp, Transform);
+    PPointLightComponent Light;
+    Light.Intensity = 20000.0f;
+    Light.Range = 1000.0f;
+    Scene.AddComponent<PPointLightComponent>(Lamp, Light);
 }
 
 bool HasLights(const PScene& Scene)
@@ -240,6 +252,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     Checker = LoadChecker(Engine);
     TriangleMesh = CreateTriangle(Engine);
     CreateBox(Engine);
+    Engine.GetRenderer().RegisterShadingModel("Toon", "/Project/Shaders/ShadingModels/Toon.hlsl");
     CreateMaterials(Engine);
 
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
@@ -299,13 +312,21 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
 {
     const char* StripesSurface = "/Project/Shaders/Surfaces/Stripes.hlsl";
     CreateMaterial(
-        Engine, OrangeStripes, "OrangeStripes", {StripesSurface, {{"ColorA", {1.0, 0.35, 0.05}}, {"Count", {3.0}}}});
+        Engine,
+        OrangeStripes,
+        "OrangeStripes",
+        {StripesSurface, {{"ColorA", {1.0, 0.35, 0.05}}, {"Count", {3.0}}}, "Toon"});
     MovingStripes = CreateMaterial(
         Engine, BlueStripes, "BlueStripes", {StripesSurface, {{"ColorA", {0.05, 0.3, 1.0}}, {"ColorB", {0.8}}}});
 
     const char* StandardSurface = "/Engine/Shaders/Surfaces/Standard.hlsl";
     const PGuid CheckerTexture = Engine.GetAssetManager().GetTexture(Checker).Guid;
     CreateMaterial(Engine, Green, "Green", {StandardSurface, {{"BaseColor", {0.1, 0.6, 0.15, 1.0}}}});
+    CreateMaterial(
+        Engine,
+        Gold,
+        "Gold",
+        {StandardSurface, {{"BaseColor", {1.0, 0.77, 0.34, 1.0}}, {"Metallic", {1.0}}, {"Roughness", {0.35}}}});
     CreateMaterial(
         Engine,
         CheckerMaterial,
@@ -323,6 +344,7 @@ void PSampleApplication::LoadScene(PEngine& Engine)
         SpawnBox(Scene, "Orange Box", {0.0f, -130.0f, -60.0f}, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
         SpawnBox(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
         SpawnBox(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
+        SpawnBox(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
         SpawnModels(Engine);
         SpawnLights(Scene);
         return;

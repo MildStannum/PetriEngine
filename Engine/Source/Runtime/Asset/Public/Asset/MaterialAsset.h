@@ -15,8 +15,9 @@ struct PMaterialAsset
 
     // The GUIDs of the textures are the ones that the registry found.
     PArray<PMaterialValue> Values;
+    PString ShadingModel;
 
-    // Grows each time the material is loaded again.
+    // Grows each time the material is loaded again or gets another shading model.
     uint32 Revision = 0;
 
     // What PAssetManager::SaveMaterial() wrote, until it is loaded again. Empty if nothing was saved since.

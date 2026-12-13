@@ -23,12 +23,13 @@ PSurfaceData EvaluateSurface(PSurfaceInput Input)
     const float3 Normal = SampleNormalMap(Parameters.NormalTexture, TexCoord);
     const float Occlusion = SampleTexture(Parameters.OcclusionTexture, TexCoord).r;
 
-    PSurfaceData Surface;
-    Surface.BaseColor = BaseColor.rgb;
+    const float Metallic = Parameters.Metallic * MetallicRoughness.b;
+    const float Roughness = Parameters.Roughness * MetallicRoughness.g;
+
+    PSurfaceData Surface = MakeDefaultSurface();
+    SetMetallicRoughness(Surface, BaseColor.rgb, Metallic, Roughness);
     Surface.Opacity = BaseColor.a;
     Surface.Normal = normalize(Normal * float3(Parameters.NormalScale.xx, 1.0));
-    Surface.Metallic = Parameters.Metallic * MetallicRoughness.b;
-    Surface.Roughness = Parameters.Roughness * MetallicRoughness.g;
     Surface.Occlusion = lerp(1.0, Occlusion, Parameters.OcclusionStrength);
     Surface.Emissive = Parameters.Emissive * SampleTexture(Parameters.EmissiveTexture, TexCoord).rgb;
     return Surface;

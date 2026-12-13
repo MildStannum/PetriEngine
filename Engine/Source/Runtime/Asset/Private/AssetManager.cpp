@@ -170,8 +170,9 @@ PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
     }
     FailedMaterials.Remove(Guid);
     ResolveTextures(Data.GetValue(), *Info);
+    PMaterialData& Material = Data.GetValue();
     const PMaterialAssetHandle Handle = Materials.Add(
-        {Guid, std::move(Data.GetValue().Surface), std::move(Data.GetValue().Values)});
+        {Guid, std::move(Material.Surface), std::move(Material.Values), std::move(Material.ShadingModel)});
     GuidToMaterial.Add(Guid, Handle);
     return Handle;
 }
@@ -184,7 +185,7 @@ PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const
     {
         return {};
     }
-    const PMaterialAssetHandle Handle = Materials.Add({Info.Guid, Data.Surface, Data.Values});
+    const PMaterialAssetHandle Handle = Materials.Add({Info.Guid, Data.Surface, Data.Values, Data.ShadingModel});
     GuidToMaterial.Add(Info.Guid, Handle);
     return Handle;
 }
@@ -227,6 +228,14 @@ void PAssetManager::RemoveMaterialValue(PMaterialAssetHandle Handle, PStringView
     }
 }
 
+void PAssetManager::SetMaterialShadingModel(PMaterialAssetHandle Handle, PStringView Name)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    Asset.ShadingModel = PString(Name);
+    ++Asset.Revision;
+}
+
 PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
 {
     PMaterialAsset& Asset = Materials.Get(Handle);
@@ -241,7 +250,7 @@ PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
         return PError{File.GetError()};
     }
 
-    PMaterialData Data = {Asset.Surface, Asset.Values};
+    PMaterialData Data = {Asset.Surface, Asset.Values, Asset.ShadingModel};
     for (PMaterialValue& Value : Data.Values)
     {
         // The texture may have another path since the material was loaded.
@@ -491,6 +500,7 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
     ResolveTextures(Data.GetValue(), Info);
     Asset.Surface = std::move(Data.GetValue().Surface);
     Asset.Values = std::move(Data.GetValue().Values);
+    Asset.ShadingModel = std::move(Data.GetValue().ShadingModel);
     ++Asset.Revision;
     return {};
 }

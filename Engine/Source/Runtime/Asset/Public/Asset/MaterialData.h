@@ -27,15 +27,19 @@ struct PMaterialData
     static constexpr int32 FileVersion = 1;
 
     // Of the cache.
-    static constexpr uint32 FormatVersion = 1;
+    static constexpr uint32 FormatVersion = 2;
     static constexpr const char* CacheExtension = ".pmat";
     inline static const PName TypeName = "Material";
+    static constexpr const char* DefaultShadingModel = "Default";
 
     // The virtual path of the surface shader.
     PString Surface;
 
     // The other parameters have their defaults in HLSL.
     PArray<PMaterialValue> Values;
+
+    // The name of a registered shading model. The file can leave the default out.
+    PString ShadingModel = DefaultShadingModel;
 
     // The material file.
     PJsonValue ToJson() const;

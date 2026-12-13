@@ -24,6 +24,9 @@
     <None Include="Shaders\LightSwatch.ppass">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="Shaders\ShadingModels\Toon.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
     <None Include="Shaders\Surfaces\Stripes.hlsl">
       <Filter>Shaders</Filter>
     </None>

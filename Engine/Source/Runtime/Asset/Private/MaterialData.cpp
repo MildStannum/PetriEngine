@@ -89,6 +89,10 @@ PJsonValue PMaterialData::ToJson() const
     Json.Set("Type", PStringView(TypeName.ToString()));
     Json.Set("Version", FileVersion);
     Json.Set("Surface", PStringView(Surface));
+    if (!(ShadingModel == DefaultShadingModel))
+    {
+        Json.Set("ShadingModel", PStringView(ShadingModel));
+    }
     Json.Set("Values", std::move(JsonValues));
     return Json;
 }
@@ -109,6 +113,14 @@ PResult<PMaterialData> PMaterialData::FromJson(const PJsonValue& Json)
     if (Material.Surface.IsEmpty())
     {
         return PError{"\"Surface\" must be the virtual path of a surface shader"};
+    }
+    if (Json.Contains("ShadingModel"))
+    {
+        Material.ShadingModel = Json["ShadingModel"].GetString();
+        if (Material.ShadingModel.IsEmpty())
+        {
+            return PError{"\"ShadingModel\" must be the name of a shading model"};
+        }
     }
     const PJsonValue& Values = Json["Values"];
     if (!Values.IsObject())
@@ -131,6 +143,7 @@ PArray<uint8> PMaterialData::Serialize() const
 {
     PBinaryWriter Writer = PAssetCacheFile::Begin(FileType, FormatVersion);
     Writer.WriteText(Surface);
+    Writer.WriteText(ShadingModel);
     Writer.WriteValue(static_cast<uint32>(Values.Num()));
     for (const PMaterialValue& Value : Values)
     {
@@ -149,7 +162,8 @@ PResult<PMaterialData> PMaterialData::Deserialize(const PArray<uint8>& Bytes)
     }
     PBinaryReader Reader = PAssetCacheFile::ReadBody(Bytes);
     PMaterialData Material;
-    if (!Reader.ReadText(Material.Surface) || !ReadValues(Reader, Material.Values))
+    if (!Reader.ReadText(Material.Surface) || !Reader.ReadText(Material.ShadingModel) ||
+        !ReadValues(Reader, Material.Values))
     {
         return PError{"The material file is damaged"};
     }

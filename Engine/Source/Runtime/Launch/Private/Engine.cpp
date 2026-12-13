@@ -283,6 +283,11 @@ const PAssetWatcher& PEngine::GetAssetWatcher() const
     return *AssetWatcher;
 }
 
+PRenderer& PEngine::GetRenderer()
+{
+    return *Renderer;
+}
+
 const PRenderer& PEngine::GetRenderer() const
 {
     return *Renderer;

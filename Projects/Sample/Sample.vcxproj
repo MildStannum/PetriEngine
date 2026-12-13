@@ -35,6 +35,7 @@
     <None Include="Shaders\Grain.ppass" />
     <None Include="Shaders\LightSwatch.hlsl" />
     <None Include="Shaders\LightSwatch.ppass" />
+    <None Include="Shaders\ShadingModels\Toon.hlsl" />
     <None Include="Shaders\Surfaces\Stripes.hlsl" />
     <None Include="Shaders\Triangle.hlsl" />
     <None Include="Shaders\Vignette.hlsl" />

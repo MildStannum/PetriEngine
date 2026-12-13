@@ -22,30 +22,57 @@ struct PSurfaceInput
     float3 WorldNormal;
 };
 
+// SetMetallicRoughness() and SetSpecularGlossiness() fill the colors and the roughness.
 struct PSurfaceData
 {
-    float3 BaseColor;
+    // The albedo of the diffuse lobe.
+    float3 DiffuseColor;
     float Opacity;
+
+    // The specular reflectance at normal incidence.
+    float3 F0;
+    float Roughness;
 
     // In tangent space. +Z points out of the surface.
     float3 Normal;
-    float Metallic;
-    float Roughness;
     float Occlusion;
+
+    // In nit.
     float3 Emissive;
+
+    // For the shading models of projects. The engine does not read them.
+    float4 CustomData0;
+    float4 CustomData1;
 };
 
 PSurfaceData MakeDefaultSurface()
 {
     PSurfaceData Surface;
-    Surface.BaseColor = 1.0;
+    Surface.DiffuseColor = 1.0;
     Surface.Opacity = 1.0;
-    Surface.Normal = float3(0.0, 0.0, 1.0);
-    Surface.Metallic = 0.0;
+    Surface.F0 = 0.04;
     Surface.Roughness = 0.5;
+    Surface.Normal = float3(0.0, 0.0, 1.0);
     Surface.Occlusion = 1.0;
     Surface.Emissive = 0.0;
+    Surface.CustomData0 = 0.0;
+    Surface.CustomData1 = 0.0;
     return Surface;
+}
+
+void SetMetallicRoughness(inout PSurfaceData Surface, float3 BaseColor, float Metallic, float Roughness)
+{
+    Surface.DiffuseColor = BaseColor * (1.0 - Metallic);
+    Surface.F0 = lerp(0.04, BaseColor, Metallic);
+    Surface.Roughness = Roughness;
+}
+
+// As in KHR_materials_pbrSpecularGlossiness of glTF.
+void SetSpecularGlossiness(inout PSurfaceData Surface, float3 Diffuse, float3 Specular, float Glossiness)
+{
+    Surface.DiffuseColor = Diffuse * (1.0 - max(Specular.r, max(Specular.g, Specular.b)));
+    Surface.F0 = Specular;
+    Surface.Roughness = 1.0 - Glossiness;
 }
 
 // For parameters declared with PE_PARAMETER_TEXTURE. Uses AnisotropicWrapSampler.

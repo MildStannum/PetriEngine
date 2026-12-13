@@ -22,6 +22,14 @@ class PRenderGraphContext;
 class PScene;
 struct PMeshComponent;
 
+struct PShadingModel
+{
+    PString Name;
+
+    // Of the file that defines Shade(). See ShadingModel.hlsl.
+    PString VirtualPath;
+};
+
 // Draws the scene. Use it only on the thread that runs the frames.
 class PRenderer
 {
@@ -42,6 +50,16 @@ public:
 
     // The indices of the engine textures in the descriptor heap, for PShaderParameters::SetDefaultTextures().
     const uint32* GetDefaultTextures() const;
+
+    // Lets materials choose the shading model by its name. A name that is registered already gets the new file, also
+    // "Default", which the engine registers. Call it before the first frame.
+    void RegisterShadingModel(PStringView Name, PStringView VirtualPath);
+
+    // In the order of registration.
+    const PArray<PShadingModel>& GetShadingModels() const;
+
+    // Whether the name is registered.
+    bool HasShadingModel(const PString& Name) const;
 
     // Copies what the frame draws from the scene, and loads the meshes, the materials, the textures and the surface
     // shaders that are not loaded yet. Call it before PDevice::BeginFrame().
@@ -68,8 +86,8 @@ public:
     // Upload() can change it.
     uint32 GetLightBufferIndex() const;
 
-    // The pixel shader with the surface file, whose parameters the materials of the surface set. nullptr if the last
-    // Extract() did not use the surface. SurfacePath is virtual.
+    // A pixel shader with the surface file, whose parameters the materials of the surface set. They are the same with
+    // each shading model. nullptr if the last Extract() did not use the surface. SurfacePath is virtual.
     const PShader* FindSurfaceShader(const PString& SurfacePath) const;
 
     // Whether a surface file is compiled into the shader. Its parameters come from materials.
@@ -87,12 +105,15 @@ private:
         bool bMirrored = false;
     };
 
-    struct PSurface
+    // The pixel shader for a surface file and a shading model file.
+    struct PSurfaceShader
     {
+        PString SurfacePath;
+
         // In the current frame.
         bool bUsed = false;
 
-        // Counted as a user of the shader, because the last Extract() used the surface.
+        // Counted as a user of the shader, because the last Extract() used it.
         bool bShaderLoaded = false;
         PShaderHandle PixelShader;
 
@@ -106,8 +127,8 @@ private:
         // In the current frame.
         bool bUsed = false;
 
-        // Into Surfaces.
-        int32 SurfaceIndex = 0;
+        // Into SurfaceShaders.
+        int32 ShaderIndex = 0;
 
         // Holds Bytes. Its index is for the draw constants.
         PBufferHandle Buffer;
@@ -119,6 +140,9 @@ private:
         uint32 ReportedVersion = 0;
         uint32 ReportedRevision = 0;
         PArray<PString> ReportedNames;
+
+        // PMaterialAsset::Revision + 1 when an unknown shading model was logged.
+        uint32 ReportedShadingModel = 0;
     };
 
     // Holds an array that is written every frame.
@@ -148,11 +172,17 @@ private:
     // Adds the material to the ones of the frame, and loads its textures.
     void UseMaterial(PMaterialAssetHandle Handle);
 
-    // Adds the surface to the ones of the frame, and loads its shader if the last frame did not use it.
-    int32 UseSurface(const PString& VirtualPath);
+    // nullptr if the name is not registered.
+    const PShadingModel* FindShadingModel(const PString& Name) const;
+
+    // The one of the material, or the default with a warning.
+    const PShadingModel& ChooseShadingModel(PRenderMaterial& Material, const PMaterialAsset& Asset) const;
+
+    // Adds the shader to the ones of the frame, and loads it if the last frame did not use it. Both paths are virtual.
+    int32 UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath);
 
     // So that the errors of shaders that no material uses any more are not shown.
-    void ReleaseUnusedSurfaces();
+    void ReleaseUnusedShaders();
     void UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle);
     uint32 GetTextureIndex(PTextureAssetHandle Handle) const;
 
@@ -167,7 +197,7 @@ private:
     PAssetManager& AssetManager;
     uint32 DefaultTextures[PShaderParameters::DefaultTextureCount] = {};
 
-    // Without the pixel shader, which the surface gives.
+    // Without the pixel shader, which the material gives.
     PGraphicsPipelineKey PipelineKey;
 
     // The render scene.
@@ -183,10 +213,11 @@ private:
 
     // By PMaterialAssetHandle::Index.
     PArray<PRenderMaterial> Materials;
-    PArray<PSurface> Surfaces;
+    PArray<PShadingModel> ShadingModels;
+    PArray<PSurfaceShader> SurfaceShaders;
 
-    // By the virtual path of the surface.
-    PMap<PString, int32> SurfaceIndices;
+    // By both virtual paths.
+    PMap<PString, int32> SurfaceShaderIndices;
 
     // Kept to reuse its memory.
     PArray<uint8> MaterialBytes;

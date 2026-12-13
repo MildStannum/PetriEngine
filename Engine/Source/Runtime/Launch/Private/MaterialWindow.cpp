@@ -86,6 +86,7 @@ void PMaterialWindow::Draw(PEngine& Engine)
         if (Handle.IsValid())
         {
             DrawButtons(Manager, Handle, Info);
+            DrawShadingModel(Engine, Handle);
             DrawValues(Engine, Handle);
         }
         else
@@ -141,6 +142,30 @@ void PMaterialWindow::DrawButtons(PAssetManager& Manager, PMaterialAssetHandle H
         ImGui::TextUnformatted(Info ? "Made by code" : "The asset is missing");
     }
     ImGui::Separator();
+}
+
+void PMaterialWindow::DrawShadingModel(PEngine& Engine, PMaterialAssetHandle Handle)
+{
+    PAssetManager& Manager = Engine.GetAssetManager();
+    const PRenderer& Renderer = Engine.GetRenderer();
+    const PMaterialAsset& Asset = Manager.GetMaterial(Handle);
+    const bool bRegistered = Renderer.HasShadingModel(Asset.ShadingModel);
+    const PString Preview = PString::Format("{}{}", Asset.ShadingModel, bRegistered ? "" : " (not registered)");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+    if (!ImGui::BeginCombo("Shading Model", Preview.CStr()))
+    {
+        return;
+    }
+    for (const PShadingModel& Model : Renderer.GetShadingModels())
+    {
+        const bool bSelected = Model.Name == Asset.ShadingModel;
+        if (ImGui::Selectable(Model.Name.CStr(), bSelected) && !bSelected)
+        {
+            Manager.SetMaterialShadingModel(Handle, Model.Name);
+            MarkEdited(Asset);
+        }
+    }
+    ImGui::EndCombo();
 }
 
 void PMaterialWindow::DrawValues(PEngine& Engine, PMaterialAssetHandle Handle)

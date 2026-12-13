@@ -86,6 +86,7 @@ public:
     PAssetManager& GetAssetManager();
     const PAssetWatcher& GetAssetWatcher() const;
 
+    PRenderer& GetRenderer();
     const PRenderer& GetRenderer() const;
     PScene& GetScene();
 

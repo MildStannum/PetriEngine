@@ -15,6 +15,7 @@
 #include "Scene/Scene.h"
 
 #include <iterator>
+#include <utility>
 
 namespace
 {
@@ -30,6 +31,9 @@ constexpr const char* ShaderPath = "/Engine/Shaders/Private/Opaque.hlsl";
 
 // The quoted virtual path of the surface file.
 constexpr const char* SurfaceFileDefine = "PE_SURFACE_FILE";
+
+// The quoted virtual path of the shading model file.
+constexpr const char* ShadingModelFileDefine = "PE_SHADING_MODEL_FILE";
 
 const PMaterialValue* FindValue(const PMaterialAsset& Material, const PString& Name)
 {
@@ -59,6 +63,7 @@ PRenderer::PRenderer(
     PipelineKey.VertexLayout = PMeshAsset::GetVertexLayout();
     CreateFrameBuffer(ObjectBuffer, InitialObjectCapacity);
     CreateFrameBuffer(LightBuffer, InitialLightCapacity);
+    RegisterShadingModel(PMaterialData::DefaultShadingModel, "/Engine/Shaders/ShadingModels/Default.hlsl");
 
     // In the order of PShaderDefaultTexture. They are never imported again, so the indices stay the same.
     const PGuid Textures[] = {PEngineAssets::WhiteTexture, PEngineAssets::BlackTexture, PEngineAssets::NormalTexture};
@@ -87,6 +92,29 @@ const uint32* PRenderer::GetDefaultTextures() const
     return DefaultTextures;
 }
 
+void PRenderer::RegisterShadingModel(PStringView Name, PStringView VirtualPath)
+{
+    for (PShadingModel& Model : ShadingModels)
+    {
+        if (Model.Name == Name)
+        {
+            Model.VirtualPath = PString(VirtualPath);
+            return;
+        }
+    }
+    ShadingModels.Add({PString(Name), PString(VirtualPath)});
+}
+
+const PArray<PShadingModel>& PRenderer::GetShadingModels() const
+{
+    return ShadingModels;
+}
+
+bool PRenderer::HasShadingModel(const PString& Name) const
+{
+    return FindShadingModel(Name) != nullptr;
+}
+
 void PRenderer::Extract(const PScene& Scene)
 {
     ObjectData.Clear();
@@ -96,9 +124,9 @@ void PRenderer::Extract(const PScene& Scene)
         Materials[static_cast<int32>(Material.Index)].bUsed = false;
     }
     UsedMaterials.Clear();
-    for (PSurface& Surface : Surfaces)
+    for (PSurfaceShader& Shader : SurfaceShaders)
     {
-        Surface.bUsed = false;
+        Shader.bUsed = false;
     }
     DefaultMaterial = AssetManager.FindMaterial(PEngineAssets::DefaultMaterial);
     PE_ASSERT(DefaultMaterial.IsValid());
@@ -130,7 +158,7 @@ void PRenderer::Extract(const PScene& Scene)
         // It replaces the materials that cannot be drawn.
         UseMaterial(DefaultMaterial);
     }
-    ReleaseUnusedSurfaces();
+    ReleaseUnusedShaders();
     ExtractLights(Scene);
 }
 
@@ -161,11 +189,11 @@ void PRenderer::DrawOpaque(PRenderGraphContext& Context)
     {
         const int32 PipelineIndex = Draw.bMirrored ? 1 : 0;
         const PRenderMaterial* Material = &Materials[static_cast<int32>(Draw.Material.Index)];
-        PPipelineHandle Pipeline = Surfaces[Material->SurfaceIndex].Pipelines[PipelineIndex];
+        PPipelineHandle Pipeline = SurfaceShaders[Material->ShaderIndex].Pipelines[PipelineIndex];
         if (!Pipeline.IsValid())
         {
             Material = &Materials[static_cast<int32>(DefaultMaterial.Index)];
-            Pipeline = Surfaces[Material->SurfaceIndex].Pipelines[PipelineIndex];
+            Pipeline = SurfaceShaders[Material->ShaderIndex].Pipelines[PipelineIndex];
             if (!Pipeline.IsValid())
             {
                 continue;
@@ -222,9 +250,23 @@ uint32 PRenderer::GetLightBufferIndex() const
 
 const PShader* PRenderer::FindSurfaceShader(const PString& SurfacePath) const
 {
-    const int32* Index = SurfaceIndices.Find(SurfacePath);
-    const bool bLoaded = Index && Surfaces[*Index].bShaderLoaded;
-    return bLoaded ? &ShaderLibrary.GetShader(Surfaces[*Index].PixelShader) : nullptr;
+    const PShader* Found = nullptr;
+    for (const PSurfaceShader& SurfaceShader : SurfaceShaders)
+    {
+        if (!SurfaceShader.bShaderLoaded || !(SurfaceShader.SurfacePath == SurfacePath))
+        {
+            continue;
+        }
+        const PShader& Shader = ShaderLibrary.GetShader(SurfaceShader.PixelShader);
+        if (Shader.HasBytecode())
+        {
+            return &Shader;
+        }
+
+        // Another one can be compiled, if the error is in the shading model.
+        Found = &Shader;
+    }
+    return Found;
 }
 
 bool PRenderer::IsSurfaceShader(const PShaderDesc& Desc)
@@ -341,7 +383,7 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
     {
         const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
         Material.bUsed = true;
-        Material.SurfaceIndex = UseSurface(Asset.Surface);
+        Material.ShaderIndex = UseSurfaceShader(Asset.Surface, ChooseShadingModel(Material, Asset).VirtualPath);
         UsedMaterials.Add(Handle);
         for (const PMaterialValue& Value : Asset.Values)
         {
@@ -353,16 +395,49 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
     }
 }
 
-int32 PRenderer::UseSurface(const PString& VirtualPath)
+const PShadingModel* PRenderer::FindShadingModel(const PString& Name) const
 {
-    if (const int32* Found = SurfaceIndices.Find(VirtualPath))
+    for (const PShadingModel& Model : ShadingModels)
     {
-        PSurface& Surface = Surfaces[*Found];
-        Surface.bUsed = true;
-        if (!Surface.bShaderLoaded)
+        if (Model.Name == Name)
         {
-            ShaderLibrary.Load(ShaderLibrary.GetShader(Surface.PixelShader).GetDesc());
-            Surface.bShaderLoaded = true;
+            return &Model;
+        }
+    }
+    return nullptr;
+}
+
+const PShadingModel& PRenderer::ChooseShadingModel(PRenderMaterial& Material, const PMaterialAsset& Asset) const
+{
+    if (const PShadingModel* Model = FindShadingModel(Asset.ShadingModel))
+    {
+        return *Model;
+    }
+    if (Material.ReportedShadingModel != Asset.Revision + 1)
+    {
+        Material.ReportedShadingModel = Asset.Revision + 1;
+        PE_LOG(
+            LogRenderer,
+            Warning,
+            "The material {}: No shading model is registered as '{}'. Using '{}'",
+            Asset.Guid.ToString(),
+            Asset.ShadingModel,
+            PMaterialData::DefaultShadingModel);
+    }
+    return *FindShadingModel(PMaterialData::DefaultShadingModel);
+}
+
+int32 PRenderer::UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath)
+{
+    const PString Key = PString::Format("{}|{}", SurfacePath, ShadingModelPath);
+    if (const int32* Found = SurfaceShaderIndices.Find(Key))
+    {
+        PSurfaceShader& Shader = SurfaceShaders[*Found];
+        Shader.bUsed = true;
+        if (!Shader.bShaderLoaded)
+        {
+            ShaderLibrary.Load(ShaderLibrary.GetShader(Shader.PixelShader).GetDesc());
+            Shader.bShaderLoaded = true;
         }
         return *Found;
     }
@@ -371,24 +446,26 @@ int32 PRenderer::UseSurface(const PString& VirtualPath)
     Desc.VirtualPath = ShaderPath;
     Desc.EntryPoint = "PixelMain";
     Desc.Stage = PShaderStage::Pixel;
-    Desc.Defines.Add({SurfaceFileDefine, PString::Format("\"{}\"", VirtualPath)});
-    PSurface Surface;
-    Surface.bUsed = true;
-    Surface.bShaderLoaded = true;
-    Surface.PixelShader = ShaderLibrary.Load(Desc);
-    const int32 Index = Surfaces.Add(Surface);
-    SurfaceIndices.Add(VirtualPath, Index);
+    Desc.Defines.Add({SurfaceFileDefine, PString::Format("\"{}\"", SurfacePath)});
+    Desc.Defines.Add({ShadingModelFileDefine, PString::Format("\"{}\"", ShadingModelPath)});
+    PSurfaceShader Shader;
+    Shader.SurfacePath = SurfacePath;
+    Shader.bUsed = true;
+    Shader.bShaderLoaded = true;
+    Shader.PixelShader = ShaderLibrary.Load(Desc);
+    const int32 Index = SurfaceShaders.Add(std::move(Shader));
+    SurfaceShaderIndices.Add(Key, Index);
     return Index;
 }
 
-void PRenderer::ReleaseUnusedSurfaces()
+void PRenderer::ReleaseUnusedShaders()
 {
-    for (PSurface& Surface : Surfaces)
+    for (PSurfaceShader& Shader : SurfaceShaders)
     {
-        if (Surface.bShaderLoaded && !Surface.bUsed)
+        if (Shader.bShaderLoaded && !Shader.bUsed)
         {
-            ShaderLibrary.Release(Surface.PixelShader);
-            Surface.bShaderLoaded = false;
+            ShaderLibrary.Release(Shader.PixelShader);
+            Shader.bShaderLoaded = false;
         }
     }
 }
@@ -397,7 +474,7 @@ void PRenderer::UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle)
 {
     PRenderMaterial& Material = Materials[static_cast<int32>(Handle.Index)];
     const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
-    const PShader& Shader = ShaderLibrary.GetShader(Surfaces[Material.SurfaceIndex].PixelShader);
+    const PShader& Shader = ShaderLibrary.GetShader(SurfaceShaders[Material.ShaderIndex].PixelShader);
     const PShaderReflection& Reflection = Shader.GetReflection();
 
     // Made again every frame, so that a new value and a new version of the shader need no tracking.
@@ -479,13 +556,13 @@ void PRenderer::UpdatePipelines(const PRenderGraphContext& Context)
     PGraphicsPipelineKey Key = PipelineKey;
     Key.ColorFormat = Context.GetColorFormat();
     Key.DepthFormat = Context.GetDepthFormat();
-    for (PSurface& Surface : Surfaces)
+    for (PSurfaceShader& Shader : SurfaceShaders)
     {
-        if (!Surface.bShaderLoaded)
+        if (!Shader.bShaderLoaded)
         {
             continue;
         }
-        Key.PixelShader = Surface.PixelShader;
+        Key.PixelShader = Shader.PixelShader;
 
         // Not the last pipeline that worked, because its parameters can be in other places.
         Key.CullMode = PCullMode::Back;
@@ -495,7 +572,7 @@ void PRenderer::UpdatePipelines(const PRenderGraphContext& Context)
         Key.CullMode = PCullMode::Front;
         const PPipelineHandle MirroredPipeline = PipelineCache.GetCurrentPipeline(Key);
         const bool bValid = Pipeline.IsValid() && MirroredPipeline.IsValid();
-        Surface.Pipelines[0] = bValid ? Pipeline : PPipelineHandle();
-        Surface.Pipelines[1] = bValid ? MirroredPipeline : PPipelineHandle();
+        Shader.Pipelines[0] = bValid ? Pipeline : PPipelineHandle();
+        Shader.Pipelines[1] = bValid ? MirroredPipeline : PPipelineHandle();
     }
 }
