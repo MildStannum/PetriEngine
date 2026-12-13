@@ -59,7 +59,9 @@ float4 SampleTexture(uint Texture, float2 TexCoord)
 float3 SampleNormalMap(uint Texture, float2 TexCoord)
 {
     const float2 Normal = SampleTexture(Texture, TexCoord).rg * 2.0 - 1.0;
-    return float3(Normal, sqrt(saturate(1.0 - dot(Normal, Normal))));
+
+    // Above zero, so that a surface can scale red and green by zero and normalize.
+    return float3(Normal, sqrt(max(1.0 - dot(Normal, Normal), 1e-4)));
 }
 
 #endif
