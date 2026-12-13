@@ -38,10 +38,6 @@ constexpr const char* CheckerPath = "/Project/Content/Checker.png:Texture/Checke
 // The normal map of the gold box, if the project has it.
 constexpr const char* BumpPath = "/Project/Content/Bump.png:Texture/Bump";
 
-// Materials for two more boxes, if the project has them.
-constexpr const char* CoatPath = "/Project/Content/Coat.pmaterial:Material/Coat";
-constexpr const char* FuzzPath = "/Project/Content/Fuzz.pmaterial:Material/Fuzz";
-
 constexpr PLogCategory LogSample{"LogSample"};
 
 constexpr const char* TriangleName = "Triangle";
@@ -51,6 +47,8 @@ constexpr PGuid OrangeStripes = {0x91d3f27c5e084ab6, 0x8a41c0d97be2356f};
 constexpr PGuid BlueStripes = {0x47ae86b10f3c4d29, 0xad5f13e8706bc942};
 constexpr PGuid Green = {0xe80b5c4d72914f03, 0x9c26d7fa31480be5};
 constexpr PGuid Gold = {0x7c1e94b25ad34f68, 0x9b07e2c4136fd58a};
+constexpr PGuid Coat = {0xa64fd1380b924e7d, 0x8c35e9f2760ad41b};
+constexpr PGuid Fuzz = {0x1fb8e6527d034ac9, 0x95e07c3ab84d216f};
 constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
 
 constexpr uint32 White = 0xFFFFFFFF;
@@ -192,22 +190,15 @@ PMaterialAssetHandle CreateMaterial(PEngine& Engine, const PGuid& Guid, const ch
     return Engine.GetAssetManager().CreateMaterial(Info, Data);
 }
 
-void SpawnBox(PScene& Scene, const char* Name, const PVector3& Position, const PMeshComponent& Component)
+void SpawnBox(
+    PScene& Scene, const char* Name, const PVector3& Position, const PMeshComponent& Component, float Yaw = 0.5f)
 {
     const PEntityHandle Entity = Scene.CreateEntity(Name);
     PTransform Transform;
     Transform.Translation = Position;
-    Transform.Rotation = PQuaternion::MakeFromAxisAngle({0.0f, 0.0f, 1.0f}, 0.5f);
+    Transform.Rotation = PQuaternion::MakeFromAxisAngle({0.0f, 0.0f, 1.0f}, Yaw);
     Scene.SetTransform(Entity, Transform);
     Scene.AddComponent<PMeshComponent>(Entity, Component);
-}
-
-void SpawnBoxWithFile(PEngine& Engine, const char* Name, const PVector3& Position, const char* MaterialPath)
-{
-    if (const PAssetInfo* Material = Engine.GetAssetRegistry().FindByPath(MaterialPath))
-    {
-        SpawnBox(Engine.GetScene(), Name, Position, {BoxMesh, {{"Sides", Material->Guid}, {"Caps", Material->Guid}}});
-    }
 }
 
 void SpawnLights(PScene& Scene)
@@ -345,6 +336,23 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
         GoldData.Values.Add({"NormalTexture", {}, {Bump->Guid, {}}});
     }
     CreateMaterial(Engine, Gold, "Gold", GoldData);
+
+    const char* LayeredSurface = "/Engine/Shaders/Surfaces/StandardCoatFuzz.hlsl";
+    CreateMaterial(
+        Engine,
+        Coat,
+        "Coat",
+        {LayeredSurface,
+         {{"BaseColor", {0.7, 0.05, 0.04, 1.0}}, {"Roughness", {0.6}}, {"Coat", {1.0}}, {"CoatRoughness", {0.08}}}});
+    CreateMaterial(
+        Engine,
+        Fuzz,
+        "Fuzz",
+        {LayeredSurface,
+         {{"BaseColor", {0.08, 0.06, 0.25, 1.0}},
+          {"Roughness", {0.9}},
+          {"FuzzColor", {0.6, 0.55, 0.8}},
+          {"FuzzRoughness", {0.4}}}});
     CreateMaterial(
         Engine,
         CheckerMaterial,
@@ -363,8 +371,10 @@ void PSampleApplication::LoadScene(PEngine& Engine)
         SpawnBox(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
         SpawnBox(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
         SpawnBox(Scene, "Gold Box", {0.0f, 130.0f, 60.0f}, {BoxMesh, {{"Sides", Gold}, {"Caps", Gold}}});
-        SpawnBoxWithFile(Engine, "Coat Box", {0.0f, -130.0f, 60.0f}, CoatPath);
-        SpawnBoxWithFile(Engine, "Fuzz Box", {0.0f, 0.0f, 110.0f}, FuzzPath);
+        SpawnBox(Scene, "Fuzz Box", {0.0f, 0.0f, 110.0f}, {BoxMesh, {{"Sides", Fuzz}, {"Caps", Fuzz}}});
+
+        // Turned so that the camera sees the highlight of the lamp.
+        SpawnBox(Scene, "Coat Box", {0.0f, -130.0f, 60.0f}, {BoxMesh, {{"Sides", Coat}, {"Caps", Coat}}}, -0.61f);
         SpawnModels(Engine);
         SpawnLights(Scene);
         return;
