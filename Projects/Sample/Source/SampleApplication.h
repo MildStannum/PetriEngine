@@ -7,12 +7,13 @@
 #include "Launch/FreeCamera.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
+#include "Rendering/SampleRendering.h"
 #include "Scene/Entity.h"
 
 class PRenderGraphContext;
 
-// Draws a textured triangle and boxes with materials in the scene, and adds a post process that darkens the edges of
-// the screen.
+// Draws a textured triangle and boxes with materials in the scene, adds the features of PSampleRendering, and a post
+// process that darkens the edges of the screen.
 class PSampleApplication : public PApplication
 {
 public:
@@ -39,6 +40,7 @@ private:
     // Invalid if the scene file has no triangle.
     PEntityHandle Triangle;
 
+    PSampleRendering Rendering;
     PShaderHandle BackgroundShader;
     PShaderHandle VignetteShader;
 

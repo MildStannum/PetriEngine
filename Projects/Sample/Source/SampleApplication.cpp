@@ -54,6 +54,7 @@ constexpr PGuid Holes = {0xc92d5e7a1f634b08, 0xa0f6841d3be9572c};
 constexpr PGuid HolesTexture = {0x5b3a0d94e6c84172, 0xb81f7c25d9460ea3};
 constexpr PGuid RedGlass = {0x73d9c41f82be4065, 0x8f12a6e70b5d39c4};
 constexpr PGuid BlueGlass = {0x0ae8625bf7c14d93, 0xb36f94d21e805a7c};
+constexpr PGuid Gray = {0xd679ec2cf9d74062, 0x8036a9682a8fa486};
 constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
 
 constexpr uint32 White = 0xFFFFFFFF;
@@ -246,12 +247,18 @@ PMaterialAssetHandle CreateMaterial(PEngine& Engine, const PGuid& Guid, const ch
 }
 
 void SpawnMesh(
-    PScene& Scene, const char* Name, const PVector3& Position, const PMeshComponent& Component, float Yaw = 0.5f)
+    PScene& Scene,
+    const char* Name,
+    const PVector3& Position,
+    const PMeshComponent& Component,
+    float Yaw = 0.5f,
+    const PVector3& Scale = PVector3::One)
 {
     const PEntityHandle Entity = Scene.CreateEntity(Name);
     PTransform Transform;
     Transform.Translation = Position;
     Transform.Rotation = PQuaternion::MakeFromAxisAngle({0.0f, 0.0f, 1.0f}, Yaw);
+    Transform.Scale = Scale;
     Scene.SetTransform(Entity, Transform);
     Scene.AddComponent<PMeshComponent>(Entity, Component);
 }
@@ -316,6 +323,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     CreateBox(Engine);
     CreatePanel(Engine);
     Engine.GetRenderer().RegisterShadingModel("Toon", "/Project/Shaders/ShadingModels/Toon.hlsl");
+    Rendering.Initialize(Engine);
     CreateMaterials(Engine);
 
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
@@ -351,10 +359,12 @@ void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
 
     FreeCamera.Update(Engine, Camera, DeltaSeconds);
     ShowUi(Engine);
+    Rendering.Update();
 }
 
 void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
+    Rendering.BuildRenderGraph(Engine, Graph);
     Graph.AddFullscreenPass("Background", BackgroundShader)
         .Write(PSceneResource::SceneColor)
         .Execute(
@@ -385,6 +395,7 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
     const char* StandardSurface = "/Engine/Shaders/Surfaces/Standard.hlsl";
     const PGuid CheckerTexture = Engine.GetAssetManager().GetTexture(Checker).Guid;
     CreateMaterial(Engine, Green, "Green", {StandardSurface, {{"BaseColor", {0.1, 0.6, 0.15, 1.0}}}});
+    CreateMaterial(Engine, Gray, "Gray", {StandardSurface, {{"BaseColor", {0.4, 0.4, 0.4, 1.0}}}});
     PMaterialData GoldData = {
         StandardSurface, {{"BaseColor", {1.0, 0.77, 0.34, 1.0}}, {"Metallic", {1.0}}, {"Roughness", {0.35}}}};
     if (const PAssetInfo* Bump = Engine.GetAssetRegistry().FindByPath(BumpPath))
@@ -452,6 +463,15 @@ void PSampleApplication::LoadScene(PEngine& Engine)
 
         // Turned so that the camera sees the highlight of the lamp.
         SpawnMesh(Scene, "Coat Box", {0.0f, -130.0f, 60.0f}, {BoxMesh, {{"Sides", Coat}, {"Caps", Coat}}}, -0.61f);
+
+        // Under the checker box, which touches it.
+        SpawnMesh(
+            Scene,
+            "Floor",
+            {0.0f, 0.0f, -143.0f},
+            {BoxMesh, {{"Sides", Gray}, {"Caps", Gray}}},
+            0.0f,
+            {20.0f, 20.0f, 0.1f});
         SpawnModels(Engine);
         SpawnLights(Scene);
         return;

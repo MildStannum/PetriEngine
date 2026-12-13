@@ -24,6 +24,15 @@
     <None Include="Shaders\LightSwatch.ppass">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="Shaders\Rendering\DepthOnly.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\SamplePassConstants.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\ShadingModels\SampleDefault.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
     <None Include="Shaders\ShadingModels\Toon.hlsl">
       <Filter>Shaders</Filter>
     </None>
@@ -41,11 +50,32 @@
     <ClCompile Include="Source\Main.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Rendering\DepthPrepass.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Rendering\SampleRendering.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Rendering\ShadowMap.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="Source\SampleApplication.cpp">
       <Filter>Source</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Source\Rendering\DepthPrepass.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Rendering\SamplePassConstants.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Rendering\SampleRendering.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Rendering\ShadowMap.h">
+      <Filter>Source</Filter>
+    </ClInclude>
     <ClInclude Include="Source\SampleApplication.h">
       <Filter>Source</Filter>
     </ClInclude>

@@ -35,6 +35,9 @@
     <None Include="Shaders\Grain.ppass" />
     <None Include="Shaders\LightSwatch.hlsl" />
     <None Include="Shaders\LightSwatch.ppass" />
+    <None Include="Shaders\Rendering\DepthOnly.hlsl" />
+    <None Include="Shaders\Rendering\SamplePassConstants.hlsl" />
+    <None Include="Shaders\ShadingModels\SampleDefault.hlsl" />
     <None Include="Shaders\ShadingModels\Toon.hlsl" />
     <None Include="Shaders\Surfaces\Stripes.hlsl" />
     <None Include="Shaders\Triangle.hlsl" />
@@ -42,9 +45,16 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\Main.cpp" />
+    <ClCompile Include="Source\Rendering\DepthPrepass.cpp" />
+    <ClCompile Include="Source\Rendering\SampleRendering.cpp" />
+    <ClCompile Include="Source\Rendering\ShadowMap.cpp" />
     <ClCompile Include="Source\SampleApplication.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Source\Rendering\DepthPrepass.h" />
+    <ClInclude Include="Source\Rendering\SamplePassConstants.h" />
+    <ClInclude Include="Source\Rendering\SampleRendering.h" />
+    <ClInclude Include="Source\Rendering\ShadowMap.h" />
     <ClInclude Include="Source\SampleApplication.h" />
   </ItemGroup>
   <ItemGroup>

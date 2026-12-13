@@ -1,0 +1,65 @@
+#include "Rendering/SampleRendering.h"
+
+#include "Launch/Engine.h"
+#include "Launch/FrameNames.h"
+#include "RenderCore/RenderExtensions.h"
+#include "RenderCore/RenderGraph.h"
+#include "RenderCore/ViewConstants.h"
+#include "Renderer/Renderer.h"
+#include "Rendering/SamplePassConstants.h"
+
+#include <imgui.h>
+
+void PSampleRendering::Initialize(PEngine& Engine)
+{
+    Engine.GetRenderer().RegisterShadingModel("Default", "/Project/Shaders/ShadingModels/SampleDefault.hlsl");
+    DepthPrepass.Initialize(Engine);
+    ShadowMap.Initialize(Engine);
+    ReplaceMeshPass(Engine, PFramePass::Opaque, false);
+    ReplaceMeshPass(Engine, PFramePass::Translucent, true);
+}
+
+void PSampleRendering::Update()
+{
+    if (ImGui::Begin("Rendering", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        DepthPrepass.ShowUi();
+        ImGui::Separator();
+        ShadowMap.ShowUi();
+    }
+    ImGui::End();
+}
+
+void PSampleRendering::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
+{
+    DepthPrepass.AddPass(Engine, Graph);
+    ShadowMap.AddPass(Engine, Graph);
+}
+
+void PSampleRendering::ReplaceMeshPass(PEngine& Engine, PName Name, bool bTranslucent)
+{
+    Engine.GetRenderExtensions().ReplacePass(
+        Name,
+        [this, &Engine, Name, bTranslucent](PRenderGraph& Graph)
+        {
+            PRenderGraphPass& Pass = Graph.AddRasterPass(Name);
+            PShadowMap::DeclareRead(Pass);
+            Pass.Write(PSceneResource::SceneColor)
+                .Write(PSceneResource::SceneDepth)
+                .Execute(
+                    [this, &Engine, bTranslucent](PRenderGraphContext& Context)
+                    {
+                        PSamplePassConstants Constants;
+                        ShadowMap.SetConstants(Context, Constants);
+                        Context.SetPassConstants(Constants);
+                        if (bTranslucent)
+                        {
+                            Engine.GetRenderer().DrawTranslucent(Context, Engine.GetViewConstants().CameraPosition);
+                        }
+                        else
+                        {
+                            Engine.GetRenderer().DrawOpaque(Context);
+                        }
+                    });
+        });
+}
