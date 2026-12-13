@@ -1,4 +1,7 @@
+// All the engine headers that surface and shading model files can use come before these files.
 #include "Bindings.hlsl"
+#include "Brdf.hlsl"
+#include "Lights.hlsl"
 #include "MeshVertex.hlsl"
 #include "ObjectData.hlsl"
 #include "ShadingModel.hlsl"
@@ -56,7 +59,9 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
     ShadingInput.Normal = SurfaceInput.WorldNormal;
     ShadingInput.ViewDirection = normalize(View.CameraPosition - Input.WorldPosition);
     ShadingInput.PixelPosition = Input.Position.xy;
-    return float4(Shade(Surface, ShadingInput) * View.Exposure, 1.0);
+
+    // The largest half, because infinity would spread in passes that blur the color.
+    return float4(clamp(Shade(Surface, ShadingInput) * View.Exposure, 0.0, 65504.0), 1.0);
 }
 
 #endif
