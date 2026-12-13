@@ -41,8 +41,6 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
 
 #include PE_SURFACE_FILE
 
-static const float Pi = 3.14159265;
-
 float4 PixelMain(PVertexOutput Input) : SV_Target
 {
     PSurfaceInput SurfaceInput;
@@ -53,6 +51,7 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
     const PSurfaceData Surface = EvaluateSurface(SurfaceInput);
 
     // Only diffuse, until there are shading models.
+    const float Pi = 3.14159265;
     float3 Illuminance = 0.0;
     for (uint Index = 0; Index < GetLightCount(); ++Index)
     {
