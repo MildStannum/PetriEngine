@@ -10,6 +10,7 @@ namespace
 {
 constexpr const char* UsageKey = "Usage";
 constexpr const char* CompressKey = "Compress";
+constexpr const char* FlipGreenKey = "FlipGreen";
 constexpr const char* HdrExtension = ".hdr";
 constexpr const char* TgaExtension = ".tga";
 
@@ -79,6 +80,7 @@ PJsonValue PTextureImporter::MakeDefaultSettings(const PPath& SourceFile) const
     const bool bHdr = HasExtension(SourceFile, HdrExtension);
     Settings.Set(UsageKey, bHdr ? "Hdr" : "Color");
     Settings.Set(CompressKey, !bHdr);
+    Settings.Set(FlipGreenKey, false);
     return Settings;
 }
 
@@ -89,9 +91,12 @@ PResult<PImportResult> PTextureImporter::Import(const PPath& SourceFile, const P
     {
         return PError{PString::Format("\"{}\" must be Color, Data, NormalMap or Hdr", UsageKey)};
     }
-    if (!Settings[CompressKey].IsBool())
+    for (const char* Key : {CompressKey, FlipGreenKey})
     {
-        return PError{PString::Format("\"{}\" must be true or false", CompressKey)};
+        if (!Settings[Key].IsBool())
+        {
+            return PError{PString::Format("\"{}\" must be true or false", Key)};
+        }
     }
     if (HasExtension(SourceFile, HdrExtension) != (Info->Content == PTextureContent::Hdr))
     {
@@ -109,6 +114,7 @@ PResult<PImportResult> PTextureImporter::Import(const PPath& SourceFile, const P
         GetFileType(SourceFile),
         Info->Content,
         Settings[CompressKey].GetBool(),
+        Info->Content == PTextureContent::NormalMap && Settings[FlipGreenKey].GetBool(),
         SourceFile.ToString(),
         JobQueue);
     if (!Texture.IsOk())

@@ -23,6 +23,7 @@ public:
     static constexpr uint32 Version = 1;
 
     // Decodes an image file, makes the mips and compresses them on the threads of the queue.
+    // bFlipGreen turns the green channel around, for normal maps made for the other direction of Y.
     // Logs a warning that starts with LogName if the size does not allow compression.
     static PResult<PTextureData> Compile(
         const uint8* FileBytes,
@@ -30,6 +31,7 @@ public:
         PImageFileType FileType,
         PTextureContent Content,
         bool bCompress,
+        bool bFlipGreen,
         const PString& LogName,
         PJobQueue& JobQueue);
 };

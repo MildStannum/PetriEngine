@@ -104,6 +104,21 @@ HRESULT ConvertImage(DirectX::ScratchImage& Image, DXGI_FORMAT Format)
     return S_OK;
 }
 
+void FlipGreen(DirectX::ScratchImage& Image)
+{
+    const DirectX::Image& Pixels = *Image.GetImage(0, 0, 0);
+    PE_ASSERT(Pixels.format == DXGI_FORMAT_R8G8B8A8_UNORM);
+    constexpr size_t PixelSize = 4;
+    for (size_t Row = 0; Row < Pixels.height; ++Row)
+    {
+        uint8* Green = Pixels.pixels + Row * Pixels.rowPitch + 1;
+        for (size_t Column = 0; Column < Pixels.width; ++Column)
+        {
+            Green[Column * PixelSize] = static_cast<uint8>(255 - Green[Column * PixelSize]);
+        }
+    }
+}
+
 HRESULT AddMips(DirectX::ScratchImage& Image)
 {
     const DirectX::Image& Largest = *Image.GetImage(0, 0, 0);
@@ -199,6 +214,7 @@ PResult<PTextureData> PTextureCompiler::Compile(
     PImageFileType FileType,
     PTextureContent Content,
     bool bCompress,
+    bool bFlipGreen,
     const PString& LogName,
     PJobQueue& JobQueue)
 {
@@ -218,6 +234,10 @@ PResult<PTextureData> PTextureCompiler::Compile(
     if (FAILED(Result))
     {
         return MakeError("convert the image", Result);
+    }
+    if (bFlipGreen)
+    {
+        FlipGreen(Image);
     }
     Result = AddMips(Image);
     if (FAILED(Result))

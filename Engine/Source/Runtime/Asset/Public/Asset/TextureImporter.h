@@ -6,7 +6,8 @@
 class PJobQueue;
 
 // Makes a texture asset with mips and BC compression from an image file.
-// The Settings have "Usage", a name of PTextureContent, and "Compress", a bool.
+// The Settings have "Usage", a name of PTextureContent, and the bools "Compress" and "FlipGreen", which only changes
+// normal maps.
 class PTextureImporter : public PAssetImporter
 {
 public:
