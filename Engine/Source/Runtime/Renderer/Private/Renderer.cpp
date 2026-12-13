@@ -93,6 +93,10 @@ void PRenderer::Extract(const PScene& Scene)
         Materials[static_cast<int32>(Material.Index)].bUsed = false;
     }
     UsedMaterials.Clear();
+    for (PSurface& Surface : Surfaces)
+    {
+        Surface.bUsed = false;
+    }
     DefaultMaterial = AssetManager.FindMaterial(PEngineAssets::DefaultMaterial);
     PE_ASSERT(DefaultMaterial.IsValid());
 
@@ -123,6 +127,7 @@ void PRenderer::Extract(const PScene& Scene)
         // It replaces the materials that cannot be drawn.
         UseMaterial(DefaultMaterial);
     }
+    ReleaseUnusedSurfaces();
 }
 
 void PRenderer::Upload(PCommandList& List)
@@ -275,7 +280,7 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
     {
         const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
         Material.bUsed = true;
-        Material.SurfaceIndex = FindOrAddSurface(Asset.Surface);
+        Material.SurfaceIndex = UseSurface(Asset.Surface);
         UsedMaterials.Add(Handle);
         for (const PMaterialValue& Value : Asset.Values)
         {
@@ -287,10 +292,17 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
     }
 }
 
-int32 PRenderer::FindOrAddSurface(const PString& VirtualPath)
+int32 PRenderer::UseSurface(const PString& VirtualPath)
 {
     if (const int32* Found = SurfaceIndices.Find(VirtualPath))
     {
+        PSurface& Surface = Surfaces[*Found];
+        Surface.bUsed = true;
+        if (!Surface.bShaderLoaded)
+        {
+            ShaderLibrary.Load(ShaderLibrary.GetShader(Surface.PixelShader).GetDesc());
+            Surface.bShaderLoaded = true;
+        }
         return *Found;
     }
 
@@ -300,10 +312,24 @@ int32 PRenderer::FindOrAddSurface(const PString& VirtualPath)
     Desc.Stage = PShaderStage::Pixel;
     Desc.Defines.Add({SurfaceFileDefine, PString::Format("\"{}\"", VirtualPath)});
     PSurface Surface;
+    Surface.bUsed = true;
+    Surface.bShaderLoaded = true;
     Surface.PixelShader = ShaderLibrary.Load(Desc);
     const int32 Index = Surfaces.Add(Surface);
     SurfaceIndices.Add(VirtualPath, Index);
     return Index;
+}
+
+void PRenderer::ReleaseUnusedSurfaces()
+{
+    for (PSurface& Surface : Surfaces)
+    {
+        if (Surface.bShaderLoaded && !Surface.bUsed)
+        {
+            ShaderLibrary.Release(Surface.PixelShader);
+            Surface.bShaderLoaded = false;
+        }
+    }
 }
 
 void PRenderer::UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle)
@@ -393,6 +419,10 @@ void PRenderer::UpdatePipelines(const PRenderGraphContext& Context)
     Key.DepthFormat = Context.GetDepthFormat();
     for (PSurface& Surface : Surfaces)
     {
+        if (!Surface.bShaderLoaded)
+        {
+            continue;
+        }
         Key.PixelShader = Surface.PixelShader;
 
         // Not the last pipeline that worked, because its parameters can be in other places.

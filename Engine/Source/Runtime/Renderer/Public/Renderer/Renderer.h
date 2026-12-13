@@ -70,6 +70,11 @@ private:
 
     struct PSurface
     {
+        // In the current frame.
+        bool bUsed = false;
+
+        // Counted as a user of the shader, because the last Extract() used the surface.
+        bool bShaderLoaded = false;
         PShaderHandle PixelShader;
 
         // For the current pass. The second one is for mirrored objects. Both are invalid if one cannot be created.
@@ -110,8 +115,11 @@ private:
     // Adds the material to the ones of the frame, and loads its textures.
     void UseMaterial(PMaterialAssetHandle Handle);
 
-    // Loads the shader at the first call for the path.
-    int32 FindOrAddSurface(const PString& VirtualPath);
+    // Adds the surface to the ones of the frame, and loads its shader if the last frame did not use it.
+    int32 UseSurface(const PString& VirtualPath);
+
+    // So that the errors of shaders that no material uses any more are not shown.
+    void ReleaseUnusedSurfaces();
     void UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle);
     uint32 GetTextureIndex(PTextureAssetHandle Handle) const;
 
