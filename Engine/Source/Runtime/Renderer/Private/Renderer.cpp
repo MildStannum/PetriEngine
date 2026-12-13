@@ -365,8 +365,9 @@ void PRenderer::UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle)
             MaterialBytes, Parameter.Variable, bMatches ? Value->Components : Parameter.Default);
     }
 
-    // The parameters are not known before the first compile.
-    if (MatchCount < Asset.Values.Num() && Shader.HasBytecode())
+    // The parameters are not known before the first compile, and a new version can have others.
+    const bool bCurrent = Shader.HasBytecode() && !Shader.IsCompiling() && !Shader.HasPendingBytecode();
+    if (MatchCount < Asset.Values.Num() && bCurrent)
     {
         ReportMismatches(Material, Asset, Shader);
     }
