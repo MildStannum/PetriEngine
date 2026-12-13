@@ -116,6 +116,10 @@ PJsonValue PMaterialData::ToJson() const
     {
         Json.Set("AlphaCutoff", AlphaCutoff);
     }
+    if (bTwoSided)
+    {
+        Json.Set("TwoSided", true);
+    }
     Json.Set("Values", std::move(JsonValues));
     return Json;
 }
@@ -157,6 +161,14 @@ PResult<PMaterialData> PMaterialData::FromJson(const PJsonValue& Json, const PSt
         }
         Material.AlphaCutoff = static_cast<float>(Json["AlphaCutoff"].GetNumber());
     }
+    if (Json.Contains("TwoSided"))
+    {
+        if (!Json["TwoSided"].IsBool())
+        {
+            return PError{"\"TwoSided\" must be true or false"};
+        }
+        Material.bTwoSided = Json["TwoSided"].GetBool();
+    }
     const PJsonValue& Values = Json["Values"];
     if (!Values.IsObject())
     {
@@ -181,6 +193,7 @@ PArray<uint8> PMaterialData::Serialize() const
     Writer.WriteText(ShadingModel);
     Writer.WriteValue(BlendMode);
     Writer.WriteValue(AlphaCutoff);
+    Writer.WriteValue(bTwoSided);
     Writer.WriteValue(static_cast<uint32>(Values.Num()));
     for (const PMaterialValue& Value : Values)
     {
@@ -201,7 +214,7 @@ PResult<PMaterialData> PMaterialData::Deserialize(const PArray<uint8>& Bytes)
     PMaterialData Material;
     if (!Reader.ReadText(Material.Surface) || !Reader.ReadText(Material.ShadingModel) ||
         !Reader.ReadValue(Material.BlendMode) || !Reader.ReadValue(Material.AlphaCutoff) ||
-        !ReadValues(Reader, Material.Values))
+        !Reader.ReadValue(Material.bTwoSided) || !ReadValues(Reader, Material.Values))
     {
         return PError{"The material file is damaged"};
     }

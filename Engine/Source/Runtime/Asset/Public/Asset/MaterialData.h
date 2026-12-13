@@ -38,7 +38,7 @@ struct PMaterialData
     static constexpr int32 FileVersion = 1;
 
     // Of the cache.
-    static constexpr uint32 FormatVersion = 3;
+    static constexpr uint32 FormatVersion = 4;
     static constexpr const char* CacheExtension = ".pmat";
     inline static const PName TypeName = "Material";
     static constexpr const char* DefaultShadingModel = "Default";
@@ -61,6 +61,9 @@ struct PMaterialData
 
     // For PBlendMode::Masked. The file has it only with that blend mode.
     float AlphaCutoff = DefaultAlphaCutoff;
+
+    // Also draws the back faces, with their normals turned around. The file has it only if it is true.
+    bool bTwoSided = false;
 
     // The material file. An unknown blend mode becomes Opaque with a warning, which names the file with LogName.
     PJsonValue ToJson() const;

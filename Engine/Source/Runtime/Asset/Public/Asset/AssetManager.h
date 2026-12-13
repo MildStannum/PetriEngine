@@ -66,6 +66,7 @@ public:
     // Do not call these while a frame is recorded.
     void SetMaterialBlendMode(PMaterialAssetHandle Handle, PBlendMode BlendMode);
     void SetMaterialAlphaCutoff(PMaterialAssetHandle Handle, float AlphaCutoff);
+    void SetMaterialTwoSided(PMaterialAssetHandle Handle, bool bTwoSided);
 
     // Replaces the material file with the current values. Fails if the material was made by code.
     // The values stay when the import of the new file loads the material again, even if they changed since.

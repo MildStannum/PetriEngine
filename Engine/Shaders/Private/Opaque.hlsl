@@ -18,6 +18,9 @@ cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
 
     // Only read with PE_ALPHA_MASK.
     float AlphaCutoff;
+
+    // Only read with PE_TWO_SIDED. Whether the scale of the object turns the winding around.
+    uint bMirrored;
 };
 
 struct PVertexOutput
@@ -48,19 +51,28 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
     return Output;
 }
 
-// The renderer defines both files for each pixel shader, and PE_ALPHA_MASK for masked materials.
+// The renderer defines both files for each pixel shader, PE_ALPHA_MASK for masked materials and PE_TWO_SIDED for
+// two-sided ones.
 #if defined(PE_SURFACE_FILE)
 
 #include PE_SURFACE_FILE
 #include PE_SHADING_MODEL_FILE
 
+#if defined(PE_TWO_SIDED)
+float4 PixelMain(PVertexOutput Input, bool bFrontFace : SV_IsFrontFace) : SV_Target
+{
+    const float Facing = bFrontFace != (bMirrored != 0) ? 1.0 : -1.0;
+#else
 float4 PixelMain(PVertexOutput Input) : SV_Target
 {
+    const float Facing = 1.0;
+#endif
+
     PSurfaceInput SurfaceInput;
     SurfaceInput.TexCoord = Input.TexCoord;
     SurfaceInput.Color = Input.Color;
     SurfaceInput.WorldPosition = Input.WorldPosition;
-    SurfaceInput.WorldNormal = normalize(Input.WorldNormal);
+    SurfaceInput.WorldNormal = normalize(Input.WorldNormal) * Facing;
     const PSurfaceData Surface = EvaluateSurface(SurfaceInput);
 
 #if defined(PE_REFLECT_PARAMETERS)
@@ -77,8 +89,8 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
 
     PShadingInput ShadingInput;
     ShadingInput.WorldPosition = Input.WorldPosition;
-    ShadingInput.Normal = TangentToWorld(Surface.Normal, Input.WorldNormal, Input.WorldTangent);
-    ShadingInput.CoatNormal = TangentToWorld(Surface.CoatNormal, Input.WorldNormal, Input.WorldTangent);
+    ShadingInput.Normal = TangentToWorld(Surface.Normal, Input.WorldNormal, Input.WorldTangent) * Facing;
+    ShadingInput.CoatNormal = TangentToWorld(Surface.CoatNormal, Input.WorldNormal, Input.WorldTangent) * Facing;
     ShadingInput.ViewDirection = normalize(View.CameraPosition - Input.WorldPosition);
     ShadingInput.PixelPosition = Input.Position.xy;
 

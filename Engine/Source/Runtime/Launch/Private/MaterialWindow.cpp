@@ -89,7 +89,7 @@ void PMaterialWindow::Draw(PEngine& Engine)
         {
             DrawButtons(Manager, Handle, Info);
             DrawShadingModel(Engine, Handle);
-            DrawBlendMode(Manager, Handle);
+            DrawRenderStates(Manager, Handle);
             DrawValues(Engine, Handle);
         }
         else
@@ -171,7 +171,7 @@ void PMaterialWindow::DrawShadingModel(PEngine& Engine, PMaterialAssetHandle Han
     ImGui::EndCombo();
 }
 
-void PMaterialWindow::DrawBlendMode(PAssetManager& Manager, PMaterialAssetHandle Handle)
+void PMaterialWindow::DrawRenderStates(PAssetManager& Manager, PMaterialAssetHandle Handle)
 {
     const PMaterialAsset& Asset = Manager.GetMaterial(Handle);
     constexpr int32 NameCount = static_cast<int32>(std::size(PMaterialData::BlendModeNames));
@@ -192,6 +192,13 @@ void PMaterialWindow::DrawBlendMode(PAssetManager& Manager, PMaterialAssetHandle
         }
     }
     ImGui::PopItemWidth();
+
+    bool bTwoSided = Asset.bTwoSided;
+    if (ImGui::Checkbox("Two Sided", &bTwoSided))
+    {
+        Manager.SetMaterialTwoSided(Handle, bTwoSided);
+        MarkEdited(Asset);
+    }
 }
 
 void PMaterialWindow::DrawValues(PEngine& Engine, PMaterialAssetHandle Handle)

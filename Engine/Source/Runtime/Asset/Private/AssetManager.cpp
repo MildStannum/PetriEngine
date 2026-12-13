@@ -177,7 +177,8 @@ PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
          std::move(Material.Values),
          std::move(Material.ShadingModel),
          Material.BlendMode,
-         Material.AlphaCutoff});
+         Material.AlphaCutoff,
+         Material.bTwoSided});
     GuidToMaterial.Add(Guid, Handle);
     return Handle;
 }
@@ -191,7 +192,7 @@ PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const
         return {};
     }
     const PMaterialAssetHandle Handle = Materials.Add(
-        {Info.Guid, Data.Surface, Data.Values, Data.ShadingModel, Data.BlendMode, Data.AlphaCutoff});
+        {Info.Guid, Data.Surface, Data.Values, Data.ShadingModel, Data.BlendMode, Data.AlphaCutoff, Data.bTwoSided});
     GuidToMaterial.Add(Info.Guid, Handle);
     return Handle;
 }
@@ -254,6 +255,12 @@ void PAssetManager::SetMaterialAlphaCutoff(PMaterialAssetHandle Handle, float Al
     Materials.Get(Handle).AlphaCutoff = AlphaCutoff;
 }
 
+void PAssetManager::SetMaterialTwoSided(PMaterialAssetHandle Handle, bool bTwoSided)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    Materials.Get(Handle).bTwoSided = bTwoSided;
+}
+
 PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
 {
     PMaterialAsset& Asset = Materials.Get(Handle);
@@ -268,7 +275,8 @@ PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
         return PError{File.GetError()};
     }
 
-    PMaterialData Data = {Asset.Surface, Asset.Values, Asset.ShadingModel, Asset.BlendMode, Asset.AlphaCutoff};
+    PMaterialData Data = {
+        Asset.Surface, Asset.Values, Asset.ShadingModel, Asset.BlendMode, Asset.AlphaCutoff, Asset.bTwoSided};
     for (PMaterialValue& Value : Data.Values)
     {
         // The texture may have another path since the material was loaded.
@@ -521,6 +529,7 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
     Asset.ShadingModel = std::move(Data.GetValue().ShadingModel);
     Asset.BlendMode = Data.GetValue().BlendMode;
     Asset.AlphaCutoff = Data.GetValue().AlphaCutoff;
+    Asset.bTwoSided = Data.GetValue().bTwoSided;
     ++Asset.Revision;
     return {};
 }

@@ -797,6 +797,7 @@ public:
     {
         AddParameters(Source);
         AddBlendMode(Source);
+        Material.Data.bTwoSided = Source.doubleSided;
         if (bTransformed)
         {
             PE_LOG(LogAsset, Warning, "{}: The transforms of its textures are not applied", LogName);

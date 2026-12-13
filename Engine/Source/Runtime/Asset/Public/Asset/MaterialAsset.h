@@ -18,6 +18,7 @@ struct PMaterialAsset
     PString ShadingModel;
     PBlendMode BlendMode = PBlendMode::Opaque;
     float AlphaCutoff = PMaterialData::DefaultAlphaCutoff;
+    bool bTwoSided = false;
 
     // Grows each time the material is loaded again or gets another shading model.
     uint32 Revision = 0;

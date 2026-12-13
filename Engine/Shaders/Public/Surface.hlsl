@@ -18,7 +18,7 @@ struct PSurfaceInput
     float4 Color;
     float3 WorldPosition;
 
-    // Of the vertex, normalized.
+    // Of the vertex, normalized. On the back faces of two-sided materials it is turned around.
     float3 WorldNormal;
 };
 
