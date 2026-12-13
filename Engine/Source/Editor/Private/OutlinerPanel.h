@@ -27,6 +27,7 @@ private:
     void HandleShortcuts(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions);
 
     void BeginRename(PEngine& Engine, PEntityHandle Entity);
+    void FinishRename(PEngine& Engine, PEditorActions& Actions);
     void Duplicate(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PEntityHandle Entity);
 
     // Invalid if none is renamed.

@@ -9,17 +9,42 @@
 
 #include <imgui.h>
 
+// For NavJustMovedToId only.
+#include <imgui_internal.h>
+
 #include <algorithm>
 
 namespace
 {
 constexpr const char* MenuName = "EntityMenu";
 constexpr const char* PayloadType = "Entity";
+
+// Whether an arrow key moved to the last item in this frame.
+bool IsItemReachedByKey()
+{
+    const ImGuiContext& Context = *ImGui::GetCurrentContext();
+    return Context.NavJustMovedToId == ImGui::GetItemID() && !Context.NavJustMovedToIsInit;
+}
+
+// Call for the last item. Returns true if it should be selected.
+bool OpenMenuOnItemClick()
+{
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+    {
+        // A left click does this too. It ends the edit in another panel before the selection changes.
+        ImGui::SetWindowFocus();
+    }
+
+    // The menu opens on release, and can open on another item than the one that was pressed.
+    return ImGui::OpenPopupOnItemClick(MenuName);
+}
 }
 
 void POutlinerPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, bool& bOpen)
 {
+    const ImVec2 WorkPos = ImGui::GetMainViewport()->WorkPos;
     const ImVec2 WorkSize = ImGui::GetMainViewport()->WorkSize;
+    ImGui::SetNextWindowPos(ImVec2(WorkPos.x + WorkSize.x * 0.7f, WorkPos.y), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(WorkSize.x * 0.25f, WorkSize.y * 0.4f), ImGuiCond_FirstUseEver);
     bRenameDrawn = false;
     if (ImGui::Begin(Title, &bOpen))
@@ -28,7 +53,8 @@ void POutlinerPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorA
     }
     if (!bRenameDrawn)
     {
-        RenamedEntity = PEntityHandle();
+        // An ancestor was closed, or the entity is gone.
+        FinishRename(Engine, Actions);
     }
     DrawMenu(Engine, Selection, Actions);
     HandleShortcuts(Engine, Selection, Actions);
@@ -54,11 +80,11 @@ void POutlinerPanel::DrawTree(PEngine& Engine, PEditorSelection& Selection, PEdi
         "Empty",
         ImVec2(std::max(Available.x, 1.0f), std::max(Available.y, ImGui::GetFrameHeight())),
         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right))
+    const bool bMenuOpened = OpenMenuOnItemClick();
+    if (bMenuOpened || ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right))
     {
         Selection.Set(PEntityHandle());
     }
-    ImGui::OpenPopupOnItemClick(MenuName);
     DrawDropTarget(Engine, Actions, PEntityHandle());
 
     if (DroppedEntity.IsValid())
@@ -108,7 +134,7 @@ void POutlinerPanel::DrawEntity(
     else
     {
         const bool bLeftClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen();
-        if (bLeftClicked || ImGui::IsItemClicked(ImGuiMouseButton_Right))
+        if (bLeftClicked || ImGui::IsItemClicked(ImGuiMouseButton_Right) || IsItemReachedByKey())
         {
             Selection.Set(Entity);
         }
@@ -123,9 +149,9 @@ void POutlinerPanel::DrawEntity(
     ImGui::PopID();
 
     // Outside of PushID(), because the popup belongs to the window.
-    if (!bRenamed)
+    if (!bRenamed && OpenMenuOnItemClick())
     {
-        ImGui::OpenPopupOnItemClick(MenuName);
+        Selection.Set(Entity);
     }
 
     if (bNodeOpen && !Children.IsEmpty())
@@ -154,11 +180,7 @@ void POutlinerPanel::DrawRenameField(PEngine& Engine, PEditorActions& Actions)
     // Escape puts the old text back first.
     if (ImGui::IsItemDeactivated())
     {
-        if (NewName != Engine.GetScene().GetName(RenamedEntity))
-        {
-            Actions.SetName(Engine, RenamedEntity, NewName);
-        }
-        RenamedEntity = PEntityHandle();
+        FinishRename(Engine, Actions);
     }
 }
 
@@ -240,6 +262,16 @@ void POutlinerPanel::BeginRename(PEngine& Engine, PEntityHandle Entity)
     NewName = Engine.GetScene().GetName(Entity);
     bFocusRename = true;
     RevealedEntity = Entity;
+}
+
+void POutlinerPanel::FinishRename(PEngine& Engine, PEditorActions& Actions)
+{
+    const PScene& Scene = Engine.GetScene();
+    if (Scene.IsAlive(RenamedEntity) && NewName != Scene.GetName(RenamedEntity))
+    {
+        Actions.SetName(Engine, RenamedEntity, NewName);
+    }
+    RenamedEntity = PEntityHandle();
 }
 
 void POutlinerPanel::Duplicate(

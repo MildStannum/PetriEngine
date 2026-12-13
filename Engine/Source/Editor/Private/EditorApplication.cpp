@@ -111,13 +111,16 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     DrawMenuBar();
     DrawDockSpace();
     Project.Update(Engine, DeltaSeconds);
+
+    // The details follow a frame later, so that a value that is being typed goes to its entity first.
+    const PEditorSelection ShownSelection = State->Selection;
     if (State->bShowOutliner)
     {
         State->Outliner.Draw(Engine, State->Selection, State->Actions, State->bShowOutliner);
     }
     if (State->bShowDetails)
     {
-        State->Details.Draw(Engine, State->Selection, State->Actions, State->bShowDetails);
+        State->Details.Draw(Engine, ShownSelection, State->Actions, State->bShowDetails);
     }
     DrawViewport(Engine);
 }

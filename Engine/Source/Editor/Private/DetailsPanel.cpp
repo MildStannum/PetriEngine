@@ -172,7 +172,10 @@ void PDetailsPanel::Draw(PEngine& Engine, const PEditorSelection& Selection, PEd
         Rotations.Clear();
     }
 
+    const ImVec2 WorkPos = ImGui::GetMainViewport()->WorkPos;
     const ImVec2 WorkSize = ImGui::GetMainViewport()->WorkSize;
+    ImGui::SetNextWindowPos(
+        ImVec2(WorkPos.x + WorkSize.x * 0.7f, WorkPos.y + WorkSize.y * 0.45f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(WorkSize.x * 0.25f, WorkSize.y * 0.5f), ImGuiCond_FirstUseEver);
     if (ImGui::Begin(Title, &bOpen))
     {
