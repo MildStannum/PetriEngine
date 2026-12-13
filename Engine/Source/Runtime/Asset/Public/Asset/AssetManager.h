@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Asset/MeshAsset.h"
+#include "Asset/MeshData.h"
 #include "Asset/TextureAsset.h"
 #include "Asset/TextureData.h"
 #include "Core/Containers/Array.h"
@@ -7,6 +9,7 @@
 #include "Core/Containers/Map.h"
 #include "Core/Containers/StringView.h"
 #include "Core/Misc/Guid.h"
+#include "Core/Misc/Name.h"
 #include "Core/Result.h"
 
 class PAssetImportManager;
@@ -34,6 +37,10 @@ public:
     // Returns an invalid handle if the registry refuses Info.
     PTextureAssetHandle CreateTexture(const PAssetInfo& Info, const PTextureData& Data);
 
+    // Follow the same rules as the texture functions. A mesh without triangles is an error.
+    PMeshAssetHandle LoadMesh(const PGuid& Guid);
+    PMeshAssetHandle CreateMesh(const PAssetInfo& Info, const PMeshData& Data);
+
     // Loads again the loaded assets among these. The handles stay the same. Keeps the old one if it fails.
     // Do not call it while a frame is recorded.
     void Reload(const PArray<PGuid>& Assets);
@@ -44,7 +51,12 @@ public:
     // The result is valid until the next texture is loaded.
     const PTextureAsset& GetTexture(PTextureAssetHandle Handle) const;
 
-    // Records the copies for the textures loaded since the last call. PEngine calls it right after BeginFrame().
+    PMeshAssetHandle FindMesh(const PGuid& Guid) const;
+
+    // The result is valid until the next mesh is loaded.
+    const PMeshAsset& GetMesh(PMeshAssetHandle Handle) const;
+
+    // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
     void UploadPending(PCommandList& List);
 
 private:
@@ -54,11 +66,30 @@ private:
         PTextureData Data;
     };
 
+    struct PPendingMesh
+    {
+        PMeshAssetHandle Handle;
+        PMeshStreams Streams;
+        PArray<uint32> Indices;
+    };
+
+    // Logs an error and returns nullptr if the asset is not registered or has another type.
+    const PAssetInfo* FindInfo(const PGuid& Guid, PName Type) const;
+
     PResult<PTextureData> ReadTexture(const PAssetInfo& Info) const;
+    PResult<PMeshData> ReadMesh(const PAssetInfo& Info) const;
+
+    PResult<void> ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info);
+    PResult<void> ReloadMesh(PMeshAssetHandle Handle, const PAssetInfo& Info);
 
     // Creates the GPU texture.
     PTextureAsset MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data);
     PTextureAssetHandle AddTexture(const PGuid& Guid, PStringView Name, PTextureData Data);
+
+    // Creates the GPU buffers.
+    PMeshAsset MakeMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data);
+    PMeshAssetHandle AddMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data);
+    void DestroyBuffers(const PMeshAsset& Asset);
 
     PDevice& Device;
     PAssetRegistry& Registry;
@@ -66,4 +97,7 @@ private:
     PHandlePool<PTextureAsset> Textures;
     PMap<PGuid, PTextureAssetHandle> GuidToTexture;
     PArray<PPendingTexture> PendingTextures;
+    PHandlePool<PMeshAsset> Meshes;
+    PMap<PGuid, PMeshAssetHandle> GuidToMesh;
+    PArray<PPendingMesh> PendingMeshes;
 };

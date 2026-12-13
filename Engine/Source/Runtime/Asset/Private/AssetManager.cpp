@@ -9,6 +9,24 @@
 
 #include <utility>
 
+namespace
+{
+constexpr const char* EmptyMeshError = "The mesh has no triangles";
+
+// Removes the data of the asset that has not been uploaded yet.
+template <typename PendingType, typename HandleType>
+void RemovePending(PArray<PendingType>& Items, HandleType Handle)
+{
+    for (int32 Index = Items.Num() - 1; Index >= 0; --Index)
+    {
+        if (Items[Index].Handle == Handle)
+        {
+            Items.RemoveAt(Index);
+        }
+    }
+}
+}
+
 PAssetManager::PAssetManager(PDevice& InDevice, PAssetRegistry& InRegistry, const PAssetImportManager& InImportManager)
     : Device(InDevice),
       Registry(InRegistry),
@@ -23,6 +41,11 @@ PAssetManager::~PAssetManager()
         {
             Device.DestroyTexture(Asset.Texture);
         });
+    Meshes.ForEach(
+        [this](const PMeshAsset& Asset)
+        {
+            DestroyBuffers(Asset);
+        });
 }
 
 PTextureAssetHandle PAssetManager::LoadTexture(const PGuid& Guid)
@@ -34,24 +57,11 @@ PTextureAssetHandle PAssetManager::LoadTexture(const PGuid& Guid)
         return Loaded;
     }
 
-    const PAssetInfo* Info = Registry.Find(Guid);
+    const PAssetInfo* Info = FindInfo(Guid, PTextureData::TypeName);
     if (!Info)
     {
-        PE_LOG(LogAsset, Error, "Failed to load a texture: No asset has the GUID {}", Guid.ToString());
         return {};
     }
-    if (Info->Type != PTextureData::TypeName)
-    {
-        PE_LOG(
-            LogAsset,
-            Error,
-            "Failed to load {}: Its type is {}, not {}",
-            Info->VirtualPath,
-            Info->Type.ToString(),
-            PTextureData::TypeName.ToString());
-        return {};
-    }
-
     PResult<PTextureData> Data = ReadTexture(*Info);
     if (!Data.IsOk())
     {
@@ -72,41 +82,68 @@ PTextureAssetHandle PAssetManager::CreateTexture(const PAssetInfo& Info, const P
     return AddTexture(Info.Guid, Info.VirtualPath, Data);
 }
 
+PMeshAssetHandle PAssetManager::LoadMesh(const PGuid& Guid)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    const PMeshAssetHandle Loaded = FindMesh(Guid);
+    if (Loaded.IsValid())
+    {
+        return Loaded;
+    }
+
+    const PAssetInfo* Info = FindInfo(Guid, PMeshData::TypeName);
+    if (!Info)
+    {
+        return {};
+    }
+    const PResult<PMeshData> Data = ReadMesh(*Info);
+    if (!Data.IsOk())
+    {
+        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        return {};
+    }
+    return AddMesh(Guid, Info->VirtualPath, Data.GetValue());
+}
+
+PMeshAssetHandle PAssetManager::CreateMesh(const PAssetInfo& Info, const PMeshData& Data)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    PE_ASSERT(Info.Type == PMeshData::TypeName);
+    if (Data.Positions.IsEmpty() || Data.Indices.IsEmpty())
+    {
+        PE_LOG(LogAsset, Error, "Failed to create {}: {}", Info.VirtualPath, EmptyMeshError);
+        return {};
+    }
+    if (!Registry.Register(Info))
+    {
+        return {};
+    }
+    return AddMesh(Info.Guid, Info.VirtualPath, Data);
+}
+
 void PAssetManager::Reload(const PArray<PGuid>& Assets)
 {
     PE_ASSERT(!Device.IsInFrame());
     for (const PGuid& Guid : Assets)
     {
-        const PTextureAssetHandle Handle = FindTexture(Guid);
-        if (!Handle.IsValid())
+        const PTextureAssetHandle Texture = FindTexture(Guid);
+        const PMeshAssetHandle Mesh = FindMesh(Guid);
+        if (!Texture.IsValid() && !Mesh.IsValid())
         {
             continue;
         }
         const PAssetInfo* Info = Registry.Find(Guid);
         if (!Info)
         {
-            PE_LOG(LogAsset, Warning, "The loaded texture {} is no longer in its source", Guid.ToString());
+            PE_LOG(LogAsset, Warning, "The loaded asset {} is no longer in its source", Guid.ToString());
             continue;
         }
-        PResult<PTextureData> Data = ReadTexture(*Info);
-        if (!Data.IsOk())
+        const PResult<void> Result = Texture.IsValid() ? ReloadTexture(Texture, *Info) : ReloadMesh(Mesh, *Info);
+        if (!Result.IsOk())
         {
-            PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Data.GetError());
+            PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Result.GetError());
             continue;
         }
-
-        // The old one may not have been uploaded yet.
-        for (int32 Index = PendingTextures.Num() - 1; Index >= 0; --Index)
-        {
-            if (PendingTextures[Index].Handle == Handle)
-            {
-                PendingTextures.RemoveAt(Index);
-            }
-        }
-        PTextureAsset& Asset = Textures.Get(Handle);
-        Device.DestroyTexture(Asset.Texture);
-        Asset = MakeTexture(Guid, Info->VirtualPath, Data.GetValue());
-        PendingTextures.Add({Handle, std::move(Data.GetValue())});
         PE_LOG(LogAsset, Info, "Loaded {} again", Info->VirtualPath);
     }
 }
@@ -122,9 +159,20 @@ const PTextureAsset& PAssetManager::GetTexture(PTextureAssetHandle Handle) const
     return Textures.Get(Handle);
 }
 
+PMeshAssetHandle PAssetManager::FindMesh(const PGuid& Guid) const
+{
+    const PMeshAssetHandle* Handle = GuidToMesh.Find(Guid);
+    return Handle ? *Handle : PMeshAssetHandle();
+}
+
+const PMeshAsset& PAssetManager::GetMesh(PMeshAssetHandle Handle) const
+{
+    return Meshes.Get(Handle);
+}
+
 void PAssetManager::UploadPending(PCommandList& List)
 {
-    if (PendingTextures.IsEmpty())
+    if (PendingTextures.IsEmpty() && PendingMeshes.IsEmpty())
     {
         return;
     }
@@ -140,8 +188,36 @@ void PAssetManager::UploadPending(PCommandList& List)
         }
         List.Transition(Texture, PTextureState::ShaderResource);
     }
+    for (const PPendingMesh& Pending : PendingMeshes)
+    {
+        const PMeshAsset& Asset = Meshes.Get(Pending.Handle);
+        for (int32 Stream = 0; Stream < PMeshAsset::StreamCount; ++Stream)
+        {
+            const PArray<uint8>& Bytes = Pending.Streams.Bytes[Stream];
+            List.UploadBuffer(Asset.VertexBuffers[Stream], 0, Bytes.GetData(), static_cast<uint64>(Bytes.Num()));
+        }
+        List.UploadBuffer(
+            Asset.IndexBuffer, 0, Pending.Indices.GetData(), Device.GetBuffer(Asset.IndexBuffer).GetDesc().Size);
+    }
     List.EndMarker();
     PendingTextures = PArray<PPendingTexture>();
+    PendingMeshes = PArray<PPendingMesh>();
+}
+
+const PAssetInfo* PAssetManager::FindInfo(const PGuid& Guid, PName Type) const
+{
+    const PAssetInfo* Info = Registry.Find(Guid);
+    if (!Info)
+    {
+        PE_LOG(LogAsset, Error, "Failed to load a {}: No asset has the GUID {}", Type, Guid.ToString());
+        return nullptr;
+    }
+    if (Info->Type != Type)
+    {
+        PE_LOG(LogAsset, Error, "Failed to load {}: Its type is {}, not {}", Info->VirtualPath, Info->Type, Type);
+        return nullptr;
+    }
+    return Info;
 }
 
 PResult<PTextureData> PAssetManager::ReadTexture(const PAssetInfo& Info) const
@@ -152,6 +228,51 @@ PResult<PTextureData> PAssetManager::ReadTexture(const PAssetInfo& Info) const
         return PError{Bytes.GetError()};
     }
     return PTextureData::Deserialize(Bytes.GetValue());
+}
+
+PResult<PMeshData> PAssetManager::ReadMesh(const PAssetInfo& Info) const
+{
+    const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
+    if (!Bytes.IsOk())
+    {
+        return PError{Bytes.GetError()};
+    }
+    PResult<PMeshData> Data = PMeshData::Deserialize(Bytes.GetValue());
+    if (Data.IsOk() && (Data.GetValue().Positions.IsEmpty() || Data.GetValue().Indices.IsEmpty()))
+    {
+        return PError{EmptyMeshError};
+    }
+    return Data;
+}
+
+PResult<void> PAssetManager::ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info)
+{
+    PResult<PTextureData> Data = ReadTexture(Info);
+    if (!Data.IsOk())
+    {
+        return PError{Data.GetError()};
+    }
+    RemovePending(PendingTextures, Handle);
+    PTextureAsset& Asset = Textures.Get(Handle);
+    Device.DestroyTexture(Asset.Texture);
+    Asset = MakeTexture(Info.Guid, Info.VirtualPath, Data.GetValue());
+    PendingTextures.Add({Handle, std::move(Data.GetValue())});
+    return {};
+}
+
+PResult<void> PAssetManager::ReloadMesh(PMeshAssetHandle Handle, const PAssetInfo& Info)
+{
+    PResult<PMeshData> Data = ReadMesh(Info);
+    if (!Data.IsOk())
+    {
+        return PError{Data.GetError()};
+    }
+    RemovePending(PendingMeshes, Handle);
+    PMeshAsset& Asset = Meshes.Get(Handle);
+    DestroyBuffers(Asset);
+    Asset = MakeMesh(Info.Guid, Info.VirtualPath, Data.GetValue());
+    PendingMeshes.Add({Handle, PMeshStreams::Make(Data.GetValue()), std::move(Data.GetValue().Indices)});
+    return {};
 }
 
 PTextureAsset PAssetManager::MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data)
@@ -179,4 +300,45 @@ PTextureAssetHandle PAssetManager::AddTexture(const PGuid& Guid, PStringView Nam
     GuidToTexture.Add(Guid, Handle);
     PendingTextures.Add({Handle, std::move(Data)});
     return Handle;
+}
+
+PMeshAsset PAssetManager::MakeMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data)
+{
+    PMeshAsset Asset;
+    Asset.Guid = Guid;
+    Asset.VertexCount = Data.Positions.Num();
+    Asset.IndexCount = Data.Indices.Num();
+    Asset.Sections = Data.Sections;
+    Asset.BoundsMin = Data.BoundsMin;
+    Asset.BoundsMax = Data.BoundsMax;
+
+    PBufferDesc Desc;
+    Desc.Usage = PBufferUsage::ShaderResource;
+    for (int32 Stream = 0; Stream < PMeshAsset::StreamCount; ++Stream)
+    {
+        Desc.Stride = PMeshStreams::Strides[Stream];
+        Desc.Size = static_cast<uint64>(Asset.VertexCount) * Desc.Stride;
+        Asset.VertexBuffers[Stream] = Device.CreateBuffer(Desc, PString::Format("{} Vertices {}", Name, Stream));
+    }
+    Desc.Stride = sizeof(uint32);
+    Desc.Size = static_cast<uint64>(Asset.IndexCount) * Desc.Stride;
+    Asset.IndexBuffer = Device.CreateBuffer(Desc, PString::Format("{} Indices", Name));
+    return Asset;
+}
+
+PMeshAssetHandle PAssetManager::AddMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data)
+{
+    const PMeshAssetHandle Handle = Meshes.Add(MakeMesh(Guid, Name, Data));
+    GuidToMesh.Add(Guid, Handle);
+    PendingMeshes.Add({Handle, PMeshStreams::Make(Data), Data.Indices});
+    return Handle;
+}
+
+void PAssetManager::DestroyBuffers(const PMeshAsset& Asset)
+{
+    for (const PBufferHandle Buffer : Asset.VertexBuffers)
+    {
+        Device.DestroyBuffer(Buffer);
+    }
+    Device.DestroyBuffer(Asset.IndexBuffer);
 }

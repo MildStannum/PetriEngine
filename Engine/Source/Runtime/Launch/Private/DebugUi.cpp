@@ -708,6 +708,12 @@ void PDebugUi::DrawAssets(PEngine& Engine)
                 const char* FormatName = PPixelFormatInfo::Get(Asset.Format).Name;
                 ImGui::Text("%dx%d %s %d mips", Asset.Width, Asset.Height, FormatName, Asset.MipCount);
             }
+            const PMeshAssetHandle Mesh = Manager.FindMesh(Info.Guid);
+            if (Mesh.IsValid())
+            {
+                const PMeshAsset& Asset = Manager.GetMesh(Mesh);
+                ImGui::Text("%d vertices %d triangles", Asset.VertexCount, Asset.IndexCount / 3);
+            }
         }
         ImGui::EndTable();
     }

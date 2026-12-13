@@ -33,6 +33,7 @@
     <ClCompile Include="Private\AssetRegistry.cpp" />
     <ClCompile Include="Private\AssetWatcher.cpp" />
     <ClCompile Include="Private\GltfImporter.cpp" />
+    <ClCompile Include="Private\MeshAsset.cpp" />
     <ClCompile Include="Private\MeshData.cpp" />
     <ClCompile Include="Private\ModelData.cpp" />
     <ClCompile Include="Private\TextureCompiler.cpp" />
@@ -52,6 +53,7 @@
     <ClInclude Include="Public\Asset\AssetRegistry.h" />
     <ClInclude Include="Public\Asset\AssetWatcher.h" />
     <ClInclude Include="Public\Asset\GltfImporter.h" />
+    <ClInclude Include="Public\Asset\MeshAsset.h" />
     <ClInclude Include="Public\Asset\MeshData.h" />
     <ClInclude Include="Public\Asset\ModelData.h" />
     <ClInclude Include="Public\Asset\TextureAsset.h" />
