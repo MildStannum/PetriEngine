@@ -796,6 +796,7 @@ public:
     PGeneratedMaterial Build(const fastgltf::Material& Source)
     {
         AddParameters(Source);
+        AddBlendMode(Source);
         if (bTransformed)
         {
             PE_LOG(LogAsset, Warning, "{}: The transforms of its textures are not applied", LogName);
@@ -891,6 +892,19 @@ private:
         AddTexture("NormalTexture", Source.normalTexture);
         AddTexture("OcclusionTexture", Source.occlusionTexture);
         AddTexture("EmissiveTexture", Source.emissiveTexture);
+    }
+
+    void AddBlendMode(const fastgltf::Material& Source)
+    {
+        if (Source.alphaMode == fastgltf::AlphaMode::Mask)
+        {
+            Material.Data.BlendMode = PBlendMode::Masked;
+            Material.Data.AlphaCutoff = Source.alphaCutoff;
+        }
+        else if (Source.alphaMode == fastgltf::AlphaMode::Blend)
+        {
+            Material.Data.BlendMode = PBlendMode::Translucent;
+        }
     }
 
     void AddValue(const char* Name, std::initializer_list<float> Components)

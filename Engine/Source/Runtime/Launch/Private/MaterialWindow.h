@@ -30,6 +30,7 @@ private:
 
     void DrawButtons(PAssetManager& Manager, PMaterialAssetHandle Handle, const PAssetInfo* Info);
     void DrawShadingModel(PEngine& Engine, PMaterialAssetHandle Handle);
+    void DrawBlendMode(PAssetManager& Manager, PMaterialAssetHandle Handle);
     void DrawValues(PEngine& Engine, PMaterialAssetHandle Handle);
     void DrawNumbers(PAssetManager& Manager, PMaterialAssetHandle Handle, const PShaderParameter& Parameter);
     void DrawTexture(PEngine& Engine, PMaterialAssetHandle Handle, const PShaderParameter& Parameter);

@@ -12,6 +12,8 @@
 #include "RenderCore/ShaderParameterValues.h"
 #include "Renderer/Renderer.h"
 
+#include <iterator>
+
 namespace
 {
 const PMaterialValue* FindValue(const PMaterialAsset& Asset, const PString& Name)
@@ -87,6 +89,7 @@ void PMaterialWindow::Draw(PEngine& Engine)
         {
             DrawButtons(Manager, Handle, Info);
             DrawShadingModel(Engine, Handle);
+            DrawBlendMode(Manager, Handle);
             DrawValues(Engine, Handle);
         }
         else
@@ -166,6 +169,29 @@ void PMaterialWindow::DrawShadingModel(PEngine& Engine, PMaterialAssetHandle Han
         }
     }
     ImGui::EndCombo();
+}
+
+void PMaterialWindow::DrawBlendMode(PAssetManager& Manager, PMaterialAssetHandle Handle)
+{
+    const PMaterialAsset& Asset = Manager.GetMaterial(Handle);
+    constexpr int32 NameCount = static_cast<int32>(std::size(PMaterialData::BlendModeNames));
+    int32 BlendMode = static_cast<int32>(Asset.BlendMode);
+    ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+    if (ImGui::Combo("Blend Mode", &BlendMode, PMaterialData::BlendModeNames, NameCount))
+    {
+        Manager.SetMaterialBlendMode(Handle, static_cast<PBlendMode>(BlendMode));
+        MarkEdited(Asset);
+    }
+    if (Asset.BlendMode == PBlendMode::Masked)
+    {
+        float AlphaCutoff = Asset.AlphaCutoff;
+        if (ImGui::SliderFloat("Alpha Cutoff", &AlphaCutoff, 0.0f, 1.0f))
+        {
+            Manager.SetMaterialAlphaCutoff(Handle, AlphaCutoff);
+            MarkEdited(Asset);
+        }
+    }
+    ImGui::PopItemWidth();
 }
 
 void PMaterialWindow::DrawValues(PEngine& Engine, PMaterialAssetHandle Handle)

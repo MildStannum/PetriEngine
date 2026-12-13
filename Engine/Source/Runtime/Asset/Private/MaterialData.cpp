@@ -1,7 +1,9 @@
 #include "Asset/MaterialData.h"
 
+#include "Asset/AssetLog.h"
 #include "AssetCacheFile.h"
 
+#include <iterator>
 #include <utility>
 
 namespace
@@ -25,6 +27,19 @@ bool ReadValues(PBinaryReader& Reader, PArray<PMaterialValue>& OutValues)
         OutValues.Add(std::move(Value));
     }
     return true;
+}
+
+PBlendMode FindBlendMode(const PString& Name, const PString& LogName)
+{
+    for (int32 Index = 0; Index < static_cast<int32>(std::size(PMaterialData::BlendModeNames)); ++Index)
+    {
+        if (Name == PMaterialData::BlendModeNames[Index])
+        {
+            return static_cast<PBlendMode>(Index);
+        }
+    }
+    PE_LOG(LogAsset, Warning, "{}: There is no blend mode '{}'. Using 'Opaque'", LogName, Name);
+    return PBlendMode::Opaque;
 }
 
 PResult<PMaterialValue> ReadJsonValue(const PJsonMember& Member)
@@ -93,11 +108,19 @@ PJsonValue PMaterialData::ToJson() const
     {
         Json.Set("ShadingModel", PStringView(ShadingModel));
     }
+    if (BlendMode != PBlendMode::Opaque)
+    {
+        Json.Set("BlendMode", BlendModeNames[static_cast<int32>(BlendMode)]);
+    }
+    if (BlendMode == PBlendMode::Masked && AlphaCutoff != DefaultAlphaCutoff)
+    {
+        Json.Set("AlphaCutoff", AlphaCutoff);
+    }
     Json.Set("Values", std::move(JsonValues));
     return Json;
 }
 
-PResult<PMaterialData> PMaterialData::FromJson(const PJsonValue& Json)
+PResult<PMaterialData> PMaterialData::FromJson(const PJsonValue& Json, const PString& LogName)
 {
     if (!(Json["Type"].GetString() == TypeName.ToString()))
     {
@@ -122,6 +145,18 @@ PResult<PMaterialData> PMaterialData::FromJson(const PJsonValue& Json)
             return PError{"\"ShadingModel\" must be the name of a shading model"};
         }
     }
+    if (Json.Contains("BlendMode"))
+    {
+        Material.BlendMode = FindBlendMode(PString(Json["BlendMode"].GetString()), LogName);
+    }
+    if (Json.Contains("AlphaCutoff"))
+    {
+        if (!Json["AlphaCutoff"].IsNumber())
+        {
+            return PError{"\"AlphaCutoff\" must be a number"};
+        }
+        Material.AlphaCutoff = static_cast<float>(Json["AlphaCutoff"].GetNumber());
+    }
     const PJsonValue& Values = Json["Values"];
     if (!Values.IsObject())
     {
@@ -144,6 +179,8 @@ PArray<uint8> PMaterialData::Serialize() const
     PBinaryWriter Writer = PAssetCacheFile::Begin(FileType, FormatVersion);
     Writer.WriteText(Surface);
     Writer.WriteText(ShadingModel);
+    Writer.WriteValue(BlendMode);
+    Writer.WriteValue(AlphaCutoff);
     Writer.WriteValue(static_cast<uint32>(Values.Num()));
     for (const PMaterialValue& Value : Values)
     {
@@ -163,6 +200,7 @@ PResult<PMaterialData> PMaterialData::Deserialize(const PArray<uint8>& Bytes)
     PBinaryReader Reader = PAssetCacheFile::ReadBody(Bytes);
     PMaterialData Material;
     if (!Reader.ReadText(Material.Surface) || !Reader.ReadText(Material.ShadingModel) ||
+        !Reader.ReadValue(Material.BlendMode) || !Reader.ReadValue(Material.AlphaCutoff) ||
         !ReadValues(Reader, Material.Values))
     {
         return PError{"The material file is damaged"};

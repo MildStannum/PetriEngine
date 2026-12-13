@@ -31,7 +31,7 @@ PResult<PImportResult> PMaterialImporter::Import(const PPath& SourceFile, const 
     {
         return PError{Json.GetError()};
     }
-    const PResult<PMaterialData> Material = PMaterialData::FromJson(Json.GetValue());
+    const PResult<PMaterialData> Material = PMaterialData::FromJson(Json.GetValue(), SourceFile.ToString());
     if (!Material.IsOk())
     {
         return PError{Material.GetError()};

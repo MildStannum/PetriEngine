@@ -25,6 +25,7 @@ struct POpaqueConstants
     uint32 ObjectBufferIndex;
     uint32 ObjectIndex;
     uint32 ParameterIndex;
+    float AlphaCutoff;
 };
 
 constexpr const char* ShaderPath = "/Engine/Shaders/Private/Opaque.hlsl";
@@ -34,6 +35,9 @@ constexpr const char* SurfaceFileDefine = "PE_SURFACE_FILE";
 
 // The quoted virtual path of the shading model file.
 constexpr const char* ShadingModelFileDefine = "PE_SHADING_MODEL_FILE";
+
+// Only for masked materials, because a shader that discards pixels cannot test the depth early.
+constexpr const char* AlphaMaskDefine = "PE_ALPHA_MASK";
 
 const PMaterialValue* FindValue(const PMaterialAsset& Material, const PString& Name)
 {
@@ -224,6 +228,7 @@ void PRenderer::DrawOpaque(PRenderGraphContext& Context)
 
         Constants.ObjectIndex = static_cast<uint32>(Draw.ObjectIndex);
         Constants.ParameterIndex = Material->ParameterIndex;
+        Constants.AlphaCutoff = Material->AlphaCutoff;
         List.SetDrawConstants(Constants);
         List.DrawIndexed(static_cast<int32>(Draw.IndexCount), 1, static_cast<int32>(Draw.FirstIndex));
     }
@@ -389,7 +394,10 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
     {
         const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
         Material.bUsed = true;
-        Material.ShaderIndex = UseSurfaceShader(Asset.Surface, ChooseShadingModel(Material, Asset).VirtualPath);
+        const PString& ShadingModelPath = ChooseShadingModel(Material, Asset).VirtualPath;
+        const bool bMasked = Asset.BlendMode == PBlendMode::Masked;
+        Material.ShaderIndex = UseSurfaceShader(Asset.Surface, ShadingModelPath, bMasked);
+        Material.AlphaCutoff = Asset.AlphaCutoff;
         UsedMaterials.Add(Handle);
         for (const PMaterialValue& Value : Asset.Values)
         {
@@ -433,9 +441,9 @@ const PShadingModel& PRenderer::ChooseShadingModel(PRenderMaterial& Material, co
     return *FindShadingModel(PMaterialData::DefaultShadingModel);
 }
 
-int32 PRenderer::UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath)
+int32 PRenderer::UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath, bool bMasked)
 {
-    const PString Key = PString::Format("{}|{}", SurfacePath, ShadingModelPath);
+    const PString Key = PString::Format("{}|{}|{}", SurfacePath, ShadingModelPath, bMasked);
     if (const int32* Found = SurfaceShaderIndices.Find(Key))
     {
         PSurfaceShader& Shader = SurfaceShaders[*Found];
@@ -454,6 +462,10 @@ int32 PRenderer::UseSurfaceShader(const PString& SurfacePath, const PString& Sha
     Desc.Stage = PShaderStage::Pixel;
     Desc.Defines.Add({SurfaceFileDefine, PString::Format("\"{}\"", SurfacePath)});
     Desc.Defines.Add({ShadingModelFileDefine, PString::Format("\"{}\"", ShadingModelPath)});
+    if (bMasked)
+    {
+        Desc.Defines.Add({AlphaMaskDefine, "1"});
+    }
     PSurfaceShader Shader;
     Shader.SurfacePath = SurfacePath;
     Shader.bUsed = true;

@@ -27,6 +27,8 @@ struct PSurfaceData
 {
     // The albedo of the diffuse lobe.
     float3 DiffuseColor;
+
+    // Masked materials have no pixels where it is below their cutoff.
     float Opacity;
 
     // The specular reflectance at normal incidence.

@@ -20,6 +20,17 @@ struct PMaterialValue
     PAssetReference Texture;
 };
 
+enum class PBlendMode : uint8
+{
+    Opaque,
+
+    // Pixels whose opacity is below the cutoff are not drawn.
+    Masked,
+
+    // Drawn like Opaque for now.
+    Translucent,
+};
+
 // What a material file holds.
 struct PMaterialData
 {
@@ -27,10 +38,14 @@ struct PMaterialData
     static constexpr int32 FileVersion = 1;
 
     // Of the cache.
-    static constexpr uint32 FormatVersion = 2;
+    static constexpr uint32 FormatVersion = 3;
     static constexpr const char* CacheExtension = ".pmat";
     inline static const PName TypeName = "Material";
     static constexpr const char* DefaultShadingModel = "Default";
+    static constexpr float DefaultAlphaCutoff = 0.5f;
+
+    // In the order of PBlendMode.
+    static constexpr const char* BlendModeNames[] = {"Opaque", "Masked", "Translucent"};
 
     // The virtual path of the surface shader.
     PString Surface;
@@ -41,9 +56,15 @@ struct PMaterialData
     // The name of a registered shading model. The file can leave the default out.
     PString ShadingModel = DefaultShadingModel;
 
-    // The material file.
+    // The file can leave out both defaults.
+    PBlendMode BlendMode = PBlendMode::Opaque;
+
+    // For PBlendMode::Masked. The file has it only with that blend mode.
+    float AlphaCutoff = DefaultAlphaCutoff;
+
+    // The material file. An unknown blend mode becomes Opaque with a warning, which names the file with LogName.
     PJsonValue ToJson() const;
-    static PResult<PMaterialData> FromJson(const PJsonValue& Json);
+    static PResult<PMaterialData> FromJson(const PJsonValue& Json, const PString& LogName);
 
     // The file of the cache: the header of cache files, then the values.
     PArray<uint8> Serialize() const;

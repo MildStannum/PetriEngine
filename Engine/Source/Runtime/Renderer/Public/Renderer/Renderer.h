@@ -108,7 +108,7 @@ private:
         bool bMirrored = false;
     };
 
-    // The pixel shader for a surface file and a shading model file.
+    // The pixel shader for a surface file and a shading model file, with or without the alpha mask.
     struct PSurfaceShader
     {
         PString SurfacePath;
@@ -137,6 +137,7 @@ private:
         PBufferHandle Buffer;
         PArray<uint8> Bytes;
         uint32 ParameterIndex = 0;
+        float AlphaCutoff = 0.0f;
 
         // Names of values that were logged because they do not match, for this version of the shader and this revision
         // of the material.
@@ -182,7 +183,7 @@ private:
     const PShadingModel& ChooseShadingModel(PRenderMaterial& Material, const PMaterialAsset& Asset) const;
 
     // Adds the shader to the ones of the frame, and loads it if the last frame did not use it. Both paths are virtual.
-    int32 UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath);
+    int32 UseSurfaceShader(const PString& SurfacePath, const PString& ShadingModelPath, bool bMasked);
 
     // So that the errors of shaders that no material uses any more are not shown.
     void ReleaseUnusedShaders();
@@ -220,7 +221,7 @@ private:
     PArray<PShadingModel> ShadingModels;
     PArray<PSurfaceShader> SurfaceShaders;
 
-    // By both virtual paths.
+    // By both virtual paths and whether the shader has the alpha mask.
     PMap<PString, int32> SurfaceShaderIndices;
 
     // Kept to reuse its memory.

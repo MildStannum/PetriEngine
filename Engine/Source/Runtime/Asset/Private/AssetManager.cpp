@@ -172,7 +172,12 @@ PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
     ResolveTextures(Data.GetValue(), *Info);
     PMaterialData& Material = Data.GetValue();
     const PMaterialAssetHandle Handle = Materials.Add(
-        {Guid, std::move(Material.Surface), std::move(Material.Values), std::move(Material.ShadingModel)});
+        {Guid,
+         std::move(Material.Surface),
+         std::move(Material.Values),
+         std::move(Material.ShadingModel),
+         Material.BlendMode,
+         Material.AlphaCutoff});
     GuidToMaterial.Add(Guid, Handle);
     return Handle;
 }
@@ -185,7 +190,8 @@ PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const
     {
         return {};
     }
-    const PMaterialAssetHandle Handle = Materials.Add({Info.Guid, Data.Surface, Data.Values, Data.ShadingModel});
+    const PMaterialAssetHandle Handle = Materials.Add(
+        {Info.Guid, Data.Surface, Data.Values, Data.ShadingModel, Data.BlendMode, Data.AlphaCutoff});
     GuidToMaterial.Add(Info.Guid, Handle);
     return Handle;
 }
@@ -236,6 +242,18 @@ void PAssetManager::SetMaterialShadingModel(PMaterialAssetHandle Handle, PString
     ++Asset.Revision;
 }
 
+void PAssetManager::SetMaterialBlendMode(PMaterialAssetHandle Handle, PBlendMode BlendMode)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    Materials.Get(Handle).BlendMode = BlendMode;
+}
+
+void PAssetManager::SetMaterialAlphaCutoff(PMaterialAssetHandle Handle, float AlphaCutoff)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    Materials.Get(Handle).AlphaCutoff = AlphaCutoff;
+}
+
 PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
 {
     PMaterialAsset& Asset = Materials.Get(Handle);
@@ -250,7 +268,7 @@ PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
         return PError{File.GetError()};
     }
 
-    PMaterialData Data = {Asset.Surface, Asset.Values, Asset.ShadingModel};
+    PMaterialData Data = {Asset.Surface, Asset.Values, Asset.ShadingModel, Asset.BlendMode, Asset.AlphaCutoff};
     for (PMaterialValue& Value : Data.Values)
     {
         // The texture may have another path since the material was loaded.
@@ -501,6 +519,8 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
     Asset.Surface = std::move(Data.GetValue().Surface);
     Asset.Values = std::move(Data.GetValue().Values);
     Asset.ShadingModel = std::move(Data.GetValue().ShadingModel);
+    Asset.BlendMode = Data.GetValue().BlendMode;
+    Asset.AlphaCutoff = Data.GetValue().AlphaCutoff;
     ++Asset.Revision;
     return {};
 }

@@ -15,6 +15,9 @@ cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
 
     // Of the material.
     uint ParameterIndex;
+
+    // Only read with PE_ALPHA_MASK.
+    float AlphaCutoff;
 };
 
 struct PVertexOutput
@@ -45,7 +48,7 @@ PVertexOutput VertexMain(PMeshVertex Vertex)
     return Output;
 }
 
-// The renderer defines both for each pixel shader.
+// The renderer defines both files for each pixel shader, and PE_ALPHA_MASK for masked materials.
 #if defined(PE_SURFACE_FILE)
 
 #include PE_SURFACE_FILE
@@ -68,6 +71,10 @@ float4 PixelMain(PVertexOutput Input) : SV_Target
     const float LayerScalars = Surface.Coat + Surface.CoatRoughness + Surface.FuzzRoughness;
     return float4(BaseColors + LayerColors, BaseScalars + LayerScalars) + Surface.CustomData0 + Surface.CustomData1;
 #else
+#if defined(PE_ALPHA_MASK)
+    clip(Surface.Opacity - AlphaCutoff);
+#endif
+
     PShadingInput ShadingInput;
     ShadingInput.WorldPosition = Input.WorldPosition;
     ShadingInput.Normal = TangentToWorld(Surface.Normal, Input.WorldNormal, Input.WorldTangent);

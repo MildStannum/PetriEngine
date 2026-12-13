@@ -16,6 +16,8 @@ struct PMaterialAsset
     // The GUIDs of the textures are the ones that the registry found.
     PArray<PMaterialValue> Values;
     PString ShadingModel;
+    PBlendMode BlendMode = PBlendMode::Opaque;
+    float AlphaCutoff = PMaterialData::DefaultAlphaCutoff;
 
     // Grows each time the material is loaded again or gets another shading model.
     uint32 Revision = 0;
