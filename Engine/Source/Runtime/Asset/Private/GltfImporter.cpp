@@ -758,8 +758,9 @@ PName PGltfImporter::GetName() const
 
 int32 PGltfImporter::GetVersion() const
 {
-    constexpr uint32 Formats = (PTextureData::FormatVersion << 16) | (PModelData::FormatVersion << 8) |
-                               PMeshData::FormatVersion;
+    static_assert(PTextureCompiler::Version < 16 && PTextureData::FormatVersion < 16);
+    constexpr uint32 Textures = (PTextureCompiler::Version << 4) | PTextureData::FormatVersion;
+    constexpr uint32 Formats = (Textures << 16) | (PModelData::FormatVersion << 8) | PMeshData::FormatVersion;
     return (Version << 24) | static_cast<int32>(Formats);
 }
 

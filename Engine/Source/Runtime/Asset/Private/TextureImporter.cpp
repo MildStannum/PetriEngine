@@ -66,7 +66,7 @@ PName PTextureImporter::GetName() const
 
 int32 PTextureImporter::GetVersion() const
 {
-    return (Version << 16) | static_cast<int32>(PTextureData::FormatVersion);
+    return (Version << 16) | static_cast<int32>((PTextureCompiler::Version << 8) | PTextureData::FormatVersion);
 }
 
 PArray<PString> PTextureImporter::GetExtensions() const
