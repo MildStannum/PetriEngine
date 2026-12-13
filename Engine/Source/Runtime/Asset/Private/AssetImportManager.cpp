@@ -90,14 +90,21 @@ bool HaveChanged(const PArray<PImportedFile>& Files)
     return false;
 }
 
-uint64 ComputeKey(const PAssetImporter& Importer, const PJsonValue& Settings, const PArray<PImportedFile>& Files)
+uint64 ComputeKey(const PAssetImporter& Importer, const PAssetMeta& Meta, const PArray<PImportedFile>& Files)
 {
     uint64 Key = HashText(Importer.GetName().ToString());
     Key = PHash::Combine(Key, static_cast<uint64>(Importer.GetVersion()));
-    Key = PHash::Combine(Key, HashText(PJson::Write(Settings)));
+    Key = PHash::Combine(Key, HashText(PJson::Write(Meta.Settings)));
 
-    // The importer may name an asset after the source, which comes first.
-    Key = PHash::Combine(Key, HashText(PPath(Files[0].VirtualPath).GetStem()));
+    // A renamed source can have other names for the same GUIDs.
+    for (const PAssetMetaEntry& Entry : Meta.Assets)
+    {
+        if (!Entry.bMissing)
+        {
+            Key = PHash::Combine(Key, HashText(Entry.Type.ToString()));
+            Key = PHash::Combine(Key, HashText(Entry.Name));
+        }
+    }
     for (const PImportedFile& File : Files)
     {
         Key = PHash::Combine(Key, File.Hash);
@@ -555,7 +562,7 @@ bool PAssetImportManager::IsUpToDate(const PAssetImporter& Importer, PPreparedSo
         Source.bOldRecordChanged = true;
     }
 
-    if (!(Meta.Importer == Importer.GetName()) || Record.Key != ComputeKey(Importer, Meta.Settings, Record.Files) ||
+    if (!(Meta.Importer == Importer.GetName()) || Record.Key != ComputeKey(Importer, Meta, Record.Files) ||
         CountAssets(Meta) != Record.Assets.Num())
     {
         return false;
@@ -613,7 +620,6 @@ PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importe
         }
         Record.Files.Add(std::move(Imported.GetValue()));
     }
-    Record.Key = ComputeKey(Importer, Meta.Settings, Record.Files);
 
     const PArray<PImportedAsset>& Assets = Result.GetValue().Assets;
     if (UpdateEntries(Meta, Assets) || !(Meta.Importer == Importer.GetName()))
@@ -621,6 +627,7 @@ PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importe
         Meta.Importer = Importer.GetName();
         Source.bMetaChanged = true;
     }
+    Record.Key = ComputeKey(Importer, Meta, Record.Files);
     for (const PImportedAsset& Asset : Assets)
     {
         const PGuid Guid = Meta.Find(Asset.Type, Asset.Name)->Guid;
