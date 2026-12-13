@@ -1,6 +1,7 @@
 #include "Renderer/Renderer.h"
 
 #include "Asset/AssetManager.h"
+#include "Core/Math/Math.h"
 #include "Core/Misc/Guid.h"
 #include "RenderCore/RenderGraph.h"
 #include "RenderCore/ShaderLibrary.h"
@@ -83,8 +84,16 @@ void PRenderer::Upload(PCommandList& List)
         Device.DestroyBuffer(ObjectBuffer);
         CreateObjectBuffer(Capacity);
     }
-    const uint64 Size = static_cast<uint64>(ObjectData.Num()) * sizeof(PObjectData);
-    List.UploadBuffer(ObjectBuffer, 0, ObjectData.GetData(), Size);
+
+    // A larger upload would create its own upload buffer every frame.
+    constexpr int32 MaxUploadCount = static_cast<int32>(PDevice::UploadPageSize / sizeof(PObjectData));
+    for (int32 First = 0; First < ObjectData.Num(); First += MaxUploadCount)
+    {
+        const int32 Count = PMath::Min(ObjectData.Num() - First, MaxUploadCount);
+        const uint64 Offset = static_cast<uint64>(First) * sizeof(PObjectData);
+        const uint64 Size = static_cast<uint64>(Count) * sizeof(PObjectData);
+        List.UploadBuffer(ObjectBuffer, Offset, &ObjectData[First], Size);
+    }
 }
 
 void PRenderer::DrawOpaque(PRenderGraphContext& Context)
