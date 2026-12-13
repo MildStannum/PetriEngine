@@ -19,6 +19,7 @@ class PSampleApplication : public PApplication
 {
 public:
     PResult<void> Initialize(PEngine& Engine) override;
+    void Shutdown(PEngine& Engine) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 

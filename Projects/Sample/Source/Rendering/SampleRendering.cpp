@@ -16,9 +16,15 @@ void PSampleRendering::Initialize(PEngine& Engine)
     DepthPrepass.Initialize(Engine);
     GBuffer.Initialize(Engine);
     ShadowMap.Initialize(Engine);
+    Ibl.Initialize(Engine);
     Taa.Initialize(Engine);
     ReplaceMeshPass(Engine, PFramePass::Opaque, false);
     ReplaceMeshPass(Engine, PFramePass::Translucent, true);
+}
+
+void PSampleRendering::Shutdown(PEngine& Engine)
+{
+    Ibl.Shutdown(Engine);
 }
 
 void PSampleRendering::Update(PEngine& Engine)
@@ -32,9 +38,12 @@ void PSampleRendering::Update(PEngine& Engine)
         ImGui::Separator();
         ShadowMap.ShowUi();
         ImGui::Separator();
+        Ibl.ShowUi(Engine);
+        ImGui::Separator();
         Taa.ShowUi();
     }
     ImGui::End();
+    Ibl.Update(Engine);
     Taa.Update(Engine);
 }
 
@@ -51,6 +60,12 @@ void PSampleRendering::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
     ShadowMap.AddPass(Engine, Graph);
 }
 
+bool PSampleRendering::AddSkyPass(PEngine& Engine, PRenderGraph& Graph)
+{
+    Ibl.AddBakePasses(Engine, Graph);
+    return Ibl.AddSkyPass(Graph);
+}
+
 void PSampleRendering::ReplaceMeshPass(PEngine& Engine, PName Name, bool bTranslucent)
 {
     Engine.GetRenderExtensions().ReplacePass(
@@ -59,6 +74,7 @@ void PSampleRendering::ReplaceMeshPass(PEngine& Engine, PName Name, bool bTransl
         {
             PRenderGraphPass& Pass = Graph.AddRasterPass(Name);
             PShadowMap::DeclareRead(Pass);
+            PIbl::DeclareRead(Pass);
             Pass.Write(PSceneResource::SceneColor)
                 .Write(PSceneResource::SceneDepth)
                 .Execute(
@@ -66,6 +82,7 @@ void PSampleRendering::ReplaceMeshPass(PEngine& Engine, PName Name, bool bTransl
                     {
                         PSamplePassConstants Constants;
                         ShadowMap.SetConstants(Context, Constants);
+                        Ibl.SetConstants(Context, Constants);
                         Context.SetPassConstants(Constants);
                         if (bTranslucent)
                         {

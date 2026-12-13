@@ -33,6 +33,27 @@
     <None Include="Shaders\Rendering\GBufferData.hlsl">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="Shaders\Rendering\Ibl\EnvironmentCube.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\Ibl\EnvironmentMip.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\Ibl\IblRotation.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\Ibl\IblSampling.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\Ibl\Irradiance.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\Ibl\Prefilter.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\Ibl\Sky.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
     <None Include="Shaders\Rendering\SamplePassConstants.hlsl">
       <Filter>Shaders</Filter>
     </None>
@@ -65,6 +86,9 @@
     <ClCompile Include="Source\Rendering\GBuffer.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Rendering\Ibl.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Rendering\SampleRendering.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -83,6 +107,9 @@
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="Source\Rendering\GBuffer.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Rendering\Ibl.h">
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="Source\Rendering\SamplePassConstants.h">

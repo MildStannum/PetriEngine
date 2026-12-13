@@ -354,6 +354,11 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     return {};
 }
 
+void PSampleApplication::Shutdown(PEngine& Engine)
+{
+    Rendering.Shutdown(Engine);
+}
+
 void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
 {
     StripesOffset = std::fmod(StripesOffset + DeltaSeconds * 0.5f, 1.0f);
@@ -368,12 +373,15 @@ void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
 
 void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
-    Graph.AddFullscreenPass("Background", BackgroundShader)
-        .Write(PSceneResource::SceneColor)
-        .Execute(
-            [](PRenderGraphContext&)
-            {
-            });
+    if (!Rendering.AddSkyPass(Engine, Graph))
+    {
+        Graph.AddFullscreenPass("Background", BackgroundShader)
+            .Write(PSceneResource::SceneColor)
+            .Execute(
+                [](PRenderGraphContext&)
+                {
+                });
+    }
     Graph.AddRasterPass("Scene")
         .Write(PSceneResource::SceneColor)
         .Write(PSceneResource::SceneDepth)
