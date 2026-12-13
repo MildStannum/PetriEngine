@@ -17,6 +17,8 @@ struct PMeshAsset
     PGuid Guid;
     int32 VertexCount = 0;
     int32 IndexCount = 0;
+
+    // The GUIDs of the materials are the ones that the registry found.
     PArray<PMeshSection> Sections;
     PVector3 BoundsMin;
     PVector3 BoundsMax;

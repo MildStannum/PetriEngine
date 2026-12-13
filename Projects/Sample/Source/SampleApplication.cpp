@@ -41,7 +41,6 @@ constexpr PGuid OrangeStripes = {0x91d3f27c5e084ab6, 0x8a41c0d97be2356f};
 constexpr PGuid BlueStripes = {0x47ae86b10f3c4d29, 0xad5f13e8706bc942};
 constexpr PGuid Green = {0xe80b5c4d72914f03, 0x9c26d7fa31480be5};
 constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
-constexpr PGuid MissingTexture = {0xc27d914e0ba5436f, 0x8d3af61e7402b9d8};
 
 constexpr uint32 White = 0xFFFFFFFF;
 constexpr uint32 Black = 0xFF000000;
@@ -121,7 +120,7 @@ PMeshAssetHandle CreateTriangle(PEngine& Engine)
     Data.TexCoords = {{0.0f, 2.0f}, {2.0f, -2.0f}, {-2.0f, -2.0f}};
     Data.Colors = {{1.0f, 0.2f, 0.2f}, {0.2f, 1.0f, 0.2f}, {0.2f, 0.2f, 1.0f}};
     Data.Indices = {0, 1, 2};
-    Data.Sections = {{"", 0, 3}};
+    Data.Sections = {{"", {}, 0, 3}};
     Data.BoundsMin = {0.0f, -50.0f, -50.0f};
     Data.BoundsMax = {0.0f, 50.0f, 50.0f};
 
@@ -159,7 +158,7 @@ void CreateBox(PEngine& Engine)
             Data.Indices.Add(First + Index);
         }
     }
-    Data.Sections = {{"Sides", 0, 24}, {"Caps", 24, 12}};
+    Data.Sections = {{"Sides", {}, 0, 24}, {"Caps", {}, 24, 12}};
     Data.BoundsMin = {-Extent, -Extent, -Extent};
     Data.BoundsMax = {Extent, Extent, Extent};
 
@@ -285,11 +284,7 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
         Engine,
         CheckerMaterial,
         "Checker",
-        {StandardSurface, {{"BaseColor", {1.0, 0.8, 0.3, 1.0}}, {"BaseColorTexture", {}, CheckerTexture}}});
-
-    // No asset has the GUID, so the engine logs an error and the box has no texture.
-    CreateMaterial(
-        Engine, MissingTexture, "MissingTexture", {StandardSurface, {{"BaseColorTexture", {}, PGuid{0, 1}}}});
+        {StandardSurface, {{"BaseColor", {1.0, 0.8, 0.3, 1.0}}, {"BaseColorTexture", {}, {CheckerTexture, {}}}}});
 }
 
 void PSampleApplication::LoadScene(PEngine& Engine)
@@ -301,11 +296,7 @@ void PSampleApplication::LoadScene(PEngine& Engine)
         Triangle = Scene.CreateEntity(TriangleName);
         SpawnBox(Scene, "Orange Box", {0.0f, -130.0f, -60.0f}, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
         SpawnBox(Scene, "Blue Box", {0.0f, 130.0f, -60.0f}, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
-        SpawnBox(
-            Scene,
-            "Checker Box",
-            {0.0f, 0.0f, -110.0f},
-            {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", MissingTexture}}});
+        SpawnBox(Scene, "Checker Box", {0.0f, 0.0f, -110.0f}, {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}});
         SpawnModels(Engine);
         return;
     }

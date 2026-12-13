@@ -6,6 +6,7 @@
 #include "Asset/AssetWatcher.h"
 #include "Asset/EngineAssets.h"
 #include "Asset/GltfImporter.h"
+#include "Asset/MaterialImporter.h"
 #include "Asset/TextureImporter.h"
 #include "Core/Assert.h"
 #include "Core/Async/JobQueue.h"
@@ -109,6 +110,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
 
     AssetImportManager = PUniquePtr<PAssetImportManager>::Make(PPaths::GetAssetCacheDir());
     AssetImportManager->RegisterImporter(PUniquePtr<PGltfImporter>::Make());
+    AssetImportManager->RegisterImporter(PUniquePtr<PMaterialImporter>::Make());
     AssetImportManager->RegisterImporter(PUniquePtr<PTextureImporter>::Make(*JobQueue));
     AssetImportManager->ImportDirectory(PPaths::GetEngineContentDir());
     AssetImportManager->ImportDirectory(PPaths::GetProjectContentDir());

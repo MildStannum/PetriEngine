@@ -45,10 +45,7 @@ PJsonValue WriteAsset(const PAssetRegistry& Registry, const PGuid& Guid)
     {
         return PJsonValue();
     }
-    PJsonValue Json = PJsonValue::MakeObject();
-    Json.Set("Guid", PStringView(Guid.ToString()));
-    Json.Set("Path", PStringView(Registry.MakeReference(Guid).Path));
-    return Json;
+    return Registry.MakeReference(Guid).ToJson();
 }
 
 PJsonValue WriteField(const PAssetRegistry& Registry, PFieldType Type, const void* Value)
@@ -107,12 +104,12 @@ bool ReadAsset(const PAssetRegistry& Registry, const PJsonValue& Json, PGuid& Ou
         OutGuid = PGuid();
         return true;
     }
-    const PResult<PGuid> Guid = PGuid::Parse(Json["Guid"].GetString());
-    if (!Guid.IsOk())
+    const PResult<PAssetReference> Read = PAssetReference::FromJson(Json);
+    if (!Read.IsOk())
     {
         return false;
     }
-    const PAssetReference Reference = {Guid.GetValue(), Json["Path"].GetString()};
+    const PAssetReference& Reference = Read.GetValue();
     const PAssetInfo* Info = Registry.Resolve(Reference);
     if (!Info)
     {

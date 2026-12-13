@@ -27,6 +27,7 @@
 namespace
 {
 constexpr float CentimetersPerMeter = 100.0f;
+constexpr const char* MaterialsKey = "Materials";
 
 // The images of the texture extensions cannot be read, but the rest of such a file can.
 constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization |
@@ -755,6 +756,27 @@ PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString
     }
     return Model;
 }
+
+// The default material for each slot that has one.
+PResult<PMap<PString, PAssetReference>> ReadMaterials(const PJsonValue& Json)
+{
+    if (!Json.IsObject())
+    {
+        return PError{PString::Format("\"{}\" must be an object", MaterialsKey)};
+    }
+    PMap<PString, PAssetReference> Materials;
+    for (const PJsonMember& Member : Json.GetMembers())
+    {
+        const PResult<PAssetReference> Material = PAssetReference::FromJson(Member.Value);
+        if (!Material.IsOk())
+        {
+            return PError{
+                PString::Format("\"{}\": \"Guid\" of \"{}\" must be the GUID of a material", MaterialsKey, Member.Key)};
+        }
+        Materials.Add(Member.Key, Material.GetValue());
+    }
+    return Materials;
+}
 }
 
 PName PGltfImporter::GetName() const
@@ -773,13 +795,25 @@ PArray<PString> PGltfImporter::GetExtensions() const
     return {".glb", ".gltf"};
 }
 
+PJsonValue PGltfImporter::MakeDefaultSettings(const PPath&) const
+{
+    PJsonValue Settings = PJsonValue::MakeObject();
+    Settings.Set(MaterialsKey, PJsonValue::MakeObject());
+    return Settings;
+}
+
 bool PGltfImporter::AffectsOtherSources() const
 {
     return true;
 }
 
-PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue&) const
+PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings) const
 {
+    const PResult<PMap<PString, PAssetReference>> Materials = ReadMaterials(Settings[MaterialsKey]);
+    if (!Materials.IsOk())
+    {
+        return PError{Materials.GetError()};
+    }
     const PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(SourceFile);
     if (!Bytes.IsOk())
     {
@@ -836,7 +870,7 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const PString LogName = PString::Format("{}, mesh {}", SourceFile, Names[Index]);
-        const PResult<PMeshData> Mesh = PMeshBuilder(Asset, Asset.meshes[static_cast<size_t>(Index)], LogName).Build();
+        PResult<PMeshData> Mesh = PMeshBuilder(Asset, Asset.meshes[static_cast<size_t>(Index)], LogName).Build();
         if (!Mesh.IsOk())
         {
             return PError{Mesh.GetError()};
@@ -845,6 +879,13 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         {
             PE_LOG(LogAsset, Warning, "{}: Skipped, because it has no triangles", LogName);
             continue;
+        }
+        for (PMeshSection& Section : Mesh.GetValue().Sections)
+        {
+            if (const PAssetReference* Material = Materials.GetValue().Find(Section.MaterialSlot))
+            {
+                Section.Material = *Material;
+            }
         }
 
         PImportedAsset Imported;

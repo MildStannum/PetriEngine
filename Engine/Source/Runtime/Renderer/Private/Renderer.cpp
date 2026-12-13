@@ -113,7 +113,7 @@ void PRenderer::Extract(const PScene& Scene)
             const int32 ObjectIndex = ObjectData.Add(PObjectData::Make(ObjectToWorld));
             for (const PMeshSection& Section : AssetManager.GetMesh(Mesh).Sections)
             {
-                const PMaterialAssetHandle Material = FindMaterial(Component, Section.MaterialSlot);
+                const PMaterialAssetHandle Material = FindMaterial(Component, Section);
                 UseMaterial(Material);
                 Draws.Add({ObjectIndex, Mesh, Section.FirstIndex, Section.IndexCount, Material, bMirrored});
             }
@@ -240,17 +240,27 @@ void PRenderer::UploadObjects(PCommandList& List)
     }
 }
 
-PMaterialAssetHandle PRenderer::FindMaterial(const PMeshComponent& Component, const PString& Slot) const
+PMaterialAssetHandle PRenderer::FindMaterial(const PMeshComponent& Component, const PMeshSection& Section)
 {
     for (const PMaterialOverride& Override : Component.Materials)
     {
-        if (Override.Slot == Slot)
+        if (Override.Slot == Section.MaterialSlot)
         {
-            const PMaterialAssetHandle Material = AssetManager.FindMaterial(Override.Material);
-            return Material.IsValid() ? Material : DefaultMaterial;
+            const PMaterialAssetHandle Material = LoadMaterial(Override.Material);
+            if (Material.IsValid())
+            {
+                return Material;
+            }
+            break;
         }
     }
-    return DefaultMaterial;
+    const PMaterialAssetHandle Material = LoadMaterial(Section.Material.Guid);
+    return Material.IsValid() ? Material : DefaultMaterial;
+}
+
+PMaterialAssetHandle PRenderer::LoadMaterial(const PGuid& Guid)
+{
+    return Guid.IsValid() ? AssetManager.LoadMaterial(Guid) : PMaterialAssetHandle();
 }
 
 void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
@@ -269,9 +279,9 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
         UsedMaterials.Add(Handle);
         for (const PMaterialValue& Value : Asset.Values)
         {
-            if (Value.Texture.IsValid())
+            if (Value.Texture.Guid.IsValid())
             {
-                AssetManager.LoadTexture(Value.Texture);
+                AssetManager.LoadTexture(Value.Texture.Guid);
             }
         }
     }
@@ -348,7 +358,7 @@ uint32 PRenderer::GetTextureIndex(PTextureAssetHandle Handle) const
 
 uint32 PRenderer::FindTextureIndex(const PShaderParameter& Parameter, const PMaterialValue* Value) const
 {
-    const PTextureAssetHandle Texture = Value ? AssetManager.FindTexture(Value->Texture) : PTextureAssetHandle();
+    const PTextureAssetHandle Texture = Value ? AssetManager.FindTexture(Value->Texture.Guid) : PTextureAssetHandle();
     return Texture.IsValid() ? GetTextureIndex(Texture) : DefaultTextures[static_cast<int32>(Parameter.DefaultTexture)];
 }
 

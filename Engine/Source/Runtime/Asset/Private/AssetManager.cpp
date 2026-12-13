@@ -137,6 +137,40 @@ PMeshAssetHandle PAssetManager::CreateMesh(const PAssetInfo& Info, const PMeshDa
     return AddMesh(Info.Guid, Info.VirtualPath, Data);
 }
 
+PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    const PMaterialAssetHandle Loaded = FindMaterial(Guid);
+    if (Loaded.IsValid())
+    {
+        return Loaded;
+    }
+
+    if (HasFailed(FailedMaterials, Guid))
+    {
+        return {};
+    }
+
+    const PAssetInfo* Info = FindInfo(Guid, PMaterialData::TypeName);
+    if (!Info)
+    {
+        FailedMaterials.Add(Guid, Registry.Find(Guid) != nullptr);
+        return {};
+    }
+    PResult<PMaterialData> Data = ReadMaterial(*Info);
+    if (!Data.IsOk())
+    {
+        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        FailedMaterials.Add(Guid, true);
+        return {};
+    }
+    FailedMaterials.Remove(Guid);
+    const PMaterialAssetHandle Handle = Materials.Add(
+        {Guid, std::move(Data.GetValue().Surface), std::move(Data.GetValue().Values)});
+    GuidToMaterial.Add(Guid, Handle);
+    return Handle;
+}
+
 PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const PMaterialData& Data)
 {
     PE_ASSERT(!Device.IsInFrame());
@@ -170,7 +204,7 @@ void PAssetManager::SetMaterialTexture(PMaterialAssetHandle Handle, PStringView 
     PE_ASSERT(Texture.IsValid());
     PMaterialValue Value;
     Value.Name = PString(Name);
-    Value.Texture = Texture;
+    Value.Texture.Guid = Texture;
     SetMaterialValue(Handle, std::move(Value));
 }
 
@@ -181,9 +215,11 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
     {
         FailedTextures.Remove(Guid);
         FailedMeshes.Remove(Guid);
+        FailedMaterials.Remove(Guid);
         const PTextureAssetHandle Texture = FindTexture(Guid);
         const PMeshAssetHandle Mesh = FindMesh(Guid);
-        if (!Texture.IsValid() && !Mesh.IsValid())
+        const PMaterialAssetHandle Material = FindMaterial(Guid);
+        if (!Texture.IsValid() && !Mesh.IsValid() && !Material.IsValid())
         {
             continue;
         }
@@ -193,7 +229,9 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
             PE_LOG(LogAsset, Warning, "The loaded asset {} is no longer in its source", Guid.ToString());
             continue;
         }
-        const PResult<void> Result = Texture.IsValid() ? ReloadTexture(Texture, *Info) : ReloadMesh(Mesh, *Info);
+        const PResult<void> Result = Texture.IsValid() ? ReloadTexture(Texture, *Info)
+                                     : Mesh.IsValid()  ? ReloadMesh(Mesh, *Info)
+                                                       : ReloadMaterial(Material, *Info);
         if (!Result.IsOk())
         {
             PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Result.GetError());
@@ -201,6 +239,7 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
         }
         PE_LOG(LogAsset, Info, "Loaded {} again", Info->VirtualPath);
     }
+    ResolveMissing();
 }
 
 PTextureAssetHandle PAssetManager::FindTexture(const PGuid& Guid) const
@@ -310,9 +349,35 @@ PResult<PMeshData> PAssetManager::ReadMesh(const PAssetInfo& Info) const
         return PError{Bytes.GetError()};
     }
     PResult<PMeshData> Data = PMeshData::Deserialize(Bytes.GetValue());
-    if (Data.IsOk() && (Data.GetValue().Positions.IsEmpty() || Data.GetValue().Indices.IsEmpty()))
+    if (!Data.IsOk())
+    {
+        return Data;
+    }
+    if (Data.GetValue().Positions.IsEmpty() || Data.GetValue().Indices.IsEmpty())
     {
         return PError{EmptyMeshError};
+    }
+    for (PMeshSection& Section : Data.GetValue().Sections)
+    {
+        ResolveOrWarn(Section.Material, Info);
+    }
+    return Data;
+}
+
+PResult<PMaterialData> PAssetManager::ReadMaterial(const PAssetInfo& Info) const
+{
+    const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
+    if (!Bytes.IsOk())
+    {
+        return PError{Bytes.GetError()};
+    }
+    PResult<PMaterialData> Data = PMaterialData::Deserialize(Bytes.GetValue());
+    if (Data.IsOk())
+    {
+        for (PMaterialValue& Value : Data.GetValue().Values)
+        {
+            ResolveOrWarn(Value.Texture, Info);
+        }
     }
     return Data;
 }
@@ -345,6 +410,64 @@ PResult<void> PAssetManager::ReloadMesh(PMeshAssetHandle Handle, const PAssetInf
     Asset = MakeMesh(Info.Guid, Info.VirtualPath, Data.GetValue());
     PendingMeshes.Add({Handle, PMeshStreams::Make(Data.GetValue()), std::move(Data.GetValue().Indices)});
     return {};
+}
+
+PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const PAssetInfo& Info)
+{
+    PResult<PMaterialData> Data = ReadMaterial(Info);
+    if (!Data.IsOk())
+    {
+        return PError{Data.GetError()};
+    }
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    Asset.Surface = std::move(Data.GetValue().Surface);
+    Asset.Values = std::move(Data.GetValue().Values);
+    return {};
+}
+
+bool PAssetManager::Resolve(PAssetReference& Reference) const
+{
+    const PAssetInfo* Info = Registry.Resolve(Reference);
+    if (Info)
+    {
+        Reference.Guid = Info->Guid;
+    }
+    return Info != nullptr;
+}
+
+void PAssetManager::ResolveOrWarn(PAssetReference& Reference, const PAssetInfo& Owner) const
+{
+    const bool bEmpty = !Reference.Guid.IsValid() && Reference.Path.IsEmpty();
+    if (!bEmpty && !Resolve(Reference))
+    {
+        PE_LOG(
+            LogAsset,
+            Warning,
+            "{}: No asset has the GUID {} or the path \"{}\"",
+            Owner.VirtualPath,
+            Reference.Guid.ToString(),
+            Reference.Path);
+    }
+}
+
+void PAssetManager::ResolveMissing()
+{
+    Meshes.ForEach(
+        [this](PMeshAsset& Asset)
+        {
+            for (PMeshSection& Section : Asset.Sections)
+            {
+                Resolve(Section.Material);
+            }
+        });
+    Materials.ForEach(
+        [this](PMaterialAsset& Asset)
+        {
+            for (PMaterialValue& Value : Asset.Values)
+            {
+                Resolve(Value.Texture);
+            }
+        });
 }
 
 PTextureAsset PAssetManager::MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data)

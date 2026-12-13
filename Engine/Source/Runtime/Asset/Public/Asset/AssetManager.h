@@ -43,6 +43,9 @@ public:
     PMeshAssetHandle LoadMesh(const PGuid& Guid);
     PMeshAssetHandle CreateMesh(const PAssetInfo& Info, const PMeshData& Data);
 
+    // Follows the same rules as LoadTexture(). Does not load the textures of the material.
+    PMaterialAssetHandle LoadMaterial(const PGuid& Guid);
+
     // For a material made by code. Registers Info. Returns an invalid handle if the registry refuses it.
     PMaterialAssetHandle CreateMaterial(const PAssetInfo& Info, const PMaterialData& Data);
 
@@ -54,6 +57,7 @@ public:
     void SetMaterialTexture(PMaterialAssetHandle Handle, PStringView Name, const PGuid& Texture);
 
     // Loads again the loaded assets among these. The handles stay the same. Keeps the old one if it fails.
+    // Also looks again for the assets that loaded assets refer to but that were not registered.
     // Do not call it while a frame is recorded.
     void Reload(const PArray<PGuid>& Assets);
 
@@ -70,7 +74,7 @@ public:
 
     PMaterialAssetHandle FindMaterial(const PGuid& Guid) const;
 
-    // The result is valid until the next material is created.
+    // The result is valid until the next material is loaded.
     const PMaterialAsset& GetMaterial(PMaterialAssetHandle Handle) const;
 
     // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
@@ -101,9 +105,20 @@ private:
 
     PResult<PTextureData> ReadTexture(const PAssetInfo& Info) const;
     PResult<PMeshData> ReadMesh(const PAssetInfo& Info) const;
+    PResult<PMaterialData> ReadMaterial(const PAssetInfo& Info) const;
 
     PResult<void> ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info);
     PResult<void> ReloadMesh(PMeshAssetHandle Handle, const PAssetInfo& Info);
+    PResult<void> ReloadMaterial(PMaterialAssetHandle Handle, const PAssetInfo& Info);
+
+    // Replaces the GUID if only the path is registered. Returns false if neither is.
+    bool Resolve(PAssetReference& Reference) const;
+
+    // Resolve() with a warning if the asset is not registered. Owner is the asset that refers to it.
+    void ResolveOrWarn(PAssetReference& Reference, const PAssetInfo& Owner) const;
+
+    // For the loaded meshes and materials.
+    void ResolveMissing();
 
     // Creates the GPU texture.
     PTextureAsset MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data);
@@ -129,4 +144,5 @@ private:
     PFailedAssets FailedMeshes;
     PHandlePool<PMaterialAsset> Materials;
     PMap<PGuid, PMaterialAssetHandle> GuidToMaterial;
+    PFailedAssets FailedMaterials;
 };

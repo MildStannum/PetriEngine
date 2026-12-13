@@ -40,8 +40,8 @@ public:
     // The indices of the engine textures in the descriptor heap, for PShaderParameters::SetDefaultTextures().
     const uint32* GetDefaultTextures() const;
 
-    // Copies what the frame draws from the scene, and loads the meshes, the textures and the surface shaders that are
-    // not loaded yet. Call it before PDevice::BeginFrame().
+    // Copies what the frame draws from the scene, and loads the meshes, the materials, the textures and the surface
+    // shaders that are not loaded yet. Call it before PDevice::BeginFrame().
     void Extract(const PScene& Scene);
 
     // Records the copies of the object buffer and of the parameters that changed. Call it before the passes run.
@@ -98,7 +98,12 @@ private:
     void CreateObjectBuffer(int32 Capacity);
     void UploadObjects(PCommandList& List);
 
-    PMaterialAssetHandle FindMaterial(const PMeshComponent& Component, const PString& Slot) const;
+    // The override of the component, the default of the mesh, or the default of the engine: the first that can be
+    // loaded.
+    PMaterialAssetHandle FindMaterial(const PMeshComponent& Component, const PMeshSection& Section);
+
+    // Returns an invalid handle for an invalid GUID.
+    PMaterialAssetHandle LoadMaterial(const PGuid& Guid);
 
     // Adds the material to the ones of the frame, and loads its textures.
     void UseMaterial(PMaterialAssetHandle Handle);

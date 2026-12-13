@@ -24,6 +24,9 @@
     <ClCompile Include="Private\AssetMeta.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\AssetReference.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\AssetRegistry.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -34,6 +37,12 @@
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\GltfImporter.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\MaterialData.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\MaterialImporter.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\MeshAsset.cpp">
@@ -83,6 +92,9 @@
     <ClInclude Include="Public\Asset\AssetMeta.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Asset\AssetReference.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Asset\AssetRegistry.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
@@ -96,6 +108,12 @@
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\MaterialAsset.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\MaterialData.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\MaterialImporter.h">
       <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\MeshAsset.h">

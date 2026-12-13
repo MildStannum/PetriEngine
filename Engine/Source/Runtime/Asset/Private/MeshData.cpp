@@ -18,8 +18,8 @@ bool ReadSections(PBinaryReader& Reader, PArray<PMeshSection>& OutSections)
     for (uint32 Index = 0; Index < Count; ++Index)
     {
         PMeshSection Section;
-        if (!Reader.ReadText(Section.MaterialSlot) || !Reader.ReadValue(Section.FirstIndex) ||
-            !Reader.ReadValue(Section.IndexCount))
+        if (!Reader.ReadText(Section.MaterialSlot) || !Section.Material.Read(Reader) ||
+            !Reader.ReadValue(Section.FirstIndex) || !Reader.ReadValue(Section.IndexCount))
         {
             return false;
         }
@@ -42,6 +42,7 @@ PArray<uint8> PMeshData::Serialize() const
     for (const PMeshSection& Section : Sections)
     {
         Writer.WriteText(Section.MaterialSlot);
+        Section.Material.Write(Writer);
         Writer.WriteValue(Section.FirstIndex);
         Writer.WriteValue(Section.IndexCount);
     }

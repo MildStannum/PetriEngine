@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Asset/AssetReference.h"
 #include "Core/Containers/Array.h"
 #include "Core/Containers/Map.h"
 #include "Core/Containers/String.h"
@@ -20,13 +21,6 @@ struct PAssetInfo
 
     // The virtual path of the source file. Empty for an asset made by code.
     PString SourcePath;
-};
-
-// How a file refers to an asset. The path is for people.
-struct PAssetReference
-{
-    PGuid Guid;
-    PString Path;
 };
 
 // Knows every asset of the engine and the project by GUID and by virtual path.

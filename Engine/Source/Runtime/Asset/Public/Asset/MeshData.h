@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Asset/AssetReference.h"
 #include "Core/Containers/Array.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
@@ -11,6 +12,9 @@
 struct PMeshSection
 {
     PString MaterialSlot;
+
+    // The default material of the slot. Not valid if it has none.
+    PAssetReference Material;
     uint32 FirstIndex = 0;
     uint32 IndexCount = 0;
 };
@@ -18,7 +22,7 @@ struct PMeshSection
 // A mesh in the units and axes of the engine. What an importer makes and the cache keeps.
 struct PMeshData
 {
-    static constexpr uint32 FormatVersion = 1;
+    static constexpr uint32 FormatVersion = 2;
     static constexpr const char* CacheExtension = ".pmesh";
     inline static const PName TypeName = "Mesh";
 
