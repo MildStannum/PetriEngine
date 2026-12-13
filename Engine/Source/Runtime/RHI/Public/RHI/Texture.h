@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Containers/Array.h"
 #include "Core/Containers/Handle.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
@@ -45,12 +46,15 @@ struct PTextureDesc
     PPixelFormat Format = PPixelFormat::Unknown;
     PTextureUsage Usage = PTextureUsage::ShaderResource;
 
+    // Six square faces in the order +X, -X, +Y, -Y, +Z, -Z. Only for ShaderResource and UnorderedAccess.
+    bool bCube = false;
+
     // Clearing to these values is fast. The debug layer warns about other values.
     PLinearColor ClearColor = {0.0f, 0.0f, 0.0f, 1.0f};
     float ClearDepth = 0.0f;
 };
 
-// 2D texture. Created and destroyed by PDevice.
+// A 2D texture or a cube. Created and destroyed by PDevice.
 class PTexture
 {
 public:
@@ -59,8 +63,11 @@ public:
     PTextureState GetState() const;
 
     // Index into ResourceDescriptorHeap in shaders, or PDevice::InvalidDescriptorIndex without the matching usage.
+    // The shader resource has all mips: Texture2D, or TextureCube for a cube.
     uint32 GetShaderResourceIndex() const;
-    uint32 GetUnorderedAccessIndex() const;
+
+    // Of one mip: RWTexture2D, or RWTexture2DArray with the six faces for a cube.
+    uint32 GetUnorderedAccessIndex(int32 Mip = 0) const;
 
     ID3D12Resource* GetNative() const;
 
@@ -75,7 +82,9 @@ private:
     PString Name;
     PTextureState State = PTextureState::Common;
     uint32 ShaderResourceIndex;
-    uint32 UnorderedAccessIndex;
+
+    // For each mip. Empty without the usage.
+    PArray<uint32> UnorderedAccessIndices;
     uint32 RenderTargetIndex;
 
     // Only for back buffers.

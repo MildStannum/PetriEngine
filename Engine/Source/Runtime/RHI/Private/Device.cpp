@@ -23,6 +23,8 @@
 
 namespace
 {
+constexpr uint32 CubeFaceCount = 6;
+
 constexpr D3D_FEATURE_LEVEL MinFeatureLevel = D3D_FEATURE_LEVEL_12_0;
 
 struct PAdapterFeatures
@@ -286,12 +288,13 @@ D3D12_RESOURCE_DESC1 MakeTextureDesc(const PTextureDesc& Desc)
     PE_ASSERT(Desc.Width > 0 && Desc.Height > 0 && Desc.MipCount > 0);
     PE_ASSERT(Desc.Format != PPixelFormat::Unknown);
     PE_ASSERT(!(bRenderTarget && bDepthStencil));
+    PE_ASSERT(!Desc.bCube || (Desc.Width == Desc.Height && !bRenderTarget && !bDepthStencil));
 
     D3D12_RESOURCE_DESC1 NativeDesc = {};
     NativeDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
     NativeDesc.Width = static_cast<uint64>(Desc.Width);
     NativeDesc.Height = static_cast<uint32>(Desc.Height);
-    NativeDesc.DepthOrArraySize = 1;
+    NativeDesc.DepthOrArraySize = Desc.bCube ? CubeFaceCount : 1;
     NativeDesc.MipLevels = static_cast<uint16>(Desc.MipCount);
     NativeDesc.Format = PD3D12Convert::ToResourceFormat(Desc.Format, Desc.Usage);
     NativeDesc.SampleDesc.Count = 1;
@@ -1110,20 +1113,41 @@ PTextureHandle PDevice::AddTexture(PComPtr<ID3D12Resource> Resource, const PText
     {
         D3D12_SHADER_RESOURCE_VIEW_DESC ViewDesc = {};
         ViewDesc.Format = PD3D12Convert::ToShaderResourceFormat(Desc.Format);
-        ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         ViewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        ViewDesc.Texture2D.MipLevels = static_cast<uint32>(Desc.MipCount);
+        if (Desc.bCube)
+        {
+            ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+            ViewDesc.TextureCube.MipLevels = static_cast<uint32>(Desc.MipCount);
+        }
+        else
+        {
+            ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            ViewDesc.Texture2D.MipLevels = static_cast<uint32>(Desc.MipCount);
+        }
         Texture.ShaderResourceIndex = ResourceHeap->Allocate();
         Device->CreateShaderResourceView(Native, &ViewDesc, ResourceHeap->GetCpuHandle(Texture.ShaderResourceIndex));
     }
     if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::UnorderedAccess))
     {
-        D3D12_UNORDERED_ACCESS_VIEW_DESC ViewDesc = {};
-        ViewDesc.Format = PD3D12Convert::ToFormat(Desc.Format);
-        ViewDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-        Texture.UnorderedAccessIndex = ResourceHeap->Allocate();
-        Device->CreateUnorderedAccessView(
-            Native, nullptr, &ViewDesc, ResourceHeap->GetCpuHandle(Texture.UnorderedAccessIndex));
+        for (int32 Mip = 0; Mip < Desc.MipCount; ++Mip)
+        {
+            D3D12_UNORDERED_ACCESS_VIEW_DESC ViewDesc = {};
+            ViewDesc.Format = PD3D12Convert::ToFormat(Desc.Format);
+            if (Desc.bCube)
+            {
+                ViewDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
+                ViewDesc.Texture2DArray.MipSlice = static_cast<uint32>(Mip);
+                ViewDesc.Texture2DArray.ArraySize = CubeFaceCount;
+            }
+            else
+            {
+                ViewDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+                ViewDesc.Texture2D.MipSlice = static_cast<uint32>(Mip);
+            }
+            const uint32 Index = ResourceHeap->Allocate();
+            Device->CreateUnorderedAccessView(Native, nullptr, &ViewDesc, ResourceHeap->GetCpuHandle(Index));
+            Texture.UnorderedAccessIndices.Add(Index);
+        }
     }
     if (PEnumFlags::HasAny(Desc.Usage, PTextureUsage::RenderTarget))
     {
@@ -1166,7 +1190,10 @@ void PDevice::DestroyTextureNow(PTextureHandle Handle)
 void PDevice::FreeDescriptors(const PTexture& Texture)
 {
     FreeDescriptor(*ResourceHeap, Texture.ShaderResourceIndex);
-    FreeDescriptor(*ResourceHeap, Texture.UnorderedAccessIndex);
+    for (const uint32 Index : Texture.UnorderedAccessIndices)
+    {
+        FreeDescriptor(*ResourceHeap, Index);
+    }
     FreeDescriptor(*RenderTargetHeap, Texture.RenderTargetIndex);
     FreeDescriptor(*RenderTargetHeap, Texture.RawRenderTargetIndex);
     FreeDescriptor(*DepthStencilHeap, Texture.DepthStencilIndex);

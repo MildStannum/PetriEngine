@@ -235,6 +235,7 @@ void PCommandList::UploadTexture(PTextureHandle Texture, int32 Mip, const void* 
     Transition(Texture, PTextureState::CopyDest);
     const PTexture& Target = Device.GetTexture(Texture);
     PE_ASSERT(Mip >= 0 && Mip < Target.Desc.MipCount);
+    PE_ASSERT(!Target.Desc.bCube);
 
     const uint32 Subresource = static_cast<uint32>(Mip);
     const D3D12_RESOURCE_DESC Desc = Target.GetNative()->GetDesc();

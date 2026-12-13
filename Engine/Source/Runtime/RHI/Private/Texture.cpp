@@ -1,5 +1,6 @@
 #include "RHI/Texture.h"
 
+#include "Core/Assert.h"
 #include "D3D12Common.h"
 #include "RHI/Device.h"
 
@@ -10,7 +11,6 @@ PTexture::PTexture(PComPtr<ID3D12Resource> InResource, const PTextureDesc& InDes
       Desc(InDesc),
       Name(InName),
       ShaderResourceIndex(PDevice::InvalidDescriptorIndex),
-      UnorderedAccessIndex(PDevice::InvalidDescriptorIndex),
       RenderTargetIndex(PDevice::InvalidDescriptorIndex),
       RawRenderTargetIndex(PDevice::InvalidDescriptorIndex),
       DepthStencilIndex(PDevice::InvalidDescriptorIndex)
@@ -37,9 +37,10 @@ uint32 PTexture::GetShaderResourceIndex() const
     return ShaderResourceIndex;
 }
 
-uint32 PTexture::GetUnorderedAccessIndex() const
+uint32 PTexture::GetUnorderedAccessIndex(int32 Mip) const
 {
-    return UnorderedAccessIndex;
+    PE_ASSERT(Mip >= 0 && Mip < Desc.MipCount);
+    return UnorderedAccessIndices.IsEmpty() ? PDevice::InvalidDescriptorIndex : UnorderedAccessIndices[Mip];
 }
 
 ID3D12Resource* PTexture::GetNative() const

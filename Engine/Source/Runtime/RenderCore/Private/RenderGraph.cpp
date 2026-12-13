@@ -80,15 +80,15 @@ uint32 PRenderGraphContext::GetIndex(PName Name) const
     return PDevice::InvalidDescriptorIndex;
 }
 
-uint32 PRenderGraphContext::GetWriteIndex(PName Name) const
+uint32 PRenderGraphContext::GetWriteIndex(PName Name, int32 Mip) const
 {
     PE_ASSERT(Pass.Type == PRenderGraphPassType::Compute);
     for (const PRenderGraphPass::PAccess& Write : Pass.Writes)
     {
-        if (Write.Name == Name && !Write.bInPlace)
+        if (Write.Name == Name)
         {
             const PTextureHandle Texture = Graph.Textures[Write.TextureIndex].Handle;
-            return Graph.Device.GetTexture(Texture).GetUnorderedAccessIndex();
+            return Graph.Device.GetTexture(Texture).GetUnorderedAccessIndex(Mip);
         }
     }
     PE_ASSERT(false);
