@@ -138,7 +138,7 @@ void PMaterialWindow::DrawButtons(PAssetManager& Manager, PMaterialAssetHandle H
     if (!bHasFile)
     {
         ImGui::SameLine();
-        ImGui::TextUnformatted("Made by code");
+        ImGui::TextUnformatted(Info ? "Made by code" : "The asset is missing");
     }
     ImGui::Separator();
 }

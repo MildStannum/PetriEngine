@@ -169,6 +169,7 @@ PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
         return {};
     }
     FailedMaterials.Remove(Guid);
+    ResolveTextures(Data.GetValue(), *Info);
     const PMaterialAssetHandle Handle = Materials.Add(
         {Guid, std::move(Data.GetValue().Surface), std::move(Data.GetValue().Values)});
     GuidToMaterial.Add(Guid, Handle);
@@ -431,15 +432,15 @@ PResult<PMaterialData> PAssetManager::ReadMaterial(const PAssetInfo& Info) const
     {
         return PError{Bytes.GetError()};
     }
-    PResult<PMaterialData> Data = PMaterialData::Deserialize(Bytes.GetValue());
-    if (Data.IsOk())
+    return PMaterialData::Deserialize(Bytes.GetValue());
+}
+
+void PAssetManager::ResolveTextures(PMaterialData& Data, const PAssetInfo& Owner) const
+{
+    for (PMaterialValue& Value : Data.Values)
     {
-        for (PMaterialValue& Value : Data.GetValue().Values)
-        {
-            ResolveOrWarn(Value.Texture, Info);
-        }
+        ResolveOrWarn(Value.Texture, Owner);
     }
-    return Data;
 }
 
 PResult<void> PAssetManager::ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info)
@@ -487,6 +488,7 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
         // The file is the one that SaveMaterial() wrote. Keep the changes since then.
         return {};
     }
+    ResolveTextures(Data.GetValue(), Info);
     Asset.Surface = std::move(Data.GetValue().Surface);
     Asset.Values = std::move(Data.GetValue().Values);
     ++Asset.Revision;

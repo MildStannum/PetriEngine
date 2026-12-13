@@ -116,7 +116,10 @@ private:
 
     PResult<PTextureData> ReadTexture(const PAssetInfo& Info) const;
     PResult<PMeshData> ReadMesh(const PAssetInfo& Info) const;
+
+    // The references are the ones of the file. Call ResolveTextures() before using them.
     PResult<PMaterialData> ReadMaterial(const PAssetInfo& Info) const;
+    void ResolveTextures(PMaterialData& Data, const PAssetInfo& Owner) const;
 
     PResult<void> ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info);
     PResult<void> ReloadMesh(PMeshAssetHandle Handle, const PAssetInfo& Info);
