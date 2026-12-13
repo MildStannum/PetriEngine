@@ -368,7 +368,6 @@ void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
 
 void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
-    Rendering.BuildRenderGraph(Engine, Graph);
     Graph.AddFullscreenPass("Background", BackgroundShader)
         .Write(PSceneResource::SceneColor)
         .Execute(
@@ -383,6 +382,9 @@ void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
             {
                 DrawTriangle(Engine, Context);
             });
+
+    // After the triangle, so that its depth keeps the meshes behind it out of the GBuffer.
+    Rendering.BuildRenderGraph(Engine, Graph);
 }
 
 void PSampleApplication::CreateMaterials(PEngine& Engine)
@@ -508,15 +510,15 @@ void PSampleApplication::LoadScene(PEngine& Engine)
     for (const PEntityHandle Root : Roots.GetValue())
     {
         const PString& Name = Scene.GetName(Root);
-        if (Name == TriangleName)
+        if (Name == TriangleName && !Triangle.IsValid())
         {
             Triangle = Root;
         }
-        else if (Name == TurningBoxName)
+        else if (Name == TurningBoxName && !TurningBox.IsValid())
         {
             TurningBox = Root;
         }
-        else if (Name == SlidingBoxName)
+        else if (Name == SlidingBoxName && !SlidingBox.IsValid())
         {
             SlidingBox = Root;
         }

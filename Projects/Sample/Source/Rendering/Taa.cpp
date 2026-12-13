@@ -13,6 +13,7 @@
 
 namespace
 {
+const PName PassName = "Taa";
 const PName OutputName = "TaaOutput";
 const PName HistoryName = "TaaHistory";
 
@@ -67,8 +68,11 @@ void PTaa::ShowUi()
 
 void PTaa::Update(PEngine& Engine)
 {
+    // Without the pass, the jitter would only shake the picture.
+    const bool bPassRuns = Engine.GetRenderGraphPool().IsPassEnabled(PassName) &&
+                           Engine.GetShaderLibrary().GetShader(Shader).HasBytecode();
     PVector2 Jitter = {0.0f, 0.0f};
-    if (bEnabled)
+    if (bEnabled && bPassRuns)
     {
         SampleIndex = SampleIndex % JitterSampleCount + 1;
         Jitter = {GetHalton(SampleIndex, 2) - 0.5f, GetHalton(SampleIndex, 3) - 0.5f};
@@ -95,7 +99,7 @@ void PTaa::AddPass(PRenderGraph& Graph)
     // Not SceneColor, because what is kept is the texture after the last pass, with the post process in it.
     Graph.CreateTexture(OutputName, Desc);
     Graph.KeepTexture(OutputName);
-    PRenderGraphPass& Pass = Graph.AddFullscreenPass("Taa", Shader);
+    PRenderGraphPass& Pass = Graph.AddFullscreenPass(PassName, Shader);
     Pass.Read(PSceneResource::SceneColor).Read(PSceneResource::SceneDepth);
     PGBuffer::DeclareVelocityRead(Pass);
     if (bHistory)
