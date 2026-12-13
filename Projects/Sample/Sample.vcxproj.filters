@@ -27,7 +27,16 @@
     <None Include="Shaders\Rendering\DepthOnly.hlsl">
       <Filter>Shaders</Filter>
     </None>
+    <None Include="Shaders\Rendering\GBuffer.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\GBufferData.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
     <None Include="Shaders\Rendering\SamplePassConstants.hlsl">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\Rendering\Taa.hlsl">
       <Filter>Shaders</Filter>
     </None>
     <None Include="Shaders\ShadingModels\SampleDefault.hlsl">
@@ -53,10 +62,16 @@
     <ClCompile Include="Source\Rendering\DepthPrepass.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Rendering\GBuffer.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Rendering\SampleRendering.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="Source\Rendering\ShadowMap.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Rendering\Taa.cpp">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="Source\SampleApplication.cpp">
@@ -67,6 +82,9 @@
     <ClInclude Include="Source\Rendering\DepthPrepass.h">
       <Filter>Source</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Rendering\GBuffer.h">
+      <Filter>Source</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Rendering\SamplePassConstants.h">
       <Filter>Source</Filter>
     </ClInclude>
@@ -74,6 +92,9 @@
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="Source\Rendering\ShadowMap.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Rendering\Taa.h">
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="Source\SampleApplication.h">

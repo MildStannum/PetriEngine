@@ -41,6 +41,8 @@ constexpr const char* BumpPath = "/Project/Content/Bump.png:Texture/Bump";
 constexpr PLogCategory LogSample{"LogSample"};
 
 constexpr const char* TriangleName = "Triangle";
+constexpr const char* TurningBoxName = "Turning Box";
+constexpr const char* SlidingBoxName = "Sliding Box";
 
 constexpr PGuid BoxMesh = {0x2c75e0a94b1d4f86, 0xb0e3476da8925c1f};
 constexpr PGuid PanelMesh = {0xe4701b9d3c5a4f82, 0x96ad08f35c71be24};
@@ -246,7 +248,7 @@ PMaterialAssetHandle CreateMaterial(PEngine& Engine, const PGuid& Guid, const ch
     return Engine.GetAssetManager().CreateMaterial(Info, Data);
 }
 
-void SpawnMesh(
+PEntityHandle SpawnMesh(
     PScene& Scene,
     const char* Name,
     const PVector3& Position,
@@ -261,6 +263,7 @@ void SpawnMesh(
     Transform.Scale = Scale;
     Scene.SetTransform(Entity, Transform);
     Scene.AddComponent<PMeshComponent>(Entity, Component);
+    return Entity;
 }
 
 void SpawnLights(PScene& Scene)
@@ -358,8 +361,9 @@ void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
     Engine.GetAssetManager().SetMaterialValue(MovingStripes, "Offset", &Offset, 1);
 
     FreeCamera.Update(Engine, Camera, DeltaSeconds);
+    MoveBoxes(Engine.GetScene(), DeltaSeconds);
     ShowUi(Engine);
-    Rendering.Update();
+    Rendering.Update(Engine);
 }
 
 void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
@@ -472,6 +476,23 @@ void PSampleApplication::LoadScene(PEngine& Engine)
             {BoxMesh, {{"Sides", Gray}, {"Caps", Gray}}},
             0.0f,
             {20.0f, 20.0f, 0.1f});
+
+        // MoveBoxes() moves them.
+        const PVector3 HalfSize = {0.5f, 0.5f, 0.5f};
+        TurningBox = SpawnMesh(
+            Scene,
+            TurningBoxName,
+            {-40.0f, 65.0f, -110.0f},
+            {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}},
+            0.0f,
+            HalfSize);
+        SlidingBox = SpawnMesh(
+            Scene,
+            SlidingBoxName,
+            {-60.0f, 0.0f, -50.0f},
+            {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}},
+            0.0f,
+            HalfSize);
         SpawnModels(Engine);
         SpawnLights(Scene);
         return;
@@ -486,10 +507,18 @@ void PSampleApplication::LoadScene(PEngine& Engine)
     }
     for (const PEntityHandle Root : Roots.GetValue())
     {
-        if (Scene.GetName(Root) == TriangleName)
+        const PString& Name = Scene.GetName(Root);
+        if (Name == TriangleName)
         {
             Triangle = Root;
-            break;
+        }
+        else if (Name == TurningBoxName)
+        {
+            TurningBox = Root;
+        }
+        else if (Name == SlidingBoxName)
+        {
+            SlidingBox = Root;
         }
     }
     if (!HasLights(Scene))
@@ -524,6 +553,29 @@ void PSampleApplication::SaveScene(PEngine& Engine)
     }
 }
 
+void PSampleApplication::MoveBoxes(PScene& Scene, float DeltaSeconds)
+{
+    constexpr float SlideDistance = 60.0f;
+
+    if (!bMoveBoxes)
+    {
+        return;
+    }
+    BoxSeconds += DeltaSeconds;
+    if (Scene.IsAlive(TurningBox))
+    {
+        PTransform Transform = Scene.GetTransform(TurningBox);
+        Transform.Rotation = PQuaternion::MakeFromAxisAngle({0.0f, 0.0f, 1.0f}, BoxSeconds);
+        Scene.SetTransform(TurningBox, Transform);
+    }
+    if (Scene.IsAlive(SlidingBox))
+    {
+        PTransform Transform = Scene.GetTransform(SlidingBox);
+        Transform.Translation.Y = SlideDistance * std::sin(BoxSeconds);
+        Scene.SetTransform(SlidingBox, Transform);
+    }
+}
+
 void PSampleApplication::ShowUi(PEngine& Engine)
 {
     ImGui::ShowDemoWindow();
@@ -542,6 +594,7 @@ void PSampleApplication::ShowUi(PEngine& Engine)
             SaveScene(Engine);
         }
         ImGui::EndDisabled();
+        ImGui::Checkbox("Move Boxes", &bMoveBoxes);
         ImGui::TextUnformatted("한글 글자가 보입니다.");
         ImGui::InputText("Input", Input, sizeof(Input));
         const ImVec2 Min = ImGui::GetCursorScreenPos();

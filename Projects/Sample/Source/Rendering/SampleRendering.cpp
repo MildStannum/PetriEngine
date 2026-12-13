@@ -14,25 +14,40 @@ void PSampleRendering::Initialize(PEngine& Engine)
 {
     Engine.GetRenderer().RegisterShadingModel("Default", "/Project/Shaders/ShadingModels/SampleDefault.hlsl");
     DepthPrepass.Initialize(Engine);
+    GBuffer.Initialize(Engine);
     ShadowMap.Initialize(Engine);
+    Taa.Initialize(Engine);
     ReplaceMeshPass(Engine, PFramePass::Opaque, false);
     ReplaceMeshPass(Engine, PFramePass::Translucent, true);
 }
 
-void PSampleRendering::Update()
+void PSampleRendering::Update(PEngine& Engine)
 {
     if (ImGui::Begin("Rendering", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
+        GBuffer.ShowUi();
+        ImGui::BeginDisabled(GBuffer.IsEnabled());
         DepthPrepass.ShowUi();
+        ImGui::EndDisabled();
         ImGui::Separator();
         ShadowMap.ShowUi();
+        ImGui::Separator();
+        Taa.ShowUi();
     }
     ImGui::End();
+    Taa.Update(Engine);
 }
 
 void PSampleRendering::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
-    DepthPrepass.AddPass(Engine, Graph);
+    if (GBuffer.IsEnabled())
+    {
+        GBuffer.AddPass(Engine, Graph);
+    }
+    else
+    {
+        DepthPrepass.AddPass(Engine, Graph);
+    }
     ShadowMap.AddPass(Engine, Graph);
 }
 

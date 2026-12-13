@@ -11,6 +11,7 @@
 #include "Scene/Entity.h"
 
 class PRenderGraphContext;
+class PScene;
 
 // Draws a textured triangle and boxes with materials in the scene, adds the features of PSampleRendering, and a post
 // process that darkens the edges of the screen.
@@ -25,6 +26,7 @@ private:
     void CreateMaterials(PEngine& Engine);
     void LoadScene(PEngine& Engine);
     void SaveScene(PEngine& Engine);
+    void MoveBoxes(PScene& Scene, float DeltaSeconds);
     void ShowUi(PEngine& Engine);
     void AddVignettePass(PEngine& Engine, PRenderGraph& Graph);
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
@@ -39,6 +41,12 @@ private:
 
     // Invalid if the scene file has no triangle.
     PEntityHandle Triangle;
+
+    // To see how the rendering features follow objects. Invalid if the scene file has none.
+    PEntityHandle TurningBox;
+    PEntityHandle SlidingBox;
+    float BoxSeconds = 0.0f;
+    bool bMoveBoxes = true;
 
     PSampleRendering Rendering;
     PShaderHandle BackgroundShader;

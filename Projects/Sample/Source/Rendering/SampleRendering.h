@@ -2,7 +2,9 @@
 
 #include "Core/Misc/Name.h"
 #include "Rendering/DepthPrepass.h"
+#include "Rendering/GBuffer.h"
 #include "Rendering/ShadowMap.h"
+#include "Rendering/Taa.h"
 
 class PEngine;
 class PRenderGraph;
@@ -12,7 +14,7 @@ class PSampleRendering
 {
 public:
     void Initialize(PEngine& Engine);
-    void Update();
+    void Update(PEngine& Engine);
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph);
 
 private:
@@ -20,5 +22,7 @@ private:
     void ReplaceMeshPass(PEngine& Engine, PName Name, bool bTranslucent);
 
     PDepthPrepass DepthPrepass;
+    PGBuffer GBuffer;
     PShadowMap ShadowMap;
+    PTaa Taa;
 };
