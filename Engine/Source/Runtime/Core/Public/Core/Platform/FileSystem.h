@@ -37,6 +37,9 @@ public:
     static bool IsDirectory(const PPath& Path);
     static PResult<PFileInfo> GetFileInfo(const PPath& Path);
 
+    // Path with the name of the file as it is on the disk, where the case can differ. Path if there is no file.
+    static PPath GetPathOnDisk(const PPath& Path);
+
     // The files with the extension, such as ".txt", in the directory and everything below it. Ignores the case of the
     // extension. In the order of their paths, and without what cannot be accessed.
     static PArray<PPath> FindFiles(const PPath& Directory, PStringView Extension);

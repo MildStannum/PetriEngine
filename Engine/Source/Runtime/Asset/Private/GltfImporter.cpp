@@ -30,17 +30,20 @@ namespace
 constexpr float CentimetersPerMeter = 100.0f;
 constexpr const char* MaterialsKey = PGeneratedMaterial::SettingsKey;
 
-// The images of the texture extensions cannot be read, but the rest of such a file can.
+// The images of the texture extensions cannot be read and the transforms are not applied, but the rest of such a file
+// can be read.
 constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization |
                                                      fastgltf::Extensions::KHR_materials_emissive_strength |
                                                      fastgltf::Extensions::KHR_materials_pbrSpecularGlossiness |
                                                      fastgltf::Extensions::KHR_texture_basisu |
+                                                     fastgltf::Extensions::KHR_texture_transform |
                                                      fastgltf::Extensions::EXT_texture_webp;
 constexpr const char* SupportedExtensionNames[] = {
     "KHR_mesh_quantization",
     "KHR_materials_emissive_strength",
     "KHR_materials_pbrSpecularGlossiness",
     "KHR_texture_basisu",
+    "KHR_texture_transform",
     "EXT_texture_webp",
 };
 
@@ -505,17 +508,24 @@ PArray<PString> MakeNames(const T& Items, const char* DefaultName)
     return Names;
 }
 
-// IndexNone if there is no texture or its image needs an extension.
+// IndexNone if there is no texture. An image that needs an extension only counts if the texture has no other.
 template <typename InfoType>
 int32 GetImageIndex(const fastgltf::Asset& Asset, const InfoType& Info)
 {
     // fastgltf checks the index of the texture only for the slots that are not from an extension.
-    if (!Info.has_value() || Info->textureIndex >= Asset.textures.size() ||
-        !Asset.textures[Info->textureIndex].imageIndex.has_value())
+    if (!Info.has_value() || Info->textureIndex >= Asset.textures.size())
     {
         return IndexNone;
     }
-    return static_cast<int32>(*Asset.textures[Info->textureIndex].imageIndex);
+    const fastgltf::Texture& Texture = Asset.textures[Info->textureIndex];
+    for (const auto& ImageIndex : {Texture.imageIndex, Texture.webpImageIndex, Texture.basisuImageIndex})
+    {
+        if (ImageIndex.has_value() && *ImageIndex < Asset.images.size())
+        {
+            return static_cast<int32>(*ImageIndex);
+        }
+    }
+    return IndexNone;
 }
 
 // Settings for the texture importer from the slots of the materials that use each image. Null for an unused image.
@@ -663,13 +673,23 @@ PArray<PImageSource> AddImages(const fastgltf::Asset& Asset, const PPath& Source
         const fastgltf::Image& Image = Asset.images[static_cast<size_t>(Index)];
         if (const auto* Source = std::get_if<fastgltf::sources::URI>(&Image.data))
         {
-            if (Source->uri->isLocalPath())
+            if (!Source->uri->isLocalPath())
             {
-                ImageSource.File = GetLocalFile(SourceFile, *Source->uri);
-                if (!Settings[Index].IsNull())
-                {
-                    Result.Suggestions.Add({ImageSource.File, std::move(Settings[Index])});
-                }
+                PE_LOG(
+                    LogAsset,
+                    Warning,
+                    "{}, image {}: Skipped, because {} is not a relative path",
+                    SourceFile,
+                    Names[Index],
+                    ToView(Source->uri->string()));
+                continue;
+            }
+
+            // The .pmeta and the references get the name.
+            ImageSource.File = PFileSystem::GetPathOnDisk(GetLocalFile(SourceFile, *Source->uri));
+            if (!Settings[Index].IsNull())
+            {
+                Result.Suggestions.Add({ImageSource.File, std::move(Settings[Index])});
             }
             continue;
         }
@@ -735,6 +755,17 @@ public:
 
     PGeneratedMaterial Build(const fastgltf::Material& Source)
     {
+        AddParameters(Source);
+        if (bTransformed)
+        {
+            PE_LOG(LogAsset, Warning, "{}: The transforms of its textures are not applied", LogName);
+        }
+        return std::move(Material);
+    }
+
+private:
+    void AddParameters(const fastgltf::Material& Source)
+    {
         Material.Data.Surface = "/Engine/Shaders/Surfaces/Standard.hlsl";
         if (Source.specularGlossiness)
         {
@@ -746,7 +777,7 @@ public:
             const auto& Diffuse = Source.specularGlossiness->diffuseFactor;
             AddValue("BaseColor", {Diffuse.x(), Diffuse.y(), Diffuse.z(), Diffuse.w()});
             AddTexture("BaseColorTexture", Source.specularGlossiness->diffuseTexture);
-            return std::move(Material);
+            return;
         }
 
         const auto& BaseColor = Source.pbrData.baseColorFactor;
@@ -763,10 +794,8 @@ public:
         AddTexture("NormalTexture", Source.normalTexture);
         AddTexture("OcclusionTexture", Source.occlusionTexture);
         AddTexture("EmissiveTexture", Source.emissiveTexture);
-        return std::move(Material);
     }
 
-private:
     void AddValue(const char* Name, std::initializer_list<float> Components)
     {
         PMaterialValue Value;
@@ -793,7 +822,15 @@ private:
         {
             return;
         }
-        if (Info->texCoordIndex != 0)
+        size_t TexCoordIndex = Info->texCoordIndex;
+        if (Info->transform)
+        {
+            const fastgltf::TextureTransform& Transform = *Info->transform;
+            TexCoordIndex = Transform.texCoordIndex.value_or(TexCoordIndex);
+            bTransformed |= Transform.rotation != 0.0f || Transform.uvOffset != fastgltf::math::nvec2(0.0f) ||
+                            Transform.uvScale != fastgltf::math::nvec2(1.0f);
+        }
+        if (TexCoordIndex != 0)
         {
             PE_LOG(
                 LogAsset,
@@ -801,7 +838,7 @@ private:
                 "{}: {} uses TEXCOORD_{}, but meshes only have TEXCOORD_0",
                 LogName,
                 Name,
-                Info->texCoordIndex);
+                TexCoordIndex);
         }
         Material.Textures.Add({Name, Image.ExtractedFile, Image.File});
     }
@@ -810,6 +847,7 @@ private:
     const PArray<PImageSource>& Images;
     const PString& LogName;
     PGeneratedMaterial Material;
+    bool bTransformed = false;
 };
 
 // Generates the materials of the slots that have none.

@@ -180,6 +180,19 @@ PResult<PFileInfo> PFileSystem::GetFileInfo(const PPath& Path)
     return Info;
 }
 
+PPath PFileSystem::GetPathOnDisk(const PPath& Path)
+{
+    // Wildcards are no valid paths, so they do not get to FindFirstFileW().
+    WIN32_FIND_DATAW Data = {};
+    const HANDLE Handle = Exists(Path) ? FindFirstFileW(Path.Storage.c_str(), &Data) : INVALID_HANDLE_VALUE;
+    if (Handle == INVALID_HANDLE_VALUE)
+    {
+        return Path;
+    }
+    FindClose(Handle);
+    return PPath::FromNative(Path.Storage.parent_path() / Data.cFileName);
+}
+
 PArray<PPath> PFileSystem::FindFiles(const PPath& Directory, PStringView Extension)
 {
     PArray<PPath> Files;
