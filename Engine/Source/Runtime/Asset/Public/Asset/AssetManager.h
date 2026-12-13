@@ -29,7 +29,8 @@ public:
     PAssetManager& operator=(const PAssetManager&) = delete;
 
     // Reads the cache and creates the GPU texture. Returns the same handle for an asset that is already loaded.
-    // Logs an error and returns an invalid handle if the asset is not a texture or has no usable cache.
+    // Logs an error and returns an invalid handle if the asset is not a texture or has no usable cache. Later calls do
+    // not log the error or read the cache again until the asset is registered or given to Reload().
     // Do not call it while a frame is recorded.
     PTextureAssetHandle LoadTexture(const PGuid& Guid);
 
@@ -73,6 +74,12 @@ private:
         PArray<uint32> Indices;
     };
 
+    // The assets that could not be loaded, and whether they were registered then.
+    using PFailedAssets = PMap<PGuid, bool>;
+
+    // False if the asset was registered after it failed.
+    bool HasFailed(const PFailedAssets& Failed, const PGuid& Guid) const;
+
     // Logs an error and returns nullptr if the asset is not registered or has another type.
     const PAssetInfo* FindInfo(const PGuid& Guid, PName Type) const;
 
@@ -97,7 +104,9 @@ private:
     PHandlePool<PTextureAsset> Textures;
     PMap<PGuid, PTextureAssetHandle> GuidToTexture;
     PArray<PPendingTexture> PendingTextures;
+    PFailedAssets FailedTextures;
     PHandlePool<PMeshAsset> Meshes;
     PMap<PGuid, PMeshAssetHandle> GuidToMesh;
     PArray<PPendingMesh> PendingMeshes;
+    PFailedAssets FailedMeshes;
 };

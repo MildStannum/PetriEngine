@@ -57,17 +57,25 @@ PTextureAssetHandle PAssetManager::LoadTexture(const PGuid& Guid)
         return Loaded;
     }
 
+    if (HasFailed(FailedTextures, Guid))
+    {
+        return {};
+    }
+
     const PAssetInfo* Info = FindInfo(Guid, PTextureData::TypeName);
     if (!Info)
     {
+        FailedTextures.Add(Guid, Registry.Find(Guid) != nullptr);
         return {};
     }
     PResult<PTextureData> Data = ReadTexture(*Info);
     if (!Data.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        FailedTextures.Add(Guid, true);
         return {};
     }
+    FailedTextures.Remove(Guid);
     return AddTexture(Guid, Info->VirtualPath, std::move(Data.GetValue()));
 }
 
@@ -91,17 +99,25 @@ PMeshAssetHandle PAssetManager::LoadMesh(const PGuid& Guid)
         return Loaded;
     }
 
+    if (HasFailed(FailedMeshes, Guid))
+    {
+        return {};
+    }
+
     const PAssetInfo* Info = FindInfo(Guid, PMeshData::TypeName);
     if (!Info)
     {
+        FailedMeshes.Add(Guid, Registry.Find(Guid) != nullptr);
         return {};
     }
     const PResult<PMeshData> Data = ReadMesh(*Info);
     if (!Data.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        FailedMeshes.Add(Guid, true);
         return {};
     }
+    FailedMeshes.Remove(Guid);
     return AddMesh(Guid, Info->VirtualPath, Data.GetValue());
 }
 
@@ -126,6 +142,8 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
     PE_ASSERT(!Device.IsInFrame());
     for (const PGuid& Guid : Assets)
     {
+        FailedTextures.Remove(Guid);
+        FailedMeshes.Remove(Guid);
         const PTextureAssetHandle Texture = FindTexture(Guid);
         const PMeshAssetHandle Mesh = FindMesh(Guid);
         if (!Texture.IsValid() && !Mesh.IsValid())
@@ -202,6 +220,12 @@ void PAssetManager::UploadPending(PCommandList& List)
     List.EndMarker();
     PendingTextures = PArray<PPendingTexture>();
     PendingMeshes = PArray<PPendingMesh>();
+}
+
+bool PAssetManager::HasFailed(const PFailedAssets& Failed, const PGuid& Guid) const
+{
+    const bool* bWasRegistered = Failed.Find(Guid);
+    return bWasRegistered && (*bWasRegistered || !Registry.Find(Guid));
 }
 
 const PAssetInfo* PAssetManager::FindInfo(const PGuid& Guid, PName Type) const
