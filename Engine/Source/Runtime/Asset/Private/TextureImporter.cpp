@@ -74,6 +74,11 @@ PArray<PString> PTextureImporter::GetExtensions() const
     return {".png", ".jpg", ".jpeg", TgaExtension, HdrExtension};
 }
 
+PName PTextureImporter::GetSingleAssetType() const
+{
+    return PTextureData::TypeName;
+}
+
 PJsonValue PTextureImporter::MakeDefaultSettings(const PPath& SourceFile) const
 {
     PJsonValue Settings = PJsonValue::MakeObject();

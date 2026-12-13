@@ -7,11 +7,14 @@
 #include "Core/CoreTypes.h"
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Guid.h"
+#include "Core/Misc/Name.h"
 #include "Core/Misc/Path.h"
 #include "Core/Result.h"
 
 struct PAssetInfo;
 struct PAssetMeta;
+struct PAssetReference;
+struct PGeneratedMaterial;
 struct PImportRecord;
 struct PPreparedSource;
 
@@ -65,8 +68,8 @@ public:
     PImportChanges Commit(PPreparedImports& Prepared);
 
     // PrepareDirectory() and Commit(), but commits each source before it prepares the next one, so that a long import
-    // can be interrupted. Also imports the files that were extracted. Call it before PAssetRegistry::ScanDirectory().
-    // Returns the number of source files that were imported.
+    // can be interrupted. Also imports the files that were extracted or generated, and once more the sources that got
+    // default materials. Call it before PAssetRegistry::ScanDirectory(). Returns the number of imports.
     int32 ImportDirectory(const PPath& Directory);
 
     // The cache file of an asset. Fails if the source was not imported or the file is damaged. A damaged file is
@@ -114,14 +117,26 @@ private:
     void
     CommitSource(const PPath& Directory, PPreparedSource& Source, PCacheUsage& Usage, PImportChanges& Changes) const;
 
-    // Writes what is new of a source that was imported, except the cache files.
+    // Writes the generated materials, the .pmeta and the record of a source that was imported.
     PResult<void> SaveSource(const PPath& Directory, PPreparedSource& Source) const;
 
     // Whether the file is a source in the directory without a .pmeta, or would be one if it existed.
     bool CanSuggest(const PPath& Directory, const PPath& File) const;
 
-    // Does nothing if the file cannot have suggested settings.
+    // Whether the settings suggested for the file wait until it exists.
+    bool IsAwaited(const PPath& Directory, const PPath& File) const;
+
+    // If the file has a .pmeta, only warns about the settings that differ. Does nothing if it cannot have one.
     void SaveSuggestion(const PPath& Directory, const PSettingsSuggestion& Suggestion) const;
+
+    // Writes the file of the material if there is none, and gives the slot in Meta the material. Returns false and logs
+    // a warning if it cannot, or if a texture is awaited.
+    bool
+    SaveMaterial(const PPath& Directory, const PPath& SourceFile, PGeneratedMaterial& Material, PAssetMeta& Meta) const;
+
+    // For the only asset of a file in the directory. Adds the asset to the .pmeta if the file was not imported yet, so
+    // that the import gives it the same GUID. The file does not have to exist.
+    PResult<PAssetReference> MakeReference(const PPath& Directory, const PPath& File, PName Type) const;
 
     // Returns nullptr if no importer reads the file.
     const PAssetImporter* FindImporter(const PPath& File) const;

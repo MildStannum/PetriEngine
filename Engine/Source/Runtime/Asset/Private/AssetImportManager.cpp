@@ -3,6 +3,7 @@
 #include "Asset/AssetLog.h"
 #include "Asset/AssetMeta.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/TextureData.h"
 #include "AssetCacheFile.h"
 #include "Core/Assert.h"
 #include "Core/Misc/Hash.h"
@@ -198,7 +199,8 @@ struct PImportRecord
     PArray<PImportedFile> Files;
     PArray<PCachedAsset> Assets;
 
-    // The virtual paths of the files that did not exist when settings were suggested for them.
+    // The virtual paths of the files that did not exist when settings were suggested for them. The materials that use
+    // them were not generated.
     PArray<PString> AwaitedFiles;
 
     const PCachedAsset* Find(const PGuid& Guid) const
@@ -337,6 +339,9 @@ struct PPreparedSource
     // To write next to the source.
     PArray<PNewFile> NewFiles;
     PArray<PSettingsSuggestion> Suggestions;
+
+    // Each texture has its file.
+    PArray<PGeneratedMaterial> Materials;
 };
 
 PPreparedImports::PPreparedImports() = default;
@@ -372,6 +377,14 @@ bool IsNumberedName(PStringView Name, PStringView BaseName)
     return true;
 }
 
+PString ToText(const PJsonValue& Value)
+{
+    const PString Text = PJson::Write(Value);
+
+    // Without the line break at the end.
+    return PString(PStringView(Text).LeftChop(1));
+}
+
 bool HasBytes(const PPath& File, const PArray<uint8>& Bytes)
 {
     if (GetInfoIfExists(File).Size != static_cast<uint64>(Bytes.Num()))
@@ -380,6 +393,55 @@ bool HasBytes(const PPath& File, const PArray<uint8>& Bytes)
     }
     const PResult<PArray<uint8>> Read = PFileSystem::ReadBytes(File);
     return Read.IsOk() && Read.GetValue() == Bytes;
+}
+
+bool IsInDirectory(const PPath& Directory, const PPath& File)
+{
+    return PStringView(File.ToString()).StartsWith(Directory.ToString() + "/");
+}
+
+PResult<void> WriteNewFiles(const PArray<PNewFile>& Files)
+{
+    for (const PNewFile& File : Files)
+    {
+        const PResult<void> Written = PFileSystem::WriteBytesAtomic(
+            File.Path, File.Bytes.GetData(), static_cast<uint64>(File.Bytes.Num()), false);
+        if (!Written.IsOk())
+        {
+            return Written;
+        }
+        PE_LOG(LogAsset, Info, "Extracted {}", File.Path);
+    }
+    return {};
+}
+
+// Warns about the settings in the .pmeta that are not the suggested ones.
+void ReportDifferences(const PAssetImporter& Importer, const PSettingsSuggestion& Suggestion)
+{
+    PResult<PAssetMeta> Meta = PAssetMeta::Load(PAssetMeta::GetMetaFile(Suggestion.File));
+    if (!Meta.IsOk())
+    {
+        // The import of the file logs the error.
+        return;
+    }
+    PJsonValue& Settings = Meta.GetValue().Settings;
+    AddMissingSettings(Settings, Importer.MakeDefaultSettings(Suggestion.File));
+    for (const PJsonMember& Suggested : Suggestion.Settings.GetMembers())
+    {
+        const PString Current = ToText(Settings[Suggested.Key]);
+        const PString Expected = ToText(Suggested.Value);
+        if (!(Current == Expected))
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}: \"{}\" is {}, but the materials that use the file need {}",
+                Suggestion.File,
+                Suggested.Key,
+                Current,
+                Expected);
+        }
+    }
 }
 
 // Finds a name for the files that importers extract from one source.
@@ -528,6 +590,14 @@ int32 PAssetImportManager::ImportDirectory(const PPath& Directory)
             {
                 PPreparedSource& PreparedSource = Prepared.Sources.Emplace(
                     PrepareSource(*Source.Importer, Source.Path));
+                if (!PreparedSource.Materials.IsEmpty())
+                {
+                    // The default materials of its meshes are in the settings only after the commit. The cache files of
+                    // this import are old after the next one.
+                    PCacheUsage OldUsage;
+                    CommitSource(Directory, PreparedSource, OldUsage, Changes);
+                    PreparedSource = PrepareSource(*Source.Importer, Source.Path);
+                }
                 CommitSource(Directory, PreparedSource, Usage, Changes);
             }
         }
@@ -674,12 +744,11 @@ bool PAssetImportManager::IsUpToDate(const PAssetImporter& Importer, PPreparedSo
         Source.bOldRecordChanged = true;
     }
 
-    // Importing again suggests the settings.
+    // Importing again suggests the settings and generates the materials.
     for (const PString& Awaited : Record.AwaitedFiles)
     {
         const PResult<PPath> File = PPaths::ToRealPath(Awaited);
-        if (File.IsOk() && PFileSystem::Exists(File.GetValue()) &&
-            !PFileSystem::Exists(PAssetMeta::GetMetaFile(File.GetValue())))
+        if (File.IsOk() && PFileSystem::Exists(File.GetValue()))
         {
             return false;
         }
@@ -770,12 +839,25 @@ PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importe
     }
 
     PExtractedFilePlacer Placer(Source.File.GetParent(), Source.NewFiles);
+    PArray<PPath> PlacedFiles;
     for (PExtractedFile& Extracted : Result.GetValue().ExtractedFiles)
     {
         const PPath File = Placer.Place(Extracted);
         if (!Extracted.SuggestedSettings.IsNull())
         {
             Source.Suggestions.Add({File, std::move(Extracted.SuggestedSettings)});
+        }
+        PlacedFiles.Add(File);
+    }
+    Source.Materials = std::move(Result.GetValue().Materials);
+    for (PGeneratedMaterial& Material : Source.Materials)
+    {
+        for (PGeneratedTexture& Texture : Material.Textures)
+        {
+            if (Texture.ExtractedFile != IndexNone)
+            {
+                Texture.File = PlacedFiles[Texture.ExtractedFile];
+            }
         }
     }
     Source.Suggestions.Append(Result.GetValue().Suggestions);
@@ -804,12 +886,16 @@ void PAssetImportManager::CommitSource(
     }
     if (Source.bImported)
     {
-        const PResult<void> Saved = SaveSource(Directory, Source);
+        PResult<void> Saved = WriteNewFiles(Source.NewFiles);
 
         // Also after a failure, because the next import of the files that were written would use the default settings.
         for (const PSettingsSuggestion& Suggestion : Source.Suggestions)
         {
             SaveSuggestion(Directory, Suggestion);
+        }
+        if (Saved.IsOk())
+        {
+            Saved = SaveSource(Directory, Source);
         }
         if (!Saved.IsOk())
         {
@@ -864,15 +950,10 @@ void PAssetImportManager::CommitSource(
 
 PResult<void> PAssetImportManager::SaveSource(const PPath& Directory, PPreparedSource& Source) const
 {
-    for (const PNewFile& File : Source.NewFiles)
+    for (PGeneratedMaterial& Material : Source.Materials)
     {
-        const PResult<void> Written = PFileSystem::WriteBytesAtomic(
-            File.Path, File.Bytes.GetData(), static_cast<uint64>(File.Bytes.Num()), false);
-        if (!Written.IsOk())
-        {
-            return Written;
-        }
-        PE_LOG(LogAsset, Info, "Extracted {}", File.Path);
+        // The settings are not the ones of this import any more, so the next check imports the source again.
+        Source.bMetaChanged |= SaveMaterial(Directory, Source.File, Material, Source.Meta);
     }
     if (Source.bMetaChanged)
     {
@@ -884,7 +965,7 @@ PResult<void> PAssetImportManager::SaveSource(const PPath& Directory, PPreparedS
     }
     for (const PSettingsSuggestion& Suggestion : Source.Suggestions)
     {
-        if (CanSuggest(Directory, Suggestion.File) && !PFileSystem::Exists(Suggestion.File))
+        if (IsAwaited(Directory, Suggestion.File))
         {
             const PResult<PString> VirtualPath = PPaths::ToVirtualPath(Suggestion.File);
             if (VirtualPath.IsOk())
@@ -898,14 +979,24 @@ PResult<void> PAssetImportManager::SaveSource(const PPath& Directory, PPreparedS
 
 bool PAssetImportManager::CanSuggest(const PPath& Directory, const PPath& File) const
 {
-    return FindImporter(File) && PStringView(File.ToString()).StartsWith(Directory.ToString() + "/") &&
-           !PFileSystem::Exists(PAssetMeta::GetMetaFile(File));
+    return FindImporter(File) && IsInDirectory(Directory, File) && !PFileSystem::Exists(PAssetMeta::GetMetaFile(File));
+}
+
+bool PAssetImportManager::IsAwaited(const PPath& Directory, const PPath& File) const
+{
+    return CanSuggest(Directory, File) && !PFileSystem::Exists(File);
 }
 
 void PAssetImportManager::SaveSuggestion(const PPath& Directory, const PSettingsSuggestion& Suggestion) const
 {
+    const PAssetImporter* Importer = FindImporter(Suggestion.File);
+    if (!Importer || !IsInDirectory(Directory, Suggestion.File))
+    {
+        return;
+    }
     if (!CanSuggest(Directory, Suggestion.File))
     {
+        ReportDifferences(*Importer, Suggestion);
         return;
     }
     if (!PFileSystem::Exists(Suggestion.File))
@@ -915,7 +1006,6 @@ void PAssetImportManager::SaveSuggestion(const PPath& Directory, const PSettings
         return;
     }
 
-    const PAssetImporter* Importer = FindImporter(Suggestion.File);
     PAssetMeta Meta;
     Meta.Importer = Importer->GetName();
     Meta.Settings = Suggestion.Settings;
@@ -925,6 +1015,114 @@ void PAssetImportManager::SaveSuggestion(const PPath& Directory, const PSettings
     {
         PE_LOG(LogAsset, Warning, "{}", Saved.GetError());
     }
+}
+
+bool PAssetImportManager::SaveMaterial(
+    const PPath& Directory, const PPath& SourceFile, PGeneratedMaterial& Material, PAssetMeta& Meta) const
+{
+    const PPath File = SourceFile.GetParent() / PPath(Material.BaseName + PMaterialData::FileExtension);
+    if (!FindImporter(File))
+    {
+        return false;
+    }
+    for (const PGeneratedTexture& Texture : Material.Textures)
+    {
+        if (IsAwaited(Directory, Texture.File))
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}: The material {} is not generated until {} exists",
+                SourceFile,
+                Material.Slot,
+                Texture.File);
+            return false;
+        }
+    }
+
+    if (!PFileSystem::Exists(File))
+    {
+        for (const PGeneratedTexture& Texture : Material.Textures)
+        {
+            PResult<PAssetReference> Reference = MakeReference(Directory, Texture.File, PTextureData::TypeName);
+            if (!Reference.IsOk())
+            {
+                PE_LOG(LogAsset, Warning, "{}: Left out {}: {}", File, Texture.Name, Reference.GetError());
+                continue;
+            }
+            Material.Data.Values.Add({Texture.Name, {}, std::move(Reference.GetValue())});
+        }
+        const PString Text = PJson::Write(Material.Data.ToJson());
+        const PResult<void> Written = PFileSystem::WriteBytesAtomic(
+            File, Text.CStr(), static_cast<uint64>(Text.Length()), false);
+        if (!Written.IsOk())
+        {
+            PE_LOG(LogAsset, Warning, "{}", Written.GetError());
+            return false;
+        }
+        PE_LOG(LogAsset, Info, "Generated {}", File);
+    }
+
+    const PResult<PAssetReference> Reference = MakeReference(Directory, File, PMaterialData::TypeName);
+    if (!Reference.IsOk())
+    {
+        PE_LOG(
+            LogAsset, Warning, "{}: The slot {} has no material: {}", SourceFile, Material.Slot, Reference.GetError());
+        return false;
+    }
+    PJsonValue Materials = Meta.Settings[PGeneratedMaterial::SettingsKey];
+    Materials.Set(Material.Slot, Reference.GetValue().ToJson());
+    Meta.Settings.Set(PGeneratedMaterial::SettingsKey, std::move(Materials));
+    return true;
+}
+
+PResult<PAssetReference> PAssetImportManager::MakeReference(const PPath& Directory, const PPath& File, PName Type) const
+{
+    const PAssetImporter* Importer = FindImporter(File);
+    if (!Importer || !(Importer->GetSingleAssetType() == Type) || !IsInDirectory(Directory, File))
+    {
+        return PError{PString::Format("{} cannot be imported as a {}", File, Type)};
+    }
+    const PResult<PString> SourcePath = PPaths::ToVirtualPath(File);
+    if (!SourcePath.IsOk())
+    {
+        return PError{SourcePath.GetError()};
+    }
+
+    PAssetMeta Meta;
+    const PPath MetaFile = PAssetMeta::GetMetaFile(File);
+    if (PFileSystem::Exists(MetaFile))
+    {
+        PResult<PAssetMeta> Loaded = PAssetMeta::Load(MetaFile);
+        if (!Loaded.IsOk())
+        {
+            return PError{Loaded.GetError()};
+        }
+        Meta = std::move(Loaded.GetValue());
+    }
+    else
+    {
+        Meta.Importer = Importer->GetName();
+        Meta.Settings = Importer->MakeDefaultSettings(File);
+    }
+
+    const PString Name = File.GetStem();
+    const PString VirtualPath = PAssetRegistry::MakeVirtualPath(SourcePath.GetValue(), Type, Name);
+    for (const PAssetMetaEntry& Entry : Meta.Assets)
+    {
+        // It has another name if the file was renamed since the last import.
+        if (Entry.Type == Type && !Entry.bMissing)
+        {
+            return PAssetReference{Entry.Guid, VirtualPath};
+        }
+    }
+    const PGuid Guid = Meta.FindOrAdd(Type, Name).Guid;
+    const PResult<void> Saved = Meta.Save(MetaFile);
+    if (!Saved.IsOk())
+    {
+        return PError{Saved.GetError()};
+    }
+    return PAssetReference{Guid, VirtualPath};
 }
 
 const PAssetImporter* PAssetImportManager::FindImporter(const PPath& File) const

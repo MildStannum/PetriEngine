@@ -4,11 +4,12 @@
 
 // Makes a mesh asset from each mesh of a .gltf or a .glb, and a model asset from the nodes of its default scene.
 // "Materials" in the settings gives the slots of the meshes their default materials, by the name of the slot.
-// Extracts the images inside the file, and suggests the usage of the images that the materials use.
+// Extracts the images inside the file, and suggests the usage of the images that the materials use. Generates a
+// material for each slot that is not in "Materials".
 class PGltfImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 6;
+    static constexpr int32 Version = 7;
 
     PName GetName() const override;
     int32 GetVersion() const override;

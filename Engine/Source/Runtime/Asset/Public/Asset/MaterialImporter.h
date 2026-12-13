@@ -9,11 +9,9 @@ class PMaterialImporter : public PAssetImporter
 public:
     static constexpr int32 Version = 1;
 
-    // Of the .pmaterial.
-    static constexpr int32 FileVersion = 1;
-
     PName GetName() const override;
     int32 GetVersion() const override;
     PArray<PString> GetExtensions() const override;
+    PName GetSingleAssetType() const override;
     PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const override;
 };

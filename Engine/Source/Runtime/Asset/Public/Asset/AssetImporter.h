@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Asset/MaterialData.h"
 #include "Core/Containers/Array.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
@@ -51,6 +52,31 @@ struct PSettingsSuggestion
     PJsonValue Settings;
 };
 
+// A texture parameter of a generated material. The manager finds the GUID of the texture.
+struct PGeneratedTexture
+{
+    PString Name;
+
+    // Into PImportResult::ExtractedFiles. IndexNone if File is the image.
+    int32 ExtractedFile = IndexNone;
+    PPath File;
+};
+
+// A material file the importer wants next to the source. If a file has the name, it is used as it is.
+struct PGeneratedMaterial
+{
+    // The object in the settings that gives each slot a material. The manager adds the slot.
+    static constexpr const char* SettingsKey = "Materials";
+    PString Slot;
+
+    // Without the extension.
+    PString BaseName;
+
+    // Without the textures.
+    PMaterialData Data;
+    PArray<PGeneratedTexture> Textures;
+};
+
 struct PImportResult
 {
     PArray<PImportedAsset> Assets;
@@ -60,6 +86,7 @@ struct PImportResult
 
     PArray<PExtractedFile> ExtractedFiles;
     PArray<PSettingsSuggestion> Suggestions;
+    PArray<PGeneratedMaterial> Materials;
 
     // What was made, for the log. Empty shows the number of assets.
     PString Summary;
@@ -87,7 +114,14 @@ public:
         return PJsonValue::MakeObject();
     }
 
-    // Whether Import() can extract files or suggest settings. Such sources are imported before the others.
+    // For an importer that makes one asset of each source, with the name of the file. None for the others.
+    virtual PName GetSingleAssetType() const
+    {
+        return PName();
+    }
+
+    // Whether Import() can extract files, suggest settings or generate materials. Such sources are imported before the
+    // others.
     virtual bool AffectsOtherSources() const
     {
         return false;

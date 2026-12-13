@@ -26,6 +26,105 @@ bool ReadValues(PBinaryReader& Reader, PArray<PMaterialValue>& OutValues)
     }
     return true;
 }
+
+PResult<PMaterialValue> ReadJsonValue(const PJsonMember& Member)
+{
+    const PJsonValue& Json = Member.Value;
+    PMaterialValue Value;
+    Value.Name = Member.Key;
+    if (Json.IsNumber())
+    {
+        Value.Components.Add(Json.GetNumber());
+        return Value;
+    }
+    if (Json.IsObject())
+    {
+        PResult<PAssetReference> Texture = PAssetReference::FromJson(Json);
+        if (!Texture.IsOk())
+        {
+            return PError{PString::Format("\"{}\": \"Guid\" must be the GUID of a texture", Member.Key)};
+        }
+        Value.Texture = std::move(Texture.GetValue());
+        return Value;
+    }
+
+    bool bValid = Json.IsArray() && Json.Num() > 0;
+    for (int32 Index = 0; bValid && Index < Json.Num(); ++Index)
+    {
+        bValid = Json[Index].IsNumber();
+        Value.Components.Add(Json[Index].GetNumber());
+    }
+    if (!bValid)
+    {
+        return PError{PString::Format("\"{}\" must be a number, an array of numbers or a texture", Member.Key)};
+    }
+    return Value;
+}
+}
+
+PJsonValue PMaterialData::ToJson() const
+{
+    PJsonValue JsonValues = PJsonValue::MakeObject();
+    for (const PMaterialValue& Value : Values)
+    {
+        if (Value.Components.IsEmpty())
+        {
+            JsonValues.Set(Value.Name, Value.Texture.ToJson());
+            continue;
+        }
+        if (Value.Components.Num() == 1)
+        {
+            JsonValues.Set(Value.Name, Value.Components[0]);
+            continue;
+        }
+        PJsonValue Components = PJsonValue::MakeArray();
+        for (const double Component : Value.Components)
+        {
+            Components.Add(Component);
+        }
+        JsonValues.Set(Value.Name, std::move(Components));
+    }
+
+    PJsonValue Json = PJsonValue::MakeObject();
+    Json.Set("Type", PStringView(TypeName.ToString()));
+    Json.Set("Version", FileVersion);
+    Json.Set("Surface", PStringView(Surface));
+    Json.Set("Values", std::move(JsonValues));
+    return Json;
+}
+
+PResult<PMaterialData> PMaterialData::FromJson(const PJsonValue& Json)
+{
+    if (!(Json["Type"].GetString() == TypeName.ToString()))
+    {
+        return PError{PString::Format("\"Type\" must be \"{}\"", TypeName)};
+    }
+    if (Json["Version"].GetNumber() != FileVersion)
+    {
+        return PError{PString::Format("\"Version\" must be {}", FileVersion)};
+    }
+
+    PMaterialData Material;
+    Material.Surface = Json["Surface"].GetString();
+    if (Material.Surface.IsEmpty())
+    {
+        return PError{"\"Surface\" must be the virtual path of a surface shader"};
+    }
+    const PJsonValue& Values = Json["Values"];
+    if (!Values.IsObject())
+    {
+        return PError{"\"Values\" must be an object"};
+    }
+    for (const PJsonMember& Member : Values.GetMembers())
+    {
+        PResult<PMaterialValue> Value = ReadJsonValue(Member);
+        if (!Value.IsOk())
+        {
+            return PError{Value.GetError()};
+        }
+        Material.Values.Add(std::move(Value.GetValue()));
+    }
+    return Material;
 }
 
 PArray<uint8> PMaterialData::Serialize() const

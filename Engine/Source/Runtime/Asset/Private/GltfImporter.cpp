@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <initializer_list>
 #include <span>
 #include <utility>
 #include <variant>
@@ -27,15 +28,17 @@
 namespace
 {
 constexpr float CentimetersPerMeter = 100.0f;
-constexpr const char* MaterialsKey = "Materials";
+constexpr const char* MaterialsKey = PGeneratedMaterial::SettingsKey;
 
 // The images of the texture extensions cannot be read, but the rest of such a file can.
 constexpr fastgltf::Extensions SupportedExtensions = fastgltf::Extensions::KHR_mesh_quantization |
+                                                     fastgltf::Extensions::KHR_materials_emissive_strength |
                                                      fastgltf::Extensions::KHR_materials_pbrSpecularGlossiness |
                                                      fastgltf::Extensions::KHR_texture_basisu |
                                                      fastgltf::Extensions::EXT_texture_webp;
 constexpr const char* SupportedExtensionNames[] = {
     "KHR_mesh_quantization",
+    "KHR_materials_emissive_strength",
     "KHR_materials_pbrSpecularGlossiness",
     "KHR_texture_basisu",
     "EXT_texture_webp",
@@ -176,6 +179,13 @@ FindAttribute(const fastgltf::Asset& Asset, const fastgltf::Primitive& Primitive
 {
     const auto Found = Primitive.findAttribute(Name);
     return Found != Primitive.attributes.end() ? &Asset.accessors[Found->accessorIndex] : nullptr;
+}
+
+// The slot of the primitives with the material.
+PString GetMaterialName(const fastgltf::Asset& Asset, size_t Index)
+{
+    const auto& Name = Asset.materials[Index].name;
+    return Name.empty() ? PString::Format("Material_{}", Index) : PString(ToView(Name));
 }
 
 class PMeshBuilder
@@ -462,9 +472,7 @@ private:
         {
             return "Default";
         }
-        const size_t Index = *Primitive.materialIndex;
-        const auto& Name = Asset.materials[Index].name;
-        return Name.empty() ? PString::Format("Material_{}", Index) : PString(ToView(Name));
+        return GetMaterialName(Asset, *Primitive.materialIndex);
     }
 
     const fastgltf::Asset& Asset;
@@ -497,6 +505,19 @@ PArray<PString> MakeNames(const T& Items, const char* DefaultName)
     return Names;
 }
 
+// IndexNone if there is no texture or its image needs an extension.
+template <typename InfoType>
+int32 GetImageIndex(const fastgltf::Asset& Asset, const InfoType& Info)
+{
+    // fastgltf checks the index of the texture only for the slots that are not from an extension.
+    if (!Info.has_value() || Info->textureIndex >= Asset.textures.size() ||
+        !Asset.textures[Info->textureIndex].imageIndex.has_value())
+    {
+        return IndexNone;
+    }
+    return static_cast<int32>(*Asset.textures[Info->textureIndex].imageIndex);
+}
+
 // Settings for the texture importer from the slots of the materials that use each image. Null for an unused image.
 PArray<PJsonValue>
 MakeImageSettings(const fastgltf::Asset& Asset, const PPath& SourceFile, const PArray<PString>& ImageNames)
@@ -511,13 +532,12 @@ MakeImageSettings(const fastgltf::Asset& Asset, const PPath& SourceFile, const P
     Usages.SetNum(ImageNames.Num());
     const auto AddUsage = [&Asset, &Usages](const auto& Info, PTextureContent Content)
     {
-        // fastgltf checks the index of the texture only for the slots that are not from an extension.
-        if (!Info.has_value() || Info->textureIndex >= Asset.textures.size() ||
-            !Asset.textures[Info->textureIndex].imageIndex.has_value())
+        const int32 ImageIndex = GetImageIndex(Asset, Info);
+        if (ImageIndex == IndexNone)
         {
             return;
         }
-        PUsage& Usage = Usages[static_cast<int32>(*Asset.textures[Info->textureIndex].imageIndex)];
+        PUsage& Usage = Usages[ImageIndex];
         if (!Usage.bUsed)
         {
             Usage.Content = Content;
@@ -622,19 +642,34 @@ PString MakeFileName(PStringView ImageName)
     return Name;
 }
 
+// Where the importer finds an image. Neither is set for an image that cannot be read.
+struct PImageSource
+{
+    // Into PImportResult::ExtractedFiles.
+    int32 ExtractedFile = IndexNone;
+    PPath File;
+};
+
 // Extracts the images inside the file. Skips the types that cannot be read, with a warning.
-void AddImages(const fastgltf::Asset& Asset, const PPath& SourceFile, PImportResult& Result)
+// Returns one source for each image.
+PArray<PImageSource> AddImages(const fastgltf::Asset& Asset, const PPath& SourceFile, PImportResult& Result)
 {
     const PArray<PString> Names = MakeNames(Asset.images, "Image");
     PArray<PJsonValue> Settings = MakeImageSettings(Asset, SourceFile, Names);
+    PArray<PImageSource> Sources;
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
+        PImageSource& ImageSource = Sources.Emplace();
         const fastgltf::Image& Image = Asset.images[static_cast<size_t>(Index)];
         if (const auto* Source = std::get_if<fastgltf::sources::URI>(&Image.data))
         {
-            if (Source->uri->isLocalPath() && !Settings[Index].IsNull())
+            if (Source->uri->isLocalPath())
             {
-                Result.Suggestions.Add({GetLocalFile(SourceFile, *Source->uri), std::move(Settings[Index])});
+                ImageSource.File = GetLocalFile(SourceFile, *Source->uri);
+                if (!Settings[Index].IsNull())
+                {
+                    Result.Suggestions.Add({ImageSource.File, std::move(Settings[Index])});
+                }
             }
             continue;
         }
@@ -655,7 +690,157 @@ void AddImages(const fastgltf::Asset& Asset, const PPath& SourceFile, PImportRes
         File.Bytes.SetNum(static_cast<int32>(Bytes.size()));
         std::memcpy(File.Bytes.GetData(), Bytes.data(), Bytes.size());
         File.SuggestedSettings = std::move(Settings[Index]);
-        Result.ExtractedFiles.Add(std::move(File));
+        ImageSource.ExtractedFile = Result.ExtractedFiles.Add(std::move(File));
+    }
+    return Sources;
+}
+
+// The names of the files of the materials, without the extension. Each name appears once, whatever its case.
+PArray<PString> MakeMaterialFileNames(const fastgltf::Asset& Asset, const PPath& SourceFile)
+{
+    PArray<PString> Names;
+    const auto IsTaken = [&Names](const PString& Name)
+    {
+        for (const PString& Other : Names)
+        {
+            if (PStringView(Name).EqualsIgnoreCase(Other))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (size_t Index = 0; Index < Asset.materials.size(); ++Index)
+    {
+        PString Name = SourceFile.GetStem() + "_" + MakeFileName(GetMaterialName(Asset, Index));
+        while (IsTaken(Name))
+        {
+            Name += PString::Format("_{}", Index);
+        }
+        Names.Add(std::move(Name));
+    }
+    return Names;
+}
+
+// Copies one material of a glTF to the standard surface.
+class PMaterialBuilder
+{
+public:
+    PMaterialBuilder(const fastgltf::Asset& InAsset, const PArray<PImageSource>& InImages, const PString& InLogName)
+        : Asset(InAsset),
+          Images(InImages),
+          LogName(InLogName)
+    {
+    }
+
+    PGeneratedMaterial Build(const fastgltf::Material& Source)
+    {
+        Material.Data.Surface = "/Engine/Shaders/Surfaces/Standard.hlsl";
+        if (Source.specularGlossiness)
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}: Only the diffuse color is used, because it is a specular-glossiness material",
+                LogName);
+            const auto& Diffuse = Source.specularGlossiness->diffuseFactor;
+            AddValue("BaseColor", {Diffuse.x(), Diffuse.y(), Diffuse.z(), Diffuse.w()});
+            AddTexture("BaseColorTexture", Source.specularGlossiness->diffuseTexture);
+            return std::move(Material);
+        }
+
+        const auto& BaseColor = Source.pbrData.baseColorFactor;
+        AddValue("BaseColor", {BaseColor.x(), BaseColor.y(), BaseColor.z(), BaseColor.w()});
+        AddValue("Metallic", {Source.pbrData.metallicFactor});
+        AddValue("Roughness", {Source.pbrData.roughnessFactor});
+        AddValue("NormalScale", {Source.normalTexture.has_value() ? Source.normalTexture->scale : 1.0f});
+        AddValue("OcclusionStrength", {Source.occlusionTexture.has_value() ? Source.occlusionTexture->strength : 1.0f});
+        const float Strength = Source.emissiveStrength;
+        const auto& Emissive = Source.emissiveFactor;
+        AddValue("Emissive", {Emissive.x() * Strength, Emissive.y() * Strength, Emissive.z() * Strength});
+        AddTexture("BaseColorTexture", Source.pbrData.baseColorTexture);
+        AddTexture("MetallicRoughnessTexture", Source.pbrData.metallicRoughnessTexture);
+        AddTexture("NormalTexture", Source.normalTexture);
+        AddTexture("OcclusionTexture", Source.occlusionTexture);
+        AddTexture("EmissiveTexture", Source.emissiveTexture);
+        return std::move(Material);
+    }
+
+private:
+    void AddValue(const char* Name, std::initializer_list<float> Components)
+    {
+        PMaterialValue Value;
+        Value.Name = Name;
+        for (const float Component : Components)
+        {
+            // The shortest decimal, because people read the file.
+            Value.Components.Add(PJsonValue(Component).GetNumber());
+        }
+        Material.Data.Values.Add(std::move(Value));
+    }
+
+    // Leaves out an image that cannot be read.
+    template <typename InfoType>
+    void AddTexture(const char* Name, const InfoType& Info)
+    {
+        const int32 ImageIndex = GetImageIndex(Asset, Info);
+        if (ImageIndex == IndexNone)
+        {
+            return;
+        }
+        const PImageSource& Image = Images[ImageIndex];
+        if (Image.ExtractedFile == IndexNone && Image.File.IsEmpty())
+        {
+            return;
+        }
+        if (Info->texCoordIndex != 0)
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}: {} uses TEXCOORD_{}, but meshes only have TEXCOORD_0",
+                LogName,
+                Name,
+                Info->texCoordIndex);
+        }
+        Material.Textures.Add({Name, Image.ExtractedFile, Image.File});
+    }
+
+    const fastgltf::Asset& Asset;
+    const PArray<PImageSource>& Images;
+    const PString& LogName;
+    PGeneratedMaterial Material;
+};
+
+// Generates the materials of the slots that have none.
+void AddMaterials(
+    const fastgltf::Asset& Asset,
+    const PPath& SourceFile,
+    const PMap<PString, PAssetReference>& Assigned,
+    const PArray<PImageSource>& Images,
+    PImportResult& Result)
+{
+    const PArray<PString> FileNames = MakeMaterialFileNames(Asset, SourceFile);
+    PArray<PString> Slots;
+    for (int32 Index = 0; Index < FileNames.Num(); ++Index)
+    {
+        const PString Slot = GetMaterialName(Asset, static_cast<size_t>(Index));
+        if (Assigned.Contains(Slot))
+        {
+            continue;
+        }
+        const PString LogName = PString::Format("{}, material {}", SourceFile, Slot);
+        if (Slots.Contains(Slot))
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped, because another material has the name", LogName);
+            continue;
+        }
+        Slots.Add(Slot);
+        PMaterialBuilder Builder(Asset, Images, LogName);
+        PGeneratedMaterial Material = Builder.Build(Asset.materials[static_cast<size_t>(Index)]);
+        Material.Slot = Slot;
+        Material.BaseName = FileNames[Index];
+        Result.Materials.Add(std::move(Material));
     }
 }
 
@@ -911,6 +1096,7 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Result.Assets.Add(std::move(Imported));
     }
 
-    AddImages(Asset, SourceFile, Result);
+    const PArray<PImageSource> Images = AddImages(Asset, SourceFile, Result);
+    AddMaterials(Asset, SourceFile, Materials.GetValue(), Images, Result);
     return Result;
 }
