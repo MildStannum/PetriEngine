@@ -6,8 +6,9 @@
 #define PE_REGISTER_FRAME_CONSTANTS b1
 #define PE_REGISTER_VIEW_CONSTANTS b2
 
-// What PRenderGraphContext::SetPassConstants() sets. A shader can only read it in passes that call the function, and
-// declares it with its own struct:
+// What PRenderGraphContext::SetPassConstants() sets. A pass that does not call the function sees the values of an
+// earlier pass, so all passes that draw with a shading model that reads them must call it. A shader declares them with
+// its own struct:
 //
 //     ConstantBuffer<PExampleConstants> Example : register(PE_REGISTER_PASS_CONSTANTS);
 #define PE_REGISTER_PASS_CONSTANTS b3

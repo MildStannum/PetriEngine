@@ -50,7 +50,7 @@ public:
     void SetRawRenderTarget(PTextureHandle Color);
 
     // Sets the descriptor heap and the global root signature again, after code outside the RHI changed them.
-    // Frame constants, view constants and the pipeline must be set again after the call.
+    // All constants and the pipeline must be set again after the call.
     void ResetBindings();
 
     // Copies Data, so it may be freed right after the call. Upload before the commands of this frame use the buffer.
