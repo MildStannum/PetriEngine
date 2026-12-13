@@ -11,6 +11,7 @@
 #include "Core/Misc/Guid.h"
 #include "Core/Misc/Name.h"
 #include "Scene/ComponentStorage.h"
+#include "Scene/MeshComponent.h"
 
 #include <memory>
 #include <type_traits>
@@ -28,6 +29,8 @@ enum class PFieldType : uint8
     String,
     // A PGuid of an asset.
     Asset,
+    // A PArray<PMaterialOverride>.
+    MaterialOverrides,
 };
 
 struct PComponentField
@@ -98,6 +101,10 @@ private:
         else if constexpr (std::is_same_v<MemberType, PLinearColor>)
         {
             return PFieldType::Color;
+        }
+        else if constexpr (std::is_same_v<MemberType, PArray<PMaterialOverride>>)
+        {
+            return PFieldType::MaterialOverrides;
         }
         else
         {

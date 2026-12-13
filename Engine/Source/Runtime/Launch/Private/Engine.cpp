@@ -4,6 +4,7 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
 #include "Asset/AssetWatcher.h"
+#include "Asset/EngineAssets.h"
 #include "Asset/GltfImporter.h"
 #include "Asset/TextureImporter.h"
 #include "Core/Assert.h"
@@ -115,6 +116,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     AssetRegistry->ScanDirectory(PPaths::GetEngineContentDir());
     AssetRegistry->ScanDirectory(PPaths::GetProjectContentDir());
     AssetManager = PUniquePtr<PAssetManager>::Make(*Device, *AssetRegistry, *AssetImportManager);
+    PEngineAssets::Create(*AssetManager);
     const PArray<PPath> ContentDirectories = {PPaths::GetEngineContentDir(), PPaths::GetProjectContentDir()};
     AssetWatcher = PUniquePtr<PAssetWatcher>::Make(
         *JobQueue, *AssetImportManager, *AssetRegistry, *AssetManager, ContentDirectories);

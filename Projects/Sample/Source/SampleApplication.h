@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
 #include "Asset/TextureAsset.h"
 #include "Launch/Application.h"
@@ -10,7 +11,8 @@
 
 class PRenderGraphContext;
 
-// Draws a textured triangle in the scene, and adds a post process that darkens the edges of the screen.
+// Draws a textured triangle and boxes with materials in the scene, and adds a post process that darkens the edges of
+// the screen.
 class PSampleApplication : public PApplication
 {
 public:
@@ -19,6 +21,7 @@ public:
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
+    void CreateMaterials(PEngine& Engine);
     void LoadScene(PEngine& Engine);
     void SaveScene(PEngine& Engine);
     void ShowUi(PEngine& Engine);
@@ -27,6 +30,8 @@ private:
 
     PTextureAssetHandle Checker;
     PMeshAssetHandle TriangleMesh;
+    PMaterialAssetHandle MovingStripes;
+    float StripesOffset = 0.0f;
     PGraphicsPipelineKey TriangleKey;
     PFreeCamera FreeCamera;
     PEntityHandle Camera;

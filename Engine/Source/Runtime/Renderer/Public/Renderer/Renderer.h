@@ -1,9 +1,13 @@
 #pragma once
 
+#include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
 #include "Core/Containers/Array.h"
+#include "Core/Containers/Map.h"
+#include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "RenderCore/PipelineCache.h"
+#include "RenderCore/ShaderLibrary.h"
 #include "Renderer/ObjectData.h"
 #include "RHI/Buffer.h"
 
@@ -12,7 +16,7 @@ class PCommandList;
 class PDevice;
 class PRenderGraphContext;
 class PScene;
-class PShaderLibrary;
+struct PMeshComponent;
 
 // Draws the scene. Use it only on the thread that runs the frames.
 class PRenderer
@@ -31,11 +35,11 @@ public:
     PRenderer(const PRenderer&) = delete;
     PRenderer& operator=(const PRenderer&) = delete;
 
-    // Copies what the frame draws from the scene, and loads the meshes that are not loaded yet.
+    // Copies what the frame draws from the scene, and loads the meshes and the surface shaders that are not loaded yet.
     // Call it before PDevice::BeginFrame().
     void Extract(const PScene& Scene);
 
-    // Records the copy of the object buffer. Call it before the passes run.
+    // Records the copies of the object buffer and of the parameters that changed. Call it before the passes run.
     void Upload(PCommandList& List);
 
     // Draws the mesh entities. Call it in a raster pass with a color and a depth target.
@@ -44,23 +48,85 @@ public:
     // Of the last Extract().
     int32 GetObjectCount() const;
 
+    // Whether a surface file is compiled into the shader. Its parameters come from materials.
+    static bool IsSurfaceShader(const PShaderDesc& Desc);
+
 private:
-    struct PRenderObject
+    // A section of an object.
+    struct PRenderDraw
     {
+        int32 ObjectIndex = 0;
         PMeshAssetHandle Mesh;
+        uint32 FirstIndex = 0;
+        uint32 IndexCount = 0;
+        PMaterialAssetHandle Material;
         bool bMirrored = false;
     };
 
+    struct PSurface
+    {
+        PShaderHandle PixelShader;
+
+        // For the current pass. The second one is for mirrored objects. Both are invalid if one cannot be created.
+        PPipelineHandle Pipelines[2];
+    };
+
+    // What the GPU needs of a material.
+    struct PRenderMaterial
+    {
+        // In the current frame.
+        bool bUsed = false;
+
+        // Into Surfaces.
+        int32 SurfaceIndex = 0;
+
+        // Holds Bytes. Its index is for the draw constants.
+        PBufferHandle Buffer;
+        PArray<uint8> Bytes;
+        uint32 ParameterIndex = 0;
+
+        // Names of values that were logged because they do not match the shader with this version.
+        uint32 ReportedVersion = 0;
+        PArray<PString> ReportedNames;
+    };
+
     void CreateObjectBuffer(int32 Capacity);
+    void UploadObjects(PCommandList& List);
+
+    PMaterialAssetHandle FindMaterial(const PMeshComponent& Component, const PString& Slot) const;
+
+    // Adds the material to the ones of the frame.
+    void UseMaterial(PMaterialAssetHandle Handle);
+
+    // Loads the shader at the first call for the path.
+    int32 FindOrAddSurface(const PString& VirtualPath);
+    void UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle);
+    void ReportMismatches(PRenderMaterial& Material, const PMaterialAsset& Asset, const PShader& Shader) const;
+    void UpdatePipelines(const PRenderGraphContext& Context);
 
     PDevice& Device;
+    PShaderLibrary& ShaderLibrary;
     PPipelineCache& PipelineCache;
     PAssetManager& AssetManager;
+
+    // Without the pixel shader, which the surface gives.
     PGraphicsPipelineKey PipelineKey;
 
-    // The render scene. Both have one item for each object.
-    PArray<PRenderObject> Objects;
+    // The render scene.
     PArray<PObjectData> ObjectData;
+    PArray<PRenderDraw> Draws;
+    PArray<PMaterialAssetHandle> UsedMaterials;
+    PMaterialAssetHandle DefaultMaterial;
+
+    // By PMaterialAssetHandle::Index.
+    PArray<PRenderMaterial> Materials;
+    PArray<PSurface> Surfaces;
+
+    // By the virtual path of the surface.
+    PMap<PString, int32> SurfaceIndices;
+
+    // Kept to reuse its memory.
+    PArray<uint8> MaterialBytes;
 
     // Holds ObjectData.
     PBufferHandle ObjectBuffer;

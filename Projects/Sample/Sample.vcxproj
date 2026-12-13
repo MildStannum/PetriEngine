@@ -33,6 +33,7 @@
     <None Include="Shaders\Background.hlsl" />
     <None Include="Shaders\Grain.hlsl" />
     <None Include="Shaders\Grain.ppass" />
+    <None Include="Shaders\Surfaces\Stripes.hlsl" />
     <None Include="Shaders\Triangle.hlsl" />
     <None Include="Shaders\Vignette.hlsl" />
   </ItemGroup>

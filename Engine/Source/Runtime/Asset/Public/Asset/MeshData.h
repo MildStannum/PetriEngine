@@ -36,6 +36,8 @@ struct PMeshData
 
     // Triangle list. Clockwise triangles are front faces.
     PArray<uint32> Indices;
+
+    // Only the triangles of a section are drawn.
     PArray<PMeshSection> Sections;
     PVector3 BoundsMin;
     PVector3 BoundsMax;

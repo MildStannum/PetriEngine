@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
 #include "Asset/MeshData.h"
 #include "Asset/TextureAsset.h"
@@ -42,6 +43,13 @@ public:
     PMeshAssetHandle LoadMesh(const PGuid& Guid);
     PMeshAssetHandle CreateMesh(const PAssetInfo& Info, const PMeshData& Data);
 
+    // For a material made by code. Registers Info. Returns an invalid handle if the registry refuses it.
+    PMaterialAssetHandle CreateMaterial(const PAssetInfo& Info, const PMaterialData& Data);
+
+    // Replaces or adds a value. Count is 1 or the number of components of the parameter.
+    // Do not call it while a frame is recorded.
+    void SetMaterialValue(PMaterialAssetHandle Handle, PStringView Name, const double* Components, int32 Count);
+
     // Loads again the loaded assets among these. The handles stay the same. Keeps the old one if it fails.
     // Do not call it while a frame is recorded.
     void Reload(const PArray<PGuid>& Assets);
@@ -56,6 +64,11 @@ public:
 
     // The result is valid until the next mesh is loaded.
     const PMeshAsset& GetMesh(PMeshAssetHandle Handle) const;
+
+    PMaterialAssetHandle FindMaterial(const PGuid& Guid) const;
+
+    // The result is valid until the next material is created.
+    const PMaterialAsset& GetMaterial(PMaterialAssetHandle Handle) const;
 
     // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
     void UploadPending(PCommandList& List);
@@ -109,4 +122,6 @@ private:
     PMap<PGuid, PMeshAssetHandle> GuidToMesh;
     PArray<PPendingMesh> PendingMeshes;
     PFailedAssets FailedMeshes;
+    PHandlePool<PMaterialAsset> Materials;
+    PMap<PGuid, PMaterialAssetHandle> GuidToMaterial;
 };

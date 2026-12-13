@@ -137,6 +137,42 @@ PMeshAssetHandle PAssetManager::CreateMesh(const PAssetInfo& Info, const PMeshDa
     return AddMesh(Info.Guid, Info.VirtualPath, Data);
 }
 
+PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const PMaterialData& Data)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    PE_ASSERT(Info.Type == PMaterialData::TypeName);
+    if (!Registry.Register(Info))
+    {
+        return {};
+    }
+    const PMaterialAssetHandle Handle = Materials.Add({Info.Guid, Data.Surface, Data.Values});
+    GuidToMaterial.Add(Info.Guid, Handle);
+    return Handle;
+}
+
+void PAssetManager::SetMaterialValue(
+    PMaterialAssetHandle Handle, PStringView Name, const double* Components, int32 Count)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    PE_ASSERT(Count > 0);
+    PArray<double> Numbers;
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        Numbers.Add(Components[Index]);
+    }
+
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    for (PMaterialValue& Value : Asset.Values)
+    {
+        if (PStringView(Value.Name) == Name)
+        {
+            Value.Components = std::move(Numbers);
+            return;
+        }
+    }
+    Asset.Values.Add({PString(Name), std::move(Numbers)});
+}
+
 void PAssetManager::Reload(const PArray<PGuid>& Assets)
 {
     PE_ASSERT(!Device.IsInFrame());
@@ -186,6 +222,17 @@ PMeshAssetHandle PAssetManager::FindMesh(const PGuid& Guid) const
 const PMeshAsset& PAssetManager::GetMesh(PMeshAssetHandle Handle) const
 {
     return Meshes.Get(Handle);
+}
+
+PMaterialAssetHandle PAssetManager::FindMaterial(const PGuid& Guid) const
+{
+    const PMaterialAssetHandle* Handle = GuidToMaterial.Find(Guid);
+    return Handle ? *Handle : PMaterialAssetHandle();
+}
+
+const PMaterialAsset& PAssetManager::GetMaterial(PMaterialAssetHandle Handle) const
+{
+    return Materials.Get(Handle);
 }
 
 void PAssetManager::UploadPending(PCommandList& List)

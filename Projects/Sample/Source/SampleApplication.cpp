@@ -5,6 +5,7 @@
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
 #include "Core/Log.h"
+#include "Core/Math/Vector.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Platform/FileSystem.h"
 #include "Launch/Engine.h"
@@ -16,12 +17,14 @@
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "Scene/Camera.h"
+#include "Scene/MeshComponent.h"
 #include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneFile.h"
 
 #include <imgui.h>
 
+#include <cmath>
 #include <cstring>
 
 namespace
@@ -32,6 +35,11 @@ constexpr const char* CheckerPath = "/Project/Content/Checker.png:Texture/Checke
 constexpr PLogCategory LogSample{"LogSample"};
 
 constexpr const char* TriangleName = "Triangle";
+
+constexpr PGuid BoxMesh = {0x2c75e0a94b1d4f86, 0xb0e3476da8925c1f};
+constexpr PGuid OrangeStripes = {0x91d3f27c5e084ab6, 0x8a41c0d97be2356f};
+constexpr PGuid BlueStripes = {0x47ae86b10f3c4d29, 0xad5f13e8706bc942};
+constexpr PGuid Green = {0xe80b5c4d72914f03, 0x9c26d7fa31480be5};
 
 constexpr uint32 White = 0xFFFFFFFF;
 constexpr uint32 Black = 0xFF000000;
@@ -123,6 +131,64 @@ PMeshAssetHandle CreateTriangle(PEngine& Engine)
     return Engine.GetAssetManager().CreateMesh(Info, Data);
 }
 
+// A cube with the slots "Sides" and "Caps".
+void CreateBox(PEngine& Engine)
+{
+    const PVector3 Up = {0.0f, 0.0f, 1.0f};
+    const PVector3 Forward = {1.0f, 0.0f, 0.0f};
+    const PVector3 Right = {0.0f, 1.0f, 0.0f};
+    const PVector3 Faces[][2] = {
+        {Forward, Up}, {-Forward, Up}, {Right, Up}, {-Right, Up}, {Up, Forward}, {-Up, Forward}};
+    constexpr float Extent = 30.0f;
+
+    PMeshData Data;
+    for (const auto& [Normal, V] : Faces)
+    {
+        const PVector3 U = PVector3::Cross(V, Normal);
+        const uint32 First = static_cast<uint32>(Data.Positions.Num());
+        for (const PVector2 Corner : {PVector2(-1.0f, -1.0f), {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}})
+        {
+            Data.Positions.Add((Normal + U * Corner.X + V * Corner.Y) * Extent);
+            Data.Normals.Add(Normal);
+            Data.TexCoords.Add({Corner.X * 0.5f + 0.5f, 0.5f - Corner.Y * 0.5f});
+        }
+        for (const uint32 Index : {0, 1, 2, 0, 2, 3})
+        {
+            Data.Indices.Add(First + Index);
+        }
+    }
+    Data.Sections = {{"Sides", 0, 24}, {"Caps", 24, 12}};
+    Data.BoundsMin = {-Extent, -Extent, -Extent};
+    Data.BoundsMax = {Extent, Extent, Extent};
+
+    PAssetInfo Info;
+    Info.Guid = BoxMesh;
+    Info.Type = PMeshData::TypeName;
+    Info.Name = "Box";
+    Info.VirtualPath = "/Project/Meshes/Box";
+    Engine.GetAssetManager().CreateMesh(Info, Data);
+}
+
+PMaterialAssetHandle CreateMaterial(PEngine& Engine, const PGuid& Guid, const char* Name, const PMaterialData& Data)
+{
+    PAssetInfo Info;
+    Info.Guid = Guid;
+    Info.Type = PMaterialData::TypeName;
+    Info.Name = Name;
+    Info.VirtualPath = PString::Format("/Project/Materials/{}", Name);
+    return Engine.GetAssetManager().CreateMaterial(Info, Data);
+}
+
+void SpawnBox(PScene& Scene, const char* Name, float Y, const PMeshComponent& Component)
+{
+    const PEntityHandle Entity = Scene.CreateEntity(Name);
+    PTransform Transform;
+    Transform.Translation = {0.0f, Y, -60.0f};
+    Transform.Rotation = PQuaternion::MakeFromAxisAngle({0.0f, 0.0f, 1.0f}, 0.5f);
+    Scene.SetTransform(Entity, Transform);
+    Scene.AddComponent<PMeshComponent>(Entity, Component);
+}
+
 PPath GetSceneFile()
 {
     return PPaths::GetProjectContentDir() / "Sample.pscene";
@@ -146,6 +212,8 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 {
     Checker = LoadChecker(Engine);
     TriangleMesh = CreateTriangle(Engine);
+    CreateBox(Engine);
+    CreateMaterials(Engine);
 
     TriangleKey.VertexShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "VertexMain", PShaderStage::Vertex);
     TriangleKey.PixelShader = LoadShader(Engine, "/Project/Shaders/Triangle.hlsl", "PixelMain", PShaderStage::Pixel);
@@ -174,6 +242,10 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 
 void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
 {
+    StripesOffset = std::fmod(StripesOffset + DeltaSeconds * 0.5f, 1.0f);
+    const double Offset = StripesOffset;
+    Engine.GetAssetManager().SetMaterialValue(MovingStripes, "Offset", &Offset, 1);
+
     FreeCamera.Update(Engine, Camera, DeltaSeconds);
     ShowUi(Engine);
 }
@@ -196,6 +268,17 @@ void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
             });
 }
 
+void PSampleApplication::CreateMaterials(PEngine& Engine)
+{
+    const char* StripesSurface = "/Project/Shaders/Surfaces/Stripes.hlsl";
+    CreateMaterial(
+        Engine, OrangeStripes, "OrangeStripes", {StripesSurface, {{"ColorA", {1.0, 0.35, 0.05}}, {"Count", {3.0}}}});
+    MovingStripes = CreateMaterial(
+        Engine, BlueStripes, "BlueStripes", {StripesSurface, {{"ColorA", {0.05, 0.3, 1.0}}, {"ColorB", {0.8}}}});
+    CreateMaterial(
+        Engine, Green, "Green", {"/Engine/Shaders/Surfaces/Standard.hlsl", {{"BaseColor", {0.1, 0.6, 0.15, 1.0}}}});
+}
+
 void PSampleApplication::LoadScene(PEngine& Engine)
 {
     PScene& Scene = Engine.GetScene();
@@ -203,6 +286,8 @@ void PSampleApplication::LoadScene(PEngine& Engine)
     if (!PFileSystem::Exists(File))
     {
         Triangle = Scene.CreateEntity(TriangleName);
+        SpawnBox(Scene, "Orange Box", -130.0f, {BoxMesh, {{"Sides", OrangeStripes}, {"Caps", Green}}});
+        SpawnBox(Scene, "Blue Box", 130.0f, {BoxMesh, {{"Sides", BlueStripes}, {"Caps", Green}}});
         SpawnModels(Engine);
         return;
     }

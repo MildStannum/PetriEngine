@@ -10,5 +10,7 @@ void PSceneComponents::Register()
     PComponentRegistry::Register<PCameraComponent>("Camera")
         .Field("VerticalFov", &PCameraComponent::VerticalFov)
         .Field("NearPlane", &PCameraComponent::NearPlane);
-    PComponentRegistry::Register<PMeshComponent>("Mesh").AssetField("Mesh", &PMeshComponent::Mesh, PMeshData::TypeName);
+    PComponentRegistry::Register<PMeshComponent>("Mesh")
+        .AssetField("Mesh", &PMeshComponent::Mesh, PMeshData::TypeName)
+        .Field("Materials", &PMeshComponent::Materials);
 }

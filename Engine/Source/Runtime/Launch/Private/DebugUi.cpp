@@ -82,7 +82,11 @@ PString GetShaderLabel(const PShader& Shader)
 {
     const PShaderDesc& Desc = Shader.GetDesc();
     PString Label = PString::Format(
-        "{} {} (v{})", PPath(Desc.VirtualPath).GetFileName(), Desc.EntryPoint, Shader.GetVersion());
+        "{} {}{} (v{})",
+        PPath(Desc.VirtualPath).GetFileName(),
+        Desc.EntryPoint,
+        Desc.GetDefineText(),
+        Shader.GetVersion());
     if (Shader.IsCompiling())
     {
         Label += ", compiling";
@@ -293,7 +297,12 @@ void DrawShader(PShaderHandle Handle, const PShader& Shader, PShaderParameters& 
     {
         return;
     }
-    DrawParameters(Handle, ShaderParameters);
+
+    // The materials have the values of a surface.
+    if (!PRenderer::IsSurfaceShader(Shader.GetDesc()))
+    {
+        DrawParameters(Handle, ShaderParameters);
+    }
     if (ImGui::TreeNode("Dependencies"))
     {
         for (const PShaderDependency& Dependency : Shader.GetDependencies())
@@ -829,8 +838,9 @@ void PDebugUi::DrawShaderErrors(PEngine& Engine)
             const PShader& Shader = Library.GetShader(Handle);
             if (Shader.IsUsed() && !Shader.GetError().IsEmpty())
             {
+                const PShaderDesc& Desc = Shader.GetDesc();
                 ImGui::SeparatorText(
-                    PString::Format("{} ({})", Shader.GetDesc().VirtualPath, Shader.GetDesc().EntryPoint).CStr());
+                    PString::Format("{} ({}){}", Desc.VirtualPath, Desc.EntryPoint, Desc.GetDefineText()).CStr());
                 ImGui::TextUnformatted(Shader.GetError().CStr());
             }
         }

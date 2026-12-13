@@ -8,6 +8,7 @@
 #include "Core/Misc/Name.h"
 #include "Core/Platform/FileSystem.h"
 #include "Scene/ComponentRegistry.h"
+#include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneLog.h"
 
@@ -37,6 +38,19 @@ int32 GetFloatCount(PFieldType Type)
     }
 }
 
+// Null if the GUID is not valid.
+PJsonValue WriteAsset(const PAssetRegistry& Registry, const PGuid& Guid)
+{
+    if (!Guid.IsValid())
+    {
+        return PJsonValue();
+    }
+    PJsonValue Json = PJsonValue::MakeObject();
+    Json.Set("Guid", PStringView(Guid.ToString()));
+    Json.Set("Path", PStringView(Registry.MakeReference(Guid).Path));
+    return Json;
+}
+
 PJsonValue WriteField(const PAssetRegistry& Registry, PFieldType Type, const void* Value)
 {
     switch (Type)
@@ -50,15 +64,17 @@ PJsonValue WriteField(const PAssetRegistry& Registry, PFieldType Type, const voi
         case PFieldType::String:
             return PStringView(*static_cast<const PString*>(Value));
         case PFieldType::Asset:
+            return WriteAsset(Registry, *static_cast<const PGuid*>(Value));
+        case PFieldType::MaterialOverrides:
         {
-            const PGuid& Guid = *static_cast<const PGuid*>(Value);
-            if (!Guid.IsValid())
+            PJsonValue Json = PJsonValue::MakeArray();
+            for (const PMaterialOverride& Override : *static_cast<const PArray<PMaterialOverride>*>(Value))
             {
-                return PJsonValue();
+                PJsonValue Item = PJsonValue::MakeObject();
+                Item.Set("Slot", PStringView(Override.Slot));
+                Item.Set("Material", WriteAsset(Registry, Override.Material));
+                Json.Add(std::move(Item));
             }
-            PJsonValue Json = PJsonValue::MakeObject();
-            Json.Set("Guid", PStringView(Guid.ToString()));
-            Json.Set("Path", PStringView(Registry.MakeReference(Guid).Path));
             return Json;
         }
         default:
@@ -111,6 +127,27 @@ bool ReadAsset(const PAssetRegistry& Registry, const PJsonValue& Json, PGuid& Ou
     return true;
 }
 
+bool ReadMaterialOverrides(const PAssetRegistry& Registry, const PJsonValue& Json, PArray<PMaterialOverride>& OutValue)
+{
+    if (!Json.IsArray())
+    {
+        return false;
+    }
+    PArray<PMaterialOverride> Overrides;
+    for (int32 Index = 0; Index < Json.Num(); ++Index)
+    {
+        const PJsonValue& Item = Json[Index];
+        PMaterialOverride& Override = Overrides.Emplace();
+        if (!Item["Slot"].IsString() || !ReadAsset(Registry, Item["Material"], Override.Material))
+        {
+            return false;
+        }
+        Override.Slot = Item["Slot"].GetString();
+    }
+    OutValue = std::move(Overrides);
+    return true;
+}
+
 // Returns false and leaves the value as it is if the JSON does not fit the type.
 bool ReadField(const PAssetRegistry& Registry, const PJsonValue& Json, PFieldType Type, void* Value)
 {
@@ -145,6 +182,8 @@ bool ReadField(const PAssetRegistry& Registry, const PJsonValue& Json, PFieldTyp
             return true;
         case PFieldType::Asset:
             return ReadAsset(Registry, Json, *static_cast<PGuid*>(Value));
+        case PFieldType::MaterialOverrides:
+            return ReadMaterialOverrides(Registry, Json, *static_cast<PArray<PMaterialOverride>*>(Value));
         default:
         {
             float Numbers[4] = {};
