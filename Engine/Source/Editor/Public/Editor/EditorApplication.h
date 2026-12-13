@@ -1,6 +1,9 @@
 #pragma once
 
+#include "Core/Memory/UniquePtr.h"
 #include "Launch/Application.h"
+
+struct PEditorState;
 
 // Runs the application of a project in the editor, with the scene in the "Viewport" window. Pass it to PEngine::Run()
 // in place of the application.
@@ -9,6 +12,7 @@ class PEditorApplication : public PApplication
 public:
     // Project must outlive this object.
     explicit PEditorApplication(PApplication& Project);
+    ~PEditorApplication() override;
 
     PResult<void> Initialize(PEngine& Engine) override;
     void Shutdown(PEngine& Engine) override;
@@ -21,5 +25,6 @@ private:
     void DrawDockSpace();
 
     PApplication& Project;
+    PUniquePtr<PEditorState> State;
     bool bResetLayout = false;
 };

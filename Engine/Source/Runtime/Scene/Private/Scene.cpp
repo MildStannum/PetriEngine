@@ -140,6 +140,13 @@ void* PScene::AddComponent(PEntityHandle Entity, int32 TypeIndex)
     return FindOrAddStorage(TypeIndex).AddDefault(Entity);
 }
 
+void PScene::RemoveComponent(PEntityHandle Entity, int32 TypeIndex)
+{
+    PE_ASSERT(IsAlive(Entity));
+    PComponentStorageBase* Storage = TypeIndex < Storages.Num() ? Storages[TypeIndex].Get() : nullptr;
+    PE_VERIFY(Storage && Storage->Remove(Entity));
+}
+
 PComponentStorageBase& PScene::FindOrAddStorage(int32 TypeIndex)
 {
     if (Storages.Num() <= TypeIndex)

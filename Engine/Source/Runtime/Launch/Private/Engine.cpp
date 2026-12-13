@@ -553,12 +553,17 @@ void PEngine::UpdateViewConstants(int32 Width, int32 Height)
         return;
     }
 
+    // The values can come from a file or an editor, and MakePerspective() only takes these.
+    constexpr float MinVerticalFov = 0.01f;
+    constexpr float MinNearPlane = 0.01f;
+    const float VerticalFov = PMath::Clamp(Camera->VerticalFov, MinVerticalFov, PMath::Pi - MinVerticalFov);
+    const float NearPlane = PMath::Max(Camera->NearPlane, MinNearPlane);
     const float AspectRatio = ViewConstants.ViewSize.X / ViewConstants.ViewSize.Y;
     ViewConstants = PViewConstants::Make(
         Scene->GetWorldMatrix(ViewCamera),
-        PMatrix::MakePerspective(Camera->VerticalFov, AspectRatio, Camera->NearPlane),
+        PMatrix::MakePerspective(VerticalFov, AspectRatio, NearPlane),
         ViewConstants.ViewSize,
-        Camera->NearPlane,
+        NearPlane,
         GetExposure(Camera->Ev100));
 
     const PMatrix WorldToClip = ViewConstants.WorldToClip;

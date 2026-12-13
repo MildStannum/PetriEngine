@@ -12,11 +12,41 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Private\DetailsPanel.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\EditorActions.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\EditorApplication.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\EditorSelection.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\EditorWidget.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\OutlinerPanel.cpp">
       <Filter>Private</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\DetailsPanel.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\EditorActions.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\EditorSelection.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\EditorWidget.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\OutlinerPanel.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Editor\EditorApplication.h">
       <Filter>Public\Editor</Filter>
     </ClInclude>

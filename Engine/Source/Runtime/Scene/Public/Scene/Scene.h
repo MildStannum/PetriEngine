@@ -94,6 +94,9 @@ public:
     // Default-constructed.
     void* AddComponent(PEntityHandle Entity, int32 TypeIndex);
 
+    // The entity must have a component of the type.
+    void RemoveComponent(PEntityHandle Entity, int32 TypeIndex);
+
     template <typename T>
     int32 GetComponentCount() const
     {

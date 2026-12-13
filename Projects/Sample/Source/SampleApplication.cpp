@@ -637,7 +637,7 @@ void PSampleApplication::AddVignettePass(PEngine& Engine, PRenderGraph& Graph)
 
 void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Context)
 {
-    if (!Triangle.IsValid())
+    if (!Engine.GetScene().IsAlive(Triangle))
     {
         return;
     }

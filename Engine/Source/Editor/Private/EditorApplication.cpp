@@ -1,7 +1,11 @@
 #include "Editor/EditorApplication.h"
 
+#include "DetailsPanel.h"
+#include "EditorActions.h"
+#include "EditorSelection.h"
 #include "Gui/Gui.h"
 #include "Launch/Engine.h"
+#include "OutlinerPanel.h"
 
 #include <imgui.h>
 
@@ -10,6 +14,17 @@
 
 #include <algorithm>
 
+// What the panels share, and the panels.
+struct PEditorState
+{
+    PEditorSelection Selection;
+    PEditorActions Actions;
+    POutlinerPanel Outliner;
+    PDetailsPanel Details;
+    bool bShowOutliner = true;
+    bool bShowDetails = true;
+};
+
 namespace
 {
 constexpr const char* ViewportTitle = "Viewport";
@@ -17,6 +32,8 @@ constexpr const char* ViewportTitle = "Viewport";
 void BuildDefaultLayout(ImGuiID DockSpace)
 {
     constexpr float LeftRatio = 0.28f;
+    constexpr float RightRatio = 0.38f;
+    constexpr float OutlinerRatio = 0.4f;
     const ImGuiViewport* Viewport = ImGui::GetMainViewport();
     ImGui::DockBuilderRemoveNode(DockSpace);
     ImGui::DockBuilderAddNode(DockSpace, ImGuiDockNodeFlags_DockSpace);
@@ -25,7 +42,12 @@ void BuildDefaultLayout(ImGuiID DockSpace)
 
     ImGuiID Center = 0;
     const ImGuiID Left = ImGui::DockBuilderSplitNode(DockSpace, ImGuiDir_Left, LeftRatio, nullptr, &Center);
+    ImGuiID Details = 0;
+    const ImGuiID Right = ImGui::DockBuilderSplitNode(Center, ImGuiDir_Right, RightRatio, nullptr, &Center);
+    const ImGuiID Outliner = ImGui::DockBuilderSplitNode(Right, ImGuiDir_Up, OutlinerRatio, nullptr, &Details);
     ImGui::DockBuilderDockWindow("Engine", Left);
+    ImGui::DockBuilderDockWindow(POutlinerPanel::Title, Outliner);
+    ImGui::DockBuilderDockWindow(PDetailsPanel::Title, Details);
     ImGui::DockBuilderDockWindow(ViewportTitle, Center);
     ImGui::DockBuilderFinish(DockSpace);
 }
@@ -57,9 +79,13 @@ void DrawViewport(PEngine& Engine)
 }
 }
 
-PEditorApplication::PEditorApplication(PApplication& InProject) : Project(InProject)
+PEditorApplication::PEditorApplication(PApplication& InProject)
+    : Project(InProject),
+      State(PUniquePtr<PEditorState>::Make())
 {
 }
+
+PEditorApplication::~PEditorApplication() = default;
 
 PResult<void> PEditorApplication::Initialize(PEngine& Engine)
 {
@@ -85,6 +111,14 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     DrawMenuBar();
     DrawDockSpace();
     Project.Update(Engine, DeltaSeconds);
+    if (State->bShowOutliner)
+    {
+        State->Outliner.Draw(Engine, State->Selection, State->Actions, State->bShowOutliner);
+    }
+    if (State->bShowDetails)
+    {
+        State->Details.Draw(Engine, State->Selection, State->Actions, State->bShowDetails);
+    }
     DrawViewport(Engine);
 }
 
@@ -101,6 +135,9 @@ void PEditorApplication::DrawMenuBar()
     }
     if (ImGui::BeginMenu("Window"))
     {
+        ImGui::MenuItem(POutlinerPanel::Title, nullptr, &State->bShowOutliner);
+        ImGui::MenuItem(PDetailsPanel::Title, nullptr, &State->bShowDetails);
+        ImGui::Separator();
         bResetLayout = ImGui::MenuItem("Reset Layout");
         ImGui::EndMenu();
     }
@@ -113,6 +150,8 @@ void PEditorApplication::DrawDockSpace()
     if (bResetLayout || !ImGui::DockBuilderGetNode(DockSpace))
     {
         BuildDefaultLayout(DockSpace);
+        State->bShowOutliner = true;
+        State->bShowDetails = true;
         bResetLayout = false;
     }
     ImGui::DockSpaceOverViewport(DockSpace);
