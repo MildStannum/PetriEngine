@@ -1,10 +1,12 @@
 #include "Bindings.hlsl"
 #include "MeshVertex.hlsl"
+#include "ObjectData.hlsl"
 #include "ViewConstants.hlsl"
 
-cbuffer PFrameConstants : register(PE_REGISTER_FRAME_CONSTANTS)
+cbuffer PDrawConstants : register(PE_REGISTER_DRAW_CONSTANTS)
 {
-    float4x4 ObjectToWorld;
+    uint ObjectBufferIndex;
+    uint ObjectIndex;
 };
 
 struct PVertexOutput
@@ -16,9 +18,11 @@ struct PVertexOutput
 
 PVertexOutput VertexMain(PMeshVertex Vertex)
 {
+    const PObjectData Object = LoadObjectData(ObjectBufferIndex, ObjectIndex);
+
     PVertexOutput Output;
-    Output.Position = mul(mul(float4(Vertex.Position, 1.0), ObjectToWorld), View.WorldToClip);
-    Output.Normal = mul(Vertex.Normal, (float3x3)ObjectToWorld);
+    Output.Position = mul(mul(float4(Vertex.Position, 1.0), Object.ObjectToWorld), View.WorldToClip);
+    Output.Normal = mul(Vertex.Normal, (float3x3)Object.NormalToWorld);
     Output.Color = Vertex.Color.rgb;
     return Output;
 }

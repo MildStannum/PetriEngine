@@ -112,6 +112,16 @@ public:
         }
     }
 
+    // Function gets a const T&.
+    template <typename T, typename FunctionType>
+    void ForEachComponent(FunctionType Function) const
+    {
+        if (const PComponentStorage<T>* Storage = FindStorage<T>())
+        {
+            Storage->ForEach(Function);
+        }
+    }
+
 private:
     // Returns nullptr if no component of the type was added yet.
     template <typename T>

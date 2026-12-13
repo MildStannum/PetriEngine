@@ -26,6 +26,7 @@
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderParameters.h"
 #include "RenderCore/ShaderWatcher.h"
+#include "Renderer/Renderer.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
@@ -117,6 +118,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     const PArray<PPath> ContentDirectories = {PPaths::GetEngineContentDir(), PPaths::GetProjectContentDir()};
     AssetWatcher = PUniquePtr<PAssetWatcher>::Make(
         *JobQueue, *AssetImportManager, *AssetRegistry, *AssetManager, ContentDirectories);
+    Renderer = PUniquePtr<PRenderer>::Make(*Device, *ShaderLibrary, *PipelineCache, *AssetManager);
 
     PSceneComponents::Register();
     Scene = PUniquePtr<PScene>::Make();
@@ -125,6 +127,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
 PEngine::~PEngine()
 {
     Scene.Reset();
+    Renderer.Reset();
     AssetWatcher.Reset();
     AssetManager.Reset();
     AssetRegistry.Reset();
@@ -258,6 +261,11 @@ const PAssetWatcher& PEngine::GetAssetWatcher() const
     return *AssetWatcher;
 }
 
+const PRenderer& PEngine::GetRenderer() const
+{
+    return *Renderer;
+}
+
 PScene& PEngine::GetScene()
 {
     return *Scene;
@@ -326,6 +334,7 @@ void PEngine::RunFrames(PApplication& Application)
         DebugUi->DrawDebugView(*this);
         DebugUi->DrawShaderErrors(*this);
 
+        Renderer->Extract(*Scene);
         RenderFrame(Application);
         SwapChain->Present();
         PRenderDoc::Tick();
@@ -336,6 +345,7 @@ void PEngine::RenderFrame(PApplication& Application)
 {
     PCommandList& List = Device->BeginFrame();
     AssetManager->UploadPending(List);
+    Renderer->Upload(List);
     const PTextureHandle BackBuffer = SwapChain->GetCurrentBackBuffer();
     List.Transition(BackBuffer, PTextureState::RenderTarget);
     List.ClearRenderTarget(BackBuffer, {0.0f, 0.0f, 0.0f, 1.0f});
@@ -384,6 +394,14 @@ void PEngine::BuildRenderGraph(PApplication& Application, PRenderGraph& Graph)
             {
             });
     Application.BuildRenderGraph(*this, Graph);
+    Graph.AddRasterPass(PFramePass::Opaque)
+        .Write(PSceneResource::SceneColor)
+        .Write(PSceneResource::SceneDepth)
+        .Execute(
+            [this](PRenderGraphContext& Context)
+            {
+                Renderer->DrawOpaque(Context);
+            });
 
     // The post process of the engine will be between the two hooks.
     Graph.RunHook(PHook::BeforePostProcess);

@@ -26,6 +26,9 @@ struct PFramePass
     // Clears the scene textures. Runs before every other pass.
     inline static const PName Clear = "Clear";
 
+    // Draws the mesh entities over the passes of PApplication::BuildRenderGraph().
+    inline static const PName Opaque = "Opaque";
+
     // Copies SceneColor to the back buffer.
     inline static const PName Output = "Output";
 };

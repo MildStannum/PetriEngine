@@ -20,6 +20,7 @@ class PInput;
 class PJobQueue;
 class PPassFiles;
 class PPipelineCache;
+class PRenderer;
 class PRenderExtensions;
 class PRenderGraph;
 class PRenderGraphPool;
@@ -85,6 +86,7 @@ public:
     PAssetManager& GetAssetManager();
     const PAssetWatcher& GetAssetWatcher() const;
 
+    const PRenderer& GetRenderer() const;
     PScene& GetScene();
 
     // The camera that the frame is drawn from. An invalid handle, a destroyed entity or an entity without
@@ -122,6 +124,7 @@ private:
     PUniquePtr<PAssetRegistry> AssetRegistry;
     PUniquePtr<PAssetManager> AssetManager;
     PUniquePtr<PAssetWatcher> AssetWatcher;
+    PUniquePtr<PRenderer> Renderer;
     PUniquePtr<PScene> Scene;
     PEntityHandle ViewCamera;
     PViewConstants ViewConstants;

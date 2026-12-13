@@ -14,6 +14,7 @@
 #include "RenderCore/RenderGraphPool.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderParameters.h"
+#include "Renderer/Renderer.h"
 #include "RHI/Device.h"
 #include "RHI/RenderDoc.h"
 #include "RHI/SwapChain.h"
@@ -722,7 +723,9 @@ void PDebugUi::DrawAssets(PEngine& Engine)
 void PDebugUi::DrawScene(PEngine& Engine)
 {
     const PScene& Scene = Engine.GetScene();
-    if (!ImGui::CollapsingHeader(PString::Format("Scene: {}###Scene", Scene.GetEntityCount()).CStr()))
+    const int32 ObjectCount = Engine.GetRenderer().GetObjectCount();
+    const PString Label = PString::Format("Scene: {}, drawn: {}###Scene", Scene.GetEntityCount(), ObjectCount);
+    if (!ImGui::CollapsingHeader(Label.CStr()))
     {
         return;
     }

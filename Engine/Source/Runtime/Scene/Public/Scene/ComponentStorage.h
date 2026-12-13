@@ -83,6 +83,15 @@ public:
         }
     }
 
+    template <typename FunctionType>
+    void ForEach(FunctionType& Function) const
+    {
+        for (int32 Index = 0; Index < Values.Num(); ++Index)
+        {
+            Function(Owners[Index], Values[Index]);
+        }
+    }
+
 private:
     int32 FindIndex(PEntityHandle Entity) const
     {

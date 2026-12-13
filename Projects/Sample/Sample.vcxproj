@@ -23,7 +23,7 @@
   <Import Project="$(PetriEngineDir)Engine\Source\ThirdParty\ImGui\ImGui.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\Runtime\RenderCore\Public;$(PetriEngineDir)Engine\Source\Runtime\Scene\Public;$(PetriEngineDir)Engine\Source\Runtime\Asset\Public;$(PetriEngineDir)Engine\Source\Runtime\Launch\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(PetriEngineDir)Engine\Source\Runtime\Core\Public;$(PetriEngineDir)Engine\Source\Runtime\RHI\Public;$(PetriEngineDir)Engine\Source\Runtime\RenderCore\Public;$(PetriEngineDir)Engine\Source\Runtime\Scene\Public;$(PetriEngineDir)Engine\Source\Runtime\Asset\Public;$(PetriEngineDir)Engine\Source\Runtime\Renderer\Public;$(PetriEngineDir)Engine\Source\Runtime\Launch\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -33,7 +33,6 @@
     <None Include="Shaders\Background.hlsl" />
     <None Include="Shaders\Grain.hlsl" />
     <None Include="Shaders\Grain.ppass" />
-    <None Include="Shaders\Mesh.hlsl" />
     <None Include="Shaders\Triangle.hlsl" />
     <None Include="Shaders\Vignette.hlsl" />
   </ItemGroup>
@@ -59,6 +58,9 @@
     </ProjectReference>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Asset\Asset.vcxproj">
       <Project>{9D27C4E6-58A1-4F3B-8E0C-1B6A7D5F2E94}</Project>
+    </ProjectReference>
+    <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Renderer\Renderer.vcxproj">
+      <Project>{60F71C09-854A-46B8-AA46-E93B3B775870}</Project>
     </ProjectReference>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Gui\Gui.vcxproj">
       <Project>{8782FBAE-CE33-5BBF-9E5C-7D7F3E501C39}</Project>
