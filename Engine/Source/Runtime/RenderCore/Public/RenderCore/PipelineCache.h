@@ -15,6 +15,7 @@ struct PGraphicsPipelineKey
 {
     PShaderHandle VertexShader;
     PShaderHandle PixelShader;
+    PVertexLayout VertexLayout;
     PPixelFormat ColorFormat = PPixelFormat::Unknown;
     PPixelFormat DepthFormat = PPixelFormat::Unknown;
     PCullMode CullMode = PCullMode::Back;

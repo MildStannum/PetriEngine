@@ -705,6 +705,20 @@ PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipeline
     NativeDesc.pRootSignature = RootSignature.Get();
     NativeDesc.VS = {Desc.VertexShader.Data, Desc.VertexShader.Size};
     NativeDesc.PS = {Desc.PixelShader.Data, Desc.PixelShader.Size};
+
+    D3D12_INPUT_ELEMENT_DESC InputElements[PVertexLayout::MaxElements] = {};
+    for (int32 Index = 0; Index < Desc.VertexLayout.ElementCount; ++Index)
+    {
+        const PVertexElement& Element = Desc.VertexLayout.Elements[Index];
+        InputElements[Index].SemanticName = Element.Semantic.ToString().CStr();
+        InputElements[Index].SemanticIndex = Element.SemanticIndex;
+        InputElements[Index].Format = PD3D12Convert::ToFormat(Element.Format);
+        InputElements[Index].InputSlot = Element.Stream;
+        InputElements[Index].AlignedByteOffset = Element.Offset;
+        InputElements[Index].InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA;
+    }
+    NativeDesc.InputLayout = {InputElements, static_cast<uint32>(Desc.VertexLayout.ElementCount)};
+
     NativeDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
     NativeDesc.SampleMask = UINT_MAX;
     NativeDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;

@@ -55,7 +55,8 @@ PComPtr<ID3D12RootSignature> PRootSignature::Create(ID3D12Device* Device)
     Desc.Desc_1_1.pParameters = Parameters;
     Desc.Desc_1_1.NumStaticSamplers = ARRAYSIZE(Samplers);
     Desc.Desc_1_1.pStaticSamplers = Samplers;
-    Desc.Desc_1_1.Flags = D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED;
+    Desc.Desc_1_1.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+                          D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED;
 
     PComPtr<ID3DBlob> Blob;
     PComPtr<ID3DBlob> Errors;

@@ -59,6 +59,22 @@ public:
         return Format == PPixelFormat::D32Float ? DXGI_FORMAT_R32_FLOAT : ToFormat(Format);
     }
 
+    static DXGI_FORMAT ToFormat(PVertexFormat Format)
+    {
+        switch (Format)
+        {
+            case PVertexFormat::Float2:
+                return DXGI_FORMAT_R32G32_FLOAT;
+            case PVertexFormat::Float3:
+                return DXGI_FORMAT_R32G32B32_FLOAT;
+            case PVertexFormat::Float4:
+                return DXGI_FORMAT_R32G32B32A32_FLOAT;
+            case PVertexFormat::Unorm8x4:
+                return DXGI_FORMAT_R8G8B8A8_UNORM;
+        }
+        return DXGI_FORMAT_UNKNOWN;
+    }
+
     static D3D12_CULL_MODE ToCullMode(PCullMode Mode)
     {
         switch (Mode)

@@ -286,6 +286,20 @@ void PCommandList::SetViewConstants(uint64 GpuAddress)
     List->SetComputeRootConstantBufferView(PRootSignature::ViewConstantsParameter, GpuAddress);
 }
 
+void PCommandList::SetVertexBuffer(int32 Stream, PBufferHandle Buffer)
+{
+    PE_ASSERT(Stream >= 0 && Stream < PVertexLayout::MaxStreams);
+    const PBuffer& Vertices = Device.GetBuffer(Buffer);
+    const PBufferDesc& Desc = Vertices.GetDesc();
+    PE_ASSERT(Desc.Stride > 0);
+
+    D3D12_VERTEX_BUFFER_VIEW View = {};
+    View.BufferLocation = Vertices.GetGpuAddress();
+    View.SizeInBytes = static_cast<uint32>(Desc.Size);
+    View.StrideInBytes = Desc.Stride;
+    List->IASetVertexBuffers(static_cast<uint32>(Stream), 1, &View);
+}
+
 void PCommandList::SetIndexBuffer(PBufferHandle Buffer)
 {
     const PBuffer& Indices = Device.GetBuffer(Buffer);

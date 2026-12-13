@@ -18,6 +18,7 @@ PString GetShaderName(const PShader& Shader)
 uint64 PGraphicsPipelineKey::GetHash() const
 {
     uint64 Hash = PHash::Combine(VertexShader.GetHash(), PixelShader.GetHash());
+    Hash = PHash::Combine(Hash, VertexLayout.GetHash());
     Hash = PHash::Combine(Hash, static_cast<uint64>(ColorFormat));
     Hash = PHash::Combine(Hash, static_cast<uint64>(DepthFormat));
     Hash = PHash::Combine(Hash, static_cast<uint64>(CullMode));
@@ -73,6 +74,7 @@ PPipelineHandle PPipelineCache::GetPipeline(const PGraphicsPipelineKey& Key)
     PGraphicsPipelineDesc Desc;
     Desc.VertexShader = VertexShader.GetBytecode();
     Desc.PixelShader = PixelShader.GetBytecode();
+    Desc.VertexLayout = Key.VertexLayout;
     Desc.ColorFormat = Key.ColorFormat;
     Desc.DepthFormat = Key.DepthFormat;
     Desc.CullMode = Key.CullMode;

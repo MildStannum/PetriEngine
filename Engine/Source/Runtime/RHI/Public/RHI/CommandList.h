@@ -79,6 +79,9 @@ public:
     void SetFrameConstants(uint64 GpuAddress);
     void SetViewConstants(uint64 GpuAddress);
 
+    // For the elements of the PVertexLayout with this stream. The stride of the buffer is the size of a vertex.
+    void SetVertexBuffer(int32 Stream, PBufferHandle Buffer);
+
     // The stride of the buffer selects 16-bit or 32-bit indices.
     void SetIndexBuffer(PBufferHandle Buffer);
 
