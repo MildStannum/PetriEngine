@@ -4,6 +4,7 @@
 #include "Core/Containers/Array.h"
 #include "Core/Containers/Handle.h"
 #include "Core/Containers/String.h"
+#include "Core/CoreTypes.h"
 #include "Core/Misc/Guid.h"
 
 // A material that is loaded. Read it through PAssetManager::GetMaterial().
@@ -14,6 +15,9 @@ struct PMaterialAsset
 
     // The GUIDs of the textures are the ones that the registry found.
     PArray<PMaterialValue> Values;
+
+    // Grows each time the material is loaded again.
+    uint32 Revision = 0;
 };
 
 using PMaterialAssetHandle = PHandle<PMaterialAsset>;

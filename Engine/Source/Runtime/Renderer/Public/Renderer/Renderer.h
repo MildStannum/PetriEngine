@@ -90,8 +90,10 @@ private:
         PArray<uint8> Bytes;
         uint32 ParameterIndex = 0;
 
-        // Names of values that were logged because they do not match the shader with this version.
+        // Names of values that were logged because they do not match, for this version of the shader and this revision
+        // of the material.
         uint32 ReportedVersion = 0;
+        uint32 ReportedRevision = 0;
         PArray<PString> ReportedNames;
     };
 

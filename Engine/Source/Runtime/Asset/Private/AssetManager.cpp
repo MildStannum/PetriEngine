@@ -422,6 +422,7 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
     PMaterialAsset& Asset = Materials.Get(Handle);
     Asset.Surface = std::move(Data.GetValue().Surface);
     Asset.Values = std::move(Data.GetValue().Values);
+    ++Asset.Revision;
     return {};
 }
 

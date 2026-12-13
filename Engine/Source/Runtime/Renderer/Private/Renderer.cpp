@@ -364,9 +364,10 @@ uint32 PRenderer::FindTextureIndex(const PShaderParameter& Parameter, const PMat
 
 void PRenderer::ReportMismatches(PRenderMaterial& Material, const PMaterialAsset& Asset, const PShader& Shader) const
 {
-    if (Material.ReportedVersion != Shader.GetVersion())
+    if (Material.ReportedVersion != Shader.GetVersion() || Material.ReportedRevision != Asset.Revision)
     {
         Material.ReportedVersion = Shader.GetVersion();
+        Material.ReportedRevision = Asset.Revision;
         Material.ReportedNames.Clear();
     }
     for (const PMaterialValue& Value : Asset.Values)
