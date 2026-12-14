@@ -199,15 +199,10 @@ PString GetMaterialName(const fastgltf::Asset& Asset, size_t Index)
     return Name.empty() ? PString::Format("Material_{}", Index) : PString(ToView(Name));
 }
 
-fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
+// Only right for matrices without a shear.
+fastgltf::TRS Decompose(fastgltf::math::nmat4x4 Matrix)
 {
-    if (const fastgltf::TRS* Transform = std::get_if<fastgltf::TRS>(&Node.transform))
-    {
-        return *Transform;
-    }
-
     // fastgltf ignores that a matrix can mirror, so the mirror is taken out first and goes to the scale.
-    fastgltf::math::nmat4x4 Matrix = std::get<fastgltf::math::nmat4x4>(Node.transform);
     const float Sign = fastgltf::math::determinant(Matrix) < 0.0f ? -1.0f : 1.0f;
     Matrix.col(0) *= Sign;
     fastgltf::TRS Transform;
@@ -229,6 +224,12 @@ fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
     }
     Transform.scale.x() *= Sign;
     return Transform;
+}
+
+fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
+{
+    const fastgltf::TRS* Transform = std::get_if<fastgltf::TRS>(&Node.transform);
+    return Transform ? *Transform : Decompose(std::get<fastgltf::math::nmat4x4>(Node.transform));
 }
 
 PVector3 ToEngineTranslation(float X, float Y, float Z)
@@ -1402,8 +1403,8 @@ PArray<int32> FindMeshSkins(
     return MeshSkins;
 }
 
-// For each node of the tree, a number if it is a bone of any skin, or IndexNone.
-PArray<int32> FindBones(const fastgltf::Asset& Asset, const PSceneTree& Tree, const PArray<PGltfSkin>& Skins)
+// The nodes of the tree that are joints of any skin. They and the nodes above them are bones.
+PArray<int32> FindJoints(const fastgltf::Asset& Asset, const PSceneTree& Tree, const PArray<PGltfSkin>& Skins)
 {
     PArray<int32> Joints;
     for (size_t Index = 0; Index < Asset.skins.size(); ++Index)
@@ -1416,7 +1417,18 @@ PArray<int32> FindBones(const fastgltf::Asset& Asset, const PSceneTree& Tree, co
             }
         }
     }
-    return NumberWithAncestors(Tree, Joints);
+    return Joints;
+}
+
+// Where the file puts the node, with the transforms of all nodes above it.
+fastgltf::TRS GetSceneTransform(const fastgltf::Asset& Asset, const PSceneTree& Tree, int32 Index)
+{
+    fastgltf::math::nmat4x4 Matrix;
+    for (int32 Node = Index; Node >= 0; Node = Tree.Nodes[Node].Parent)
+    {
+        Matrix = fastgltf::getLocalTransformMatrix(Asset.nodes[Tree.Nodes[Node].Source]) * Matrix;
+    }
+    return Decompose(Matrix);
 }
 
 // The skin of each node of the tree whose mesh only its bones move, or IndexNone. The glTF ignores the transforms of
@@ -1434,11 +1446,12 @@ PArray<int32> FindNodeSkins(
     return NodeSkins;
 }
 
-// The nodes that are not bones.
+// The nodes that are not bones. Bones is NumberWithAncestors() of the joints.
 PModelData MakeModel(
     const fastgltf::Asset& Asset,
     const PSceneTree& Tree,
     const PArray<PGltfSkin>& Skins,
+    const PArray<int32>& Joints,
     const PArray<int32>& Bones,
     const PArray<int32>& NodeSkins,
     const PArray<PString>& MeshNames,
@@ -1476,20 +1489,25 @@ PModelData MakeModel(
         {
             Node.Skeleton = Skins[NodeSkins[Index]].Name;
         }
-        else
+        else if (SceneNode.Parent >= 0 && Bones[SceneNode.Parent] != IndexNone)
         {
-            Node.Transform = ToEngineTransform(GetLocalTransform(Source));
-            int32 Parent = SceneNode.Parent;
-            if (Parent >= 0 && Bones[Parent] != IndexNone)
+            // The nodes above it are not in the model, so it becomes a root where the reference pose has it.
+            Node.Transform = ToEngineTransform(GetSceneTransform(Asset, Tree, Index));
+            int32 Joint = SceneNode.Parent;
+            while (Joint >= 0 && !Joints.Contains(Joint))
+            {
+                Joint = Tree.Nodes[Joint].Parent;
+            }
+            if (Joint >= 0)
             {
                 ++LooseCount;
                 FirstLoose = FirstLoose ? FirstLoose : &SceneNode.Name;
             }
-            while (Parent >= 0 && NewIndices[Parent] == IndexNone)
-            {
-                Parent = Tree.Nodes[Parent].Parent;
-            }
-            Node.Parent = Parent >= 0 ? NewIndices[Parent] : -1;
+        }
+        else
+        {
+            Node.Transform = ToEngineTransform(GetLocalTransform(Source));
+            Node.Parent = SceneNode.Parent >= 0 ? NewIndices[SceneNode.Parent] : -1;
         }
         NewIndices[Index] = Model.Nodes.Num();
         Model.Nodes.Add(std::move(Node));
@@ -1499,7 +1517,8 @@ PModelData MakeModel(
         PE_LOG(
             LogAsset,
             Warning,
-            "{}: {} nodes below bones do not follow them. The first one is {}",
+            "{}: {} nodes below bones stay where the reference pose has them, and do not follow the bones. The first "
+            "one is {}",
             SourceFile,
             LooseCount,
             *FirstLoose);
@@ -1962,9 +1981,10 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Result.Assets.Add(std::move(Imported));
     }
 
-    const PArray<int32> Bones = FindBones(Asset, Tree, Skins);
+    const PArray<int32> Joints = FindJoints(Asset, Tree, Skins);
+    const PArray<int32> Bones = NumberWithAncestors(Tree, Joints);
     const PArray<int32> NodeSkins = FindNodeSkins(Asset, Tree, MeshSkins, Bones);
-    PModelData Model = MakeModel(Asset, Tree, Skins, Bones, NodeSkins, Names, SourceFile);
+    PModelData Model = MakeModel(Asset, Tree, Skins, Joints, Bones, NodeSkins, Names, SourceFile);
     const PResult<int32> AnimationCount = AddAnimations(Asset, Animations, SourceFile, Tree, NodeSkins, Model, Result);
     if (!AnimationCount.IsOk())
     {
