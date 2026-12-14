@@ -46,6 +46,7 @@ const PVertexLayout& PMeshAsset::GetVertexLayout()
         {"TANGENT", 0, PVertexFormat::Float4, 1, offsetof(PNormalVertex, Tangent)},
         {"TEXCOORD", 0, PVertexFormat::Float2, 2, offsetof(PAttributeVertex, TexCoord)},
         {"COLOR", 0, PVertexFormat::Unorm8x4, 2, offsetof(PAttributeVertex, Color)},
+        {"PREVPOSITION", 0, PVertexFormat::Float3, PrevPositionStream, 0},
     };
     return Layout;
 }

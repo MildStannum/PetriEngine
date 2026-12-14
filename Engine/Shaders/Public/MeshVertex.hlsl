@@ -15,6 +15,9 @@ struct PMeshVertex
 
     // Linear.
     float4 Color : COLOR0;
+
+    // Position in the last frame. Differs if bones move the mesh.
+    float3 PrevPosition : PREVPOSITION;
 };
 
 #endif

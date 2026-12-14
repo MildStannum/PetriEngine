@@ -25,7 +25,7 @@ struct PGBufferOutput
 PGBufferVertexOutput VertexMain(PMeshVertex Vertex)
 {
     const PObjectData Object = LoadObjectData(ObjectBufferIndex, ObjectIndex);
-    const float4 PrevWorldPosition = mul(float4(Vertex.Position, 1.0), Object.PrevObjectToWorld);
+    const float4 PrevWorldPosition = mul(float4(Vertex.PrevPosition, 1.0), Object.PrevObjectToWorld);
 
     PGBufferVertexOutput Output;
     Output.Mesh = TransformMeshVertex(Vertex);

@@ -17,6 +17,9 @@ constexpr PBarrierState BufferReadState = {
     D3D12_BARRIER_ACCESS_VERTEX_BUFFER | D3D12_BARRIER_ACCESS_INDEX_BUFFER | D3D12_BARRIER_ACCESS_CONSTANT_BUFFER |
         D3D12_BARRIER_ACCESS_SHADER_RESOURCE};
 
+constexpr PBarrierState BufferShaderWriteState = {
+    D3D12_BARRIER_SYNC_ALL_SHADING, D3D12_BARRIER_ACCESS_UNORDERED_ACCESS};
+
 // Whatever else uses the buffer.
 constexpr PBarrierState BufferAnyState = {D3D12_BARRIER_SYNC_ALL, D3D12_BARRIER_ACCESS_COMMON};
 constexpr PBarrierState BufferCopySourceState = {D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE};
@@ -151,6 +154,13 @@ void PCommandList::UnorderedAccessBarrier(PTextureHandle Texture)
     PE_ASSERT(Target.State == PTextureState::UnorderedAccess);
     const PBarrierState State = PD3D12Convert::ToBarrierState(PTextureState::UnorderedAccess);
     TransitionTexture(List.Get(), Target.GetNative(), State, State);
+}
+
+void PCommandList::FinishBufferWrites(PBufferHandle Buffer)
+{
+    const PBuffer& Target = Device.GetBuffer(Buffer);
+    PE_ASSERT(PEnumFlags::HasAll(Target.Desc.Usage, PBufferUsage::UnorderedAccess));
+    TransitionBuffer(List.Get(), Target.GetNative(), BufferShaderWriteState, BufferReadState);
 }
 
 void PCommandList::ClearRenderTarget(PTextureHandle Texture, const PLinearColor& Color)

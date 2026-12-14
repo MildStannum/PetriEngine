@@ -119,6 +119,8 @@ public:
     // The result is valid until the next skeleton is loaded.
     const PSkeletonAsset& GetSkeleton(PSkeletonAssetHandle Handle) const;
 
+    const PAssetRegistry& GetRegistry() const;
+
     // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
     void UploadPending(PCommandList& List);
 
@@ -134,6 +136,7 @@ private:
         PMeshAssetHandle Handle;
         PMeshStreams Streams;
         PArray<uint32> Indices;
+        PArray<PMeshSkinVertex> SkinVertices;
     };
 
     // The assets that could not be loaded, and whether they were registered then.

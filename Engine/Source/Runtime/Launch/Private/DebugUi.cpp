@@ -501,6 +501,11 @@ void PDebugUi::DrawScene(PEngine& Engine)
             Animation.TrackCount,
             Animation.MissingNodeCount);
     }
+    if (Renderer.GetSkinnedObjectCount() > 0)
+    {
+        ImGui::Text(
+            "Skinned meshes: %d, vertices: %d", Renderer.GetSkinnedObjectCount(), Renderer.GetSkinnedVertexCount());
+    }
     const PString Label = PString::Format(
         "Scene: {}, drawn: {}, lights: {}###Scene",
         Scene.GetEntityCount(),

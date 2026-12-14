@@ -14,6 +14,9 @@ struct PMeshAsset
 {
     static constexpr int32 StreamCount = 3;
 
+    // The stream for the positions of the last frame. The same buffer as stream 0 if the vertices do not move.
+    static constexpr int32 PrevPositionStream = 3;
+
     PGuid Guid;
     int32 VertexCount = 0;
     int32 IndexCount = 0;
@@ -27,6 +30,12 @@ struct PMeshAsset
     // Shaders can also read each of them as a StructuredBuffer.
     PBufferHandle VertexBuffers[StreamCount];
     PBufferHandle IndexBuffer;
+
+    // A PMeshSkinVertex for each vertex. Invalid if no bones move the mesh.
+    PBufferHandle SkinBuffer;
+
+    // How many bones the skeleton must have at least.
+    int32 BoneCount = 0;
 
     // The same for every mesh. Matches PMeshVertex in MeshVertex.hlsl.
     static const PVertexLayout& GetVertexLayout();

@@ -68,6 +68,10 @@ public:
     // Makes later commands wait for earlier writes. The texture must be in the UnorderedAccess state.
     void UnorderedAccessBarrier(PTextureHandle Texture);
 
+    // Makes later commands that read the buffer wait for the writes of shaders. Call it once after the last write of
+    // the frame. The next frame can write again.
+    void FinishBufferWrites(PBufferHandle Buffer);
+
     void SetPipeline(PPipelineHandle Pipeline);
     void SetComputePipeline(PComputePipelineHandle Pipeline);
 

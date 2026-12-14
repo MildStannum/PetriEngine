@@ -1,6 +1,7 @@
 #include "Renderer/Renderer.h"
 
 #include "Asset/AssetManager.h"
+#include "Asset/AssetRegistry.h"
 #include "Asset/EngineAssets.h"
 #include "Core/Assert.h"
 #include "Core/Math/Math.h"
@@ -14,6 +15,7 @@
 #include "Scene/Light.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
+#include "Scene/SkeletonComponent.h"
 
 #include <algorithm>
 #include <bit>
@@ -34,6 +36,22 @@ struct PMeshPassConstants
 };
 
 static_assert(sizeof(PMeshPassConstants) == PDevice::DrawConstantCount * sizeof(uint32));
+
+// Matches PDrawConstants in Skinning.hlsl.
+struct PSkinningConstants
+{
+    uint32 PositionBuffer;
+    uint32 NormalBuffer;
+    uint32 SkinBuffer;
+    uint32 MatrixBuffer;
+    uint32 FirstMatrix;
+    uint32 OutPositionBuffer;
+    uint32 OutNormalBuffer;
+    uint32 VertexCount;
+};
+
+// Matches numthreads in Skinning.hlsl.
+constexpr int32 SkinningGroupSize = 64;
 
 // The pass shader of the engine.
 constexpr const char* EngineShaderPath = "/Engine/Shaders/Private/Opaque.hlsl";
@@ -96,6 +114,12 @@ PRenderer::PRenderer(
 
     CreateFrameBuffer(ObjectBuffer, InitialObjectCapacity);
     CreateFrameBuffer(LightBuffer, InitialLightCapacity);
+    CreateFrameBuffer(SkinMatrixBuffer, InitialSkinMatrixCapacity);
+    PShaderDesc Skinning;
+    Skinning.VirtualPath = "/Engine/Shaders/Private/Skinning.hlsl";
+    Skinning.EntryPoint = "ComputeMain";
+    Skinning.Stage = PShaderStage::Compute;
+    SkinningShader = ShaderLibrary.Load(Skinning);
     RegisterShadingModel(PMaterialData::DefaultShadingModel, "/Engine/Shaders/ShadingModels/Default.hlsl");
 
     // In the order of PShaderDefaultTexture. They are never imported again, so the indices stay the same.
@@ -112,6 +136,11 @@ PRenderer::~PRenderer()
 {
     Device.DestroyBuffer(ObjectBuffer.Handle);
     Device.DestroyBuffer(LightBuffer.Handle);
+    Device.DestroyBuffer(SkinMatrixBuffer.Handle);
+    for (const PSkinnedObject& Object : SkinnedObjects)
+    {
+        DestroySkinnedBuffers(Object);
+    }
     for (const PRenderMaterial& Material : Materials)
     {
         if (Material.Buffer.IsValid())
@@ -184,7 +213,10 @@ void PRenderer::Extract(const PScene& Scene)
 {
     ++ExtractNumber;
     std::swap(ObjectData, PrevObjectData);
+    std::swap(SkinnedObjects, PrevSkinnedObjects);
     ObjectData.Clear();
+    SkinnedObjects.Clear();
+    SkinMatrices.Clear();
     ObjectEntities.Clear();
     Draws.Clear();
     for (const PMaterialAssetHandle Material : UsedMaterials)
@@ -213,15 +245,30 @@ void PRenderer::Extract(const PScene& Scene)
             }
             const PMatrix ObjectToWorld = Scene.GetWorldMatrix(Entity);
             const bool bMirrored = PObjectData::IsMirrored(ObjectToWorld);
-            const int32 ObjectIndex = AddObject(Entity, ObjectToWorld);
+            PObjectRecord& Record = GetRecord(Entity);
+            const int32 SkinIndex = AddSkinnedObject(Scene, Record, Mesh);
+            const int32 ObjectIndex = AddObject(Record, ObjectToWorld, SkinIndex);
             for (const PMeshSection& Section : AssetManager.GetMesh(Mesh).Sections)
             {
                 const PMaterialAssetHandle Material = FindMaterial(Component, Section);
                 UseMaterial(Material);
                 const PMeshPassMaterials BlendMode = GetFlag(AssetManager.GetMaterial(Material).BlendMode);
-                Draws.Add({ObjectIndex, Mesh, Section.FirstIndex, Section.IndexCount, Material, BlendMode, bMirrored});
+                Draws.Add(
+                    {ObjectIndex,
+                     Mesh,
+                     Section.FirstIndex,
+                     Section.IndexCount,
+                     Material,
+                     BlendMode,
+                     bMirrored,
+                     SkinIndex});
             }
         });
+    for (const PSkinnedObject& Object : PrevSkinnedObjects)
+    {
+        DestroySkinnedBuffers(Object);
+    }
+    PrevSkinnedObjects.Clear();
     if (!Draws.IsEmpty())
     {
         // It replaces the materials that cannot be drawn.
@@ -235,10 +282,48 @@ void PRenderer::Upload(PCommandList& List)
 {
     UploadFrameBuffer(List, ObjectBuffer, ObjectData.GetData(), ObjectData.Num());
     UploadFrameBuffer(List, LightBuffer, LightData.GetData(), LightData.Num());
+    UploadFrameBuffer(List, SkinMatrixBuffer, SkinMatrices.GetData(), SkinMatrices.Num());
     for (const PMaterialAssetHandle Material : UsedMaterials)
     {
         UploadMaterial(List, Material);
     }
+}
+
+void PRenderer::Skin(PRenderGraphContext& Context)
+{
+    PCommandList& List = Context.GetCommandList();
+    for (PSkinnedObject& Object : SkinnedObjects)
+    {
+        Object.bMoved = Object.bWritten;
+        Object.bWritten = true;
+        Object.PositionIndex = 1 - Object.PositionIndex;
+
+        const PMeshAsset& Mesh = AssetManager.GetMesh(Object.Mesh);
+        PSkinningConstants Constants;
+        Constants.PositionBuffer = Device.GetBuffer(Mesh.VertexBuffers[0]).GetShaderResourceIndex();
+        Constants.NormalBuffer = Device.GetBuffer(Mesh.VertexBuffers[1]).GetShaderResourceIndex();
+        Constants.SkinBuffer = Device.GetBuffer(Mesh.SkinBuffer).GetShaderResourceIndex();
+        Constants.MatrixBuffer = Device.GetBuffer(SkinMatrixBuffer.Handle).GetShaderResourceIndex();
+        Constants.FirstMatrix = static_cast<uint32>(Object.FirstMatrix);
+        Constants.OutPositionBuffer = Device.GetBuffer(Object.Positions[Object.PositionIndex])
+                                          .GetUnorderedAccessIndex();
+        Constants.OutNormalBuffer = Device.GetBuffer(Object.Normals).GetUnorderedAccessIndex();
+        Constants.VertexCount = static_cast<uint32>(Object.VertexCount);
+        List.SetDrawConstants(Constants);
+        List.Dispatch((Object.VertexCount + SkinningGroupSize - 1) / SkinningGroupSize, 1);
+    }
+
+    // After all of them, so that they can run at the same time.
+    for (const PSkinnedObject& Object : SkinnedObjects)
+    {
+        List.FinishBufferWrites(Object.Positions[Object.PositionIndex]);
+        List.FinishBufferWrites(Object.Normals);
+    }
+}
+
+PShaderHandle PRenderer::GetSkinningShader() const
+{
+    return SkinningShader;
 }
 
 void PRenderer::Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args)
@@ -272,9 +357,14 @@ void PRenderer::Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args)
     std::copy(std::begin(Args.PassConstants), std::end(Args.PassConstants), Constants.PassConstants);
     PPipelineHandle BoundPipeline;
     PMeshAssetHandle BoundMesh;
+    int32 BoundSkinIndex = IndexNone;
     for (const uint64 DrawKey : DrawKeys)
     {
         const PRenderDraw& Draw = Draws[static_cast<int32>(DrawKey & 0xFFFFFFFF)];
+        if (Draw.SkinIndex != IndexNone && !SkinnedObjects[Draw.SkinIndex].bWritten)
+        {
+            continue;
+        }
         const PRenderMaterial* Material = &Materials[static_cast<int32>(Draw.Material.Index)];
         PPipelineHandle Pipeline = FindPipeline(*Material, PassIndex, Draw.bMirrored, Key);
         if (!Pipeline.IsValid())
@@ -292,15 +382,11 @@ void PRenderer::Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args)
             BoundPipeline = Pipeline;
         }
 
-        if (Draw.Mesh != BoundMesh)
+        if (Draw.Mesh != BoundMesh || Draw.SkinIndex != BoundSkinIndex)
         {
-            const PMeshAsset& Mesh = AssetManager.GetMesh(Draw.Mesh);
-            for (int32 Stream = 0; Stream < PMeshAsset::StreamCount; ++Stream)
-            {
-                List.SetVertexBuffer(Stream, Mesh.VertexBuffers[Stream]);
-            }
-            List.SetIndexBuffer(Mesh.IndexBuffer);
+            SetVertexBuffers(List, Draw);
             BoundMesh = Draw.Mesh;
+            BoundSkinIndex = Draw.SkinIndex;
         }
 
         Constants.ObjectIndex = static_cast<uint32>(Draw.ObjectIndex);
@@ -331,6 +417,21 @@ void PRenderer::DrawTranslucent(PRenderGraphContext& Context, const PVector3& Vi
 int32 PRenderer::GetObjectCount() const
 {
     return ObjectData.Num();
+}
+
+int32 PRenderer::GetSkinnedObjectCount() const
+{
+    return SkinnedObjects.Num();
+}
+
+int32 PRenderer::GetSkinnedVertexCount() const
+{
+    int32 Count = 0;
+    for (const PSkinnedObject& Object : SkinnedObjects)
+    {
+        Count += Object.VertexCount;
+    }
+    return Count;
 }
 
 const PArray<PEntityHandle>& PRenderer::GetObjectEntities() const
@@ -397,22 +498,145 @@ bool PRenderer::IsSurfaceShader(const PShaderDesc& Desc)
     return false;
 }
 
-int32 PRenderer::AddObject(PEntityHandle Entity, const PMatrix& ObjectToWorld)
+PRenderer::PObjectRecord& PRenderer::GetRecord(PEntityHandle Entity)
 {
-    PObjectData Object = PObjectData::Make(ObjectToWorld);
     const int32 RecordIndex = static_cast<int32>(Entity.Index);
     if (RecordIndex >= ObjectRecords.Num())
     {
         ObjectRecords.SetNum(RecordIndex + 1);
     }
     PObjectRecord& Record = ObjectRecords[RecordIndex];
-    if (Record.Entity == Entity && Record.ExtractNumber + 1 == ExtractNumber)
+    if (Record.Entity != Entity)
+    {
+        Record = PObjectRecord();
+        Record.Entity = Entity;
+    }
+    return Record;
+}
+
+bool PRenderer::WasDrawn(const PObjectRecord& Record) const
+{
+    return Record.ExtractNumber != 0 && Record.ExtractNumber + 1 == ExtractNumber;
+}
+
+int32 PRenderer::AddObject(PObjectRecord& Record, const PMatrix& ObjectToWorld, int32 SkinIndex)
+{
+    PObjectData Object = PObjectData::Make(ObjectToWorld);
+    if (WasDrawn(Record))
     {
         Object.PrevObjectToWorld = PrevObjectData[Record.ObjectIndex].ObjectToWorld;
     }
-    Record = {Entity, ObjectData.Add(Object), ExtractNumber};
-    ObjectEntities.Add(Entity);
+    Record.ObjectIndex = ObjectData.Add(Object);
+    Record.ExtractNumber = ExtractNumber;
+    Record.SkinIndex = SkinIndex;
+    ObjectEntities.Add(Record.Entity);
     return Record.ObjectIndex;
+}
+
+int32 PRenderer::AddSkinnedObject(const PScene& Scene, PObjectRecord& Record, PMeshAssetHandle MeshHandle)
+{
+    const PSkeletonComponent* Component = Scene.FindComponent<PSkeletonComponent>(Record.Entity);
+    const PMeshAsset& Mesh = AssetManager.GetMesh(MeshHandle);
+    if (!Component || !Component->Skeleton.IsValid() || !Mesh.SkinBuffer.IsValid())
+    {
+        return IndexNone;
+    }
+    const PSkeletonAssetHandle SkeletonHandle = AssetManager.LoadSkeleton(Component->Skeleton);
+    if (!SkeletonHandle.IsValid())
+    {
+        return IndexNone;
+    }
+    const PSkeletonAsset& Skeleton = AssetManager.GetSkeleton(SkeletonHandle);
+    const int32 BoneCount = Skeleton.Data.Bones.Num();
+    if (BoneCount < Mesh.BoneCount)
+    {
+        if (Record.ReportedSkin != Mesh.SkinBuffer || Record.ReportedSkeleton != SkeletonHandle)
+        {
+            Record.ReportedSkin = Mesh.SkinBuffer;
+            Record.ReportedSkeleton = SkeletonHandle;
+            const auto GetPath = [this](const PGuid& Guid)
+            {
+                const PAssetInfo* Info = AssetManager.GetRegistry().Find(Guid);
+                return Info ? Info->VirtualPath : Guid.ToString();
+            };
+            PE_LOG(
+                LogRenderer,
+                Error,
+                "{}: The mesh {} needs {} bones, but the skeleton {} has {}. It is drawn without bones",
+                Scene.GetName(Record.Entity),
+                GetPath(Mesh.Guid),
+                Mesh.BoneCount,
+                GetPath(Skeleton.Guid),
+                BoneCount);
+        }
+        return IndexNone;
+    }
+
+    PSkinnedObject Object;
+    if (WasDrawn(Record) && Record.SkinIndex != IndexNone)
+    {
+        // Leaves nothing to destroy.
+        Object = std::exchange(PrevSkinnedObjects[Record.SkinIndex], PSkinnedObject());
+    }
+    if (Object.Source != Mesh.SkinBuffer)
+    {
+        DestroySkinnedBuffers(Object);
+        Object = PSkinnedObject();
+        CreateSkinnedBuffers(Object, Mesh, Scene.GetName(Record.Entity));
+    }
+    Object.Mesh = MeshHandle;
+    Object.bMoved = false;
+    Object.FirstMatrix = SkinMatrices.Num();
+    SkinMatrices.Append(
+        Component->SkinMatrices.Num() == BoneCount ? Component->SkinMatrices : Skeleton.ReferenceSkinMatrices);
+    return SkinnedObjects.Add(Object);
+}
+
+void PRenderer::CreateSkinnedBuffers(PSkinnedObject& Object, const PMeshAsset& Mesh, PStringView Name)
+{
+    Object.Source = Mesh.SkinBuffer;
+    Object.VertexCount = Mesh.VertexCount;
+    PBufferDesc Desc;
+    Desc.Usage = PBufferUsage::ShaderResource | PBufferUsage::UnorderedAccess;
+    Desc.Stride = PMeshStreams::Strides[0];
+    Desc.Size = static_cast<uint64>(Mesh.VertexCount) * Desc.Stride;
+    for (PBufferHandle& Positions : Object.Positions)
+    {
+        Positions = Device.CreateBuffer(Desc, PString::Format("{} Skinned Positions", Name));
+    }
+    Desc.Stride = PMeshStreams::Strides[1];
+    Desc.Size = static_cast<uint64>(Mesh.VertexCount) * Desc.Stride;
+    Object.Normals = Device.CreateBuffer(Desc, PString::Format("{} Skinned Normals", Name));
+}
+
+void PRenderer::DestroySkinnedBuffers(const PSkinnedObject& Object)
+{
+    if (Object.Normals.IsValid())
+    {
+        Device.DestroyBuffer(Object.Positions[0]);
+        Device.DestroyBuffer(Object.Positions[1]);
+        Device.DestroyBuffer(Object.Normals);
+    }
+}
+
+void PRenderer::SetVertexBuffers(PCommandList& List, const PRenderDraw& Draw) const
+{
+    const PMeshAsset& Mesh = AssetManager.GetMesh(Draw.Mesh);
+    PBufferHandle Positions = Mesh.VertexBuffers[0];
+    PBufferHandle PrevPositions = Positions;
+    PBufferHandle Normals = Mesh.VertexBuffers[1];
+    if (Draw.SkinIndex != IndexNone)
+    {
+        const PSkinnedObject& Object = SkinnedObjects[Draw.SkinIndex];
+        Positions = Object.Positions[Object.PositionIndex];
+        PrevPositions = Object.bMoved ? Object.Positions[1 - Object.PositionIndex] : Positions;
+        Normals = Object.Normals;
+    }
+    List.SetVertexBuffer(0, Positions);
+    List.SetVertexBuffer(1, Normals);
+    List.SetVertexBuffer(2, Mesh.VertexBuffers[2]);
+    List.SetVertexBuffer(PMeshAsset::PrevPositionStream, PrevPositions);
+    List.SetIndexBuffer(Mesh.IndexBuffer);
 }
 
 void PRenderer::ExtractLights(const PScene& Scene)

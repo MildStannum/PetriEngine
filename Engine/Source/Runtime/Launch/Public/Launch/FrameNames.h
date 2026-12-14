@@ -23,7 +23,10 @@ struct PHook
 // For PRenderExtensions::AddPassAfter() and ReplacePass().
 struct PFramePass
 {
-    // Clears the scene textures. Runs before every other pass.
+    // Moves the vertices of the meshes with bones. Runs before every other pass, and only if there are such meshes.
+    inline static const PName Skinning = "Skinning";
+
+    // Clears the scene textures. Runs before the passes that draw.
     inline static const PName Clear = "Clear";
 
     // Draws the mesh entities over the passes of PApplication::BuildRenderGraph().

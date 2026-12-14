@@ -489,6 +489,11 @@ const PSkeletonAsset& PAssetManager::GetSkeleton(PSkeletonAssetHandle Handle) co
     return Skeletons.Get(Handle);
 }
 
+const PAssetRegistry& PAssetManager::GetRegistry() const
+{
+    return Registry;
+}
+
 void PAssetManager::UploadPending(PCommandList& List)
 {
     if (PendingTextures.IsEmpty() && PendingMeshes.IsEmpty())
@@ -517,6 +522,11 @@ void PAssetManager::UploadPending(PCommandList& List)
         }
         List.UploadBuffer(
             Asset.IndexBuffer, 0, Pending.Indices.GetData(), Device.GetBuffer(Asset.IndexBuffer).GetDesc().Size);
+        if (Asset.SkinBuffer.IsValid())
+        {
+            List.UploadBuffer(
+                Asset.SkinBuffer, 0, Pending.SkinVertices.GetData(), Device.GetBuffer(Asset.SkinBuffer).GetDesc().Size);
+        }
     }
     List.EndMarker();
     PendingTextures = PArray<PPendingTexture>();
@@ -642,7 +652,9 @@ PResult<void> PAssetManager::ReloadMesh(PMeshAssetHandle Handle, const PAssetInf
     PMeshAsset& Asset = Meshes.Get(Handle);
     DestroyBuffers(Asset);
     Asset = MakeMesh(Info.Guid, Info.VirtualPath, Data.GetValue());
-    PendingMeshes.Add({Handle, PMeshStreams::Make(Data.GetValue()), std::move(Data.GetValue().Indices)});
+    PMeshStreams Streams = PMeshStreams::Make(Data.GetValue());
+    PendingMeshes.Add(
+        {Handle, std::move(Streams), std::move(Data.GetValue().Indices), std::move(Data.GetValue().SkinVertices)});
     return {};
 }
 
@@ -797,6 +809,19 @@ PMeshAsset PAssetManager::MakeMesh(const PGuid& Guid, PStringView Name, const PM
     Desc.Stride = sizeof(uint32);
     Desc.Size = static_cast<uint64>(Asset.IndexCount) * Desc.Stride;
     Asset.IndexBuffer = Device.CreateBuffer(Desc, PString::Format("{} Indices", Name));
+    if (!Data.SkinVertices.IsEmpty())
+    {
+        Desc.Stride = sizeof(PMeshSkinVertex);
+        Desc.Size = static_cast<uint64>(Asset.VertexCount) * Desc.Stride;
+        Asset.SkinBuffer = Device.CreateBuffer(Desc, PString::Format("{} Skin", Name));
+        for (const PMeshSkinVertex& Vertex : Data.SkinVertices)
+        {
+            for (const uint16 Bone : Vertex.Bones)
+            {
+                Asset.BoneCount = PMath::Max(Asset.BoneCount, Bone + 1);
+            }
+        }
+    }
     return Asset;
 }
 
@@ -804,7 +829,7 @@ PMeshAssetHandle PAssetManager::AddMesh(const PGuid& Guid, PStringView Name, con
 {
     const PMeshAssetHandle Handle = Meshes.Add(MakeMesh(Guid, Name, Data));
     GuidToMesh.Add(Guid, Handle);
-    PendingMeshes.Add({Handle, PMeshStreams::Make(Data), Data.Indices});
+    PendingMeshes.Add({Handle, PMeshStreams::Make(Data), Data.Indices, Data.SkinVertices});
     return Handle;
 }
 
@@ -815,6 +840,10 @@ void PAssetManager::DestroyBuffers(const PMeshAsset& Asset)
         Device.DestroyBuffer(Buffer);
     }
     Device.DestroyBuffer(Asset.IndexBuffer);
+    if (Asset.SkinBuffer.IsValid())
+    {
+        Device.DestroyBuffer(Asset.SkinBuffer);
+    }
 }
 
 void PAssetManager::SetMaterialValue(PMaterialAssetHandle Handle, PMaterialValue NewValue)

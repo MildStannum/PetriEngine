@@ -701,6 +701,16 @@ void PEngine::BuildRenderGraph(PRenderGraph& Graph)
     FrameConstants.FrameIndex = FrameIndex++;
     Graph.SetFrameConstants(UploadConstants(*Device, FrameConstants));
 
+    if (Renderer->GetSkinnedObjectCount() > 0)
+    {
+        Graph.AddComputePass(PFramePass::Skinning, Renderer->GetSkinningShader())
+            .AlwaysRun()
+            .Execute(
+                [this](PRenderGraphContext& Context)
+                {
+                    Renderer->Skin(Context);
+                });
+    }
     Graph.AddRasterPass(PFramePass::Clear)
         .Write(PSceneResource::SceneColor, PLoadAction::Clear)
         .Write(PSceneResource::SceneDepth, PLoadAction::Clear)

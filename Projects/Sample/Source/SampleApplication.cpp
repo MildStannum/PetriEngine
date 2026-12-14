@@ -692,6 +692,7 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
     {
         List.SetVertexBuffer(Stream, Mesh.VertexBuffers[Stream]);
     }
+    List.SetVertexBuffer(PMeshAsset::PrevPositionStream, Mesh.VertexBuffers[0]);
     List.SetIndexBuffer(Mesh.IndexBuffer);
     List.DrawIndexed(Mesh.IndexCount);
 }

@@ -2,11 +2,13 @@
 
 #include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
+#include "Asset/SkeletonAsset.h"
 #include "Asset/TextureAsset.h"
 #include "Core/Containers/Array.h"
 #include "Core/Containers/Map.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Matrix.h"
 #include "Core/Math/Vector.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
@@ -23,6 +25,7 @@ class PDevice;
 class PRenderGraphContext;
 class PScene;
 struct PMeshComponent;
+struct PSkeletonComponent;
 
 struct PShadingModel
 {
@@ -38,6 +41,7 @@ class PRenderer
 public:
     static constexpr int32 InitialObjectCapacity = 1024;
     static constexpr int32 InitialLightCapacity = 64;
+    static constexpr int32 InitialSkinMatrixCapacity = 256;
 
     // All must outlive the renderer.
     PRenderer(
@@ -77,9 +81,14 @@ public:
     // of all mesh passes that are not loaded yet. Call it before PDevice::BeginFrame().
     void Extract(const PScene& Scene);
 
-    // Records the copies of the object buffer, of the light buffer and of the parameters that changed. Call it before
-    // the passes run.
+    // Records the copies of the object buffer, of the light buffer, of the skin matrices and of the parameters that
+    // changed. Call it before the passes run.
     void Upload(PCommandList& List);
+
+    // Moves the vertices of the objects with bones for this frame. Call it in a compute pass with GetSkinningShader(),
+    // before the passes that draw them. Without the call they keep the last pose, or are not drawn if they have none.
+    void Skin(PRenderGraphContext& Context);
+    PShaderHandle GetSkinningShader() const;
 
     // Draws the mesh entities whose materials the pass draws. The default material replaces the ones whose shaders are
     // not ready. Call it in a raster pass.
@@ -93,6 +102,10 @@ public:
 
     // Of the last Extract().
     int32 GetObjectCount() const;
+
+    // The ones of them with bones, and the sum of their vertices.
+    int32 GetSkinnedObjectCount() const;
+    int32 GetSkinnedVertexCount() const;
 
     // Whose object each ObjectIndex of MeshPass.hlsl is. Of the last Extract(), so it can change every frame.
     const PArray<PEntityHandle>& GetObjectEntities() const;
@@ -132,6 +145,33 @@ private:
         // The one flag of the material.
         PMeshPassMaterials BlendMode = PMeshPassMaterials::Opaque;
         bool bMirrored = false;
+
+        // Into SkinnedObjects. IndexNone if no bones move the object.
+        int32 SkinIndex = IndexNone;
+    };
+
+    // An object whose vertices follow a skeleton. Keeps its buffers while its entity is drawn.
+    struct PSkinnedObject
+    {
+        PMeshAssetHandle Mesh;
+
+        // PMeshAsset::SkinBuffer when the buffers were made, to see that the mesh is another one.
+        PBufferHandle Source;
+        int32 VertexCount = 0;
+
+        // Into SkinMatrices.
+        int32 FirstMatrix = 0;
+
+        // What Skin() writes. The positions alternate, so that one has the ones of the last frame.
+        PBufferHandle Positions[2];
+        PBufferHandle Normals;
+
+        // The last one that was written.
+        int32 PositionIndex = 0;
+        bool bWritten = false;
+
+        // In the current frame, over the pose of the last one.
+        bool bMoved = false;
     };
 
     struct PMeshPass
@@ -201,6 +241,13 @@ private:
         PEntityHandle Entity;
         int32 ObjectIndex = 0;
         uint32 ExtractNumber = 0;
+
+        // Into SkinnedObjects. IndexNone if no bones move the object.
+        int32 SkinIndex = IndexNone;
+
+        // The last ones that were logged because they do not match.
+        PBufferHandle ReportedSkin;
+        PSkeletonAssetHandle ReportedSkeleton;
     };
 
     // Holds an array that is written every frame.
@@ -214,8 +261,21 @@ private:
         PBufferHandle Handle;
     };
 
+    // Makes one if the entity has none. It can be from an older frame.
+    PObjectRecord& GetRecord(PEntityHandle Entity);
+
+    // Whether the entity was drawn in the last frame, until AddObject() adds it to this one.
+    bool WasDrawn(const PObjectRecord& Record) const;
+
     // Adds the object of the frame, with the matrix it had in the last one. Returns its index.
-    int32 AddObject(PEntityHandle Entity, const PMatrix& ObjectToWorld);
+    int32 AddObject(PObjectRecord& Record, const PMatrix& ObjectToWorld, int32 SkinIndex);
+
+    // Call it before AddObject(). Returns the index into SkinnedObjects, or IndexNone if the mesh is drawn without
+    // bones.
+    int32 AddSkinnedObject(const PScene& Scene, PObjectRecord& Record, PMeshAssetHandle MeshHandle);
+    void CreateSkinnedBuffers(PSkinnedObject& Object, const PMeshAsset& Mesh, PStringView Name);
+    void DestroySkinnedBuffers(const PSkinnedObject& Object);
+    void SetVertexBuffers(PCommandList& List, const PRenderDraw& Draw) const;
     void ExtractLights(const PScene& Scene);
     void CreateFrameBuffer(PFrameBuffer& Buffer, int32 Capacity);
 
@@ -291,6 +351,14 @@ private:
 
     // Counts the calls of Extract().
     uint32 ExtractNumber = 0;
+    PShaderHandle SkinningShader;
+    PArray<PSkinnedObject> SkinnedObjects;
+
+    // Of the Extract() before the last one. The ones that are still drawn moved to SkinnedObjects.
+    PArray<PSkinnedObject> PrevSkinnedObjects;
+
+    // Of all skinned objects.
+    PArray<PMatrix> SkinMatrices;
     PArray<PMaterialAssetHandle> UsedMaterials;
     PMaterialAssetHandle DefaultMaterial;
 
@@ -321,4 +389,5 @@ private:
 
     PFrameBuffer ObjectBuffer = {"Object Data", sizeof(PObjectData)};
     PFrameBuffer LightBuffer = {"Light Data", sizeof(PLightData)};
+    PFrameBuffer SkinMatrixBuffer = {"Skin Matrices", sizeof(PMatrix)};
 };
