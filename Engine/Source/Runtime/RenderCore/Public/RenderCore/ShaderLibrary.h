@@ -6,6 +6,7 @@
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Memory/UniquePtr.h"
+#include "Core/Templates/Function.h"
 #include "RenderCore/ShaderCompiler.h"
 #include "RHI/Pipeline.h"
 
@@ -46,6 +47,10 @@ public:
     // Starts at 0 and grows each time the bytecode or the reflection changes.
     uint32 GetVersion() const;
 
+    // The bytecode that waits to be applied, and the version it will have. The current ones if none waits.
+    PShaderBytecode GetNextBytecode() const;
+    uint32 GetNextVersion() const;
+
     // Empty if the last compile succeeded.
     const PString& GetError() const;
 
@@ -72,6 +77,10 @@ private:
     PArray<PShaderDependency> Dependencies;
     PString Error;
     uint32 Version = 0;
+    uint32 PendingVersion = 0;
+
+    // Of every bytecode so far, also the ones that were replaced before they were applied.
+    uint32 LastVersion = 0;
     int32 UserCount = 0;
     bool bCompiling = false;
 
@@ -123,6 +132,9 @@ public:
 
     // Results that replace a bytecode are applied together when no compile is running, or wait for ApplyPending().
     void SetAutoApply(bool bInAutoApply);
+
+    // Tick() asks it before it applies results, and waits while it returns false.
+    void SetApplyCondition(PFunction<bool()> InApplyCondition);
     bool IsAutoApply() const;
 
     // Applies the waiting results once no compile is running.
@@ -163,6 +175,7 @@ private:
     void ProcessResults(PArray<PCompileResult> NewResults);
     void ProcessResult(PShader& Shader, PResult<PCompiledShader> Result);
     void ApplyIfReady();
+    void Apply();
 
     const PShaderCompiler& Compiler;
     PJobQueue& JobQueue;
@@ -175,6 +188,7 @@ private:
 
     bool bAutoApply = true;
     bool bApplyRequested = false;
+    PFunction<bool()> ApplyCondition;
     int32 CompilingCount = 0;
 
     // For the log, since a compile was requested while there was none.

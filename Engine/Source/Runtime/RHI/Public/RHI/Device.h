@@ -147,11 +147,17 @@ public:
     // These follow the same rules as the texture functions.
     // Fails if the shaders do not match each other or the root signature. The debug layer logs the reason.
     PResult<PPipelineHandle> CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name);
+
+    // The two halves of CreateGraphicsPipeline(). Only the first one is thread-safe, and it takes nearly all the time.
+    PResult<PGraphicsPipeline> MakeGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name) const;
+    PPipelineHandle AddGraphicsPipeline(PGraphicsPipeline Pipeline);
     void DestroyGraphicsPipeline(PPipelineHandle Handle);
     PGraphicsPipeline& GetGraphicsPipeline(PPipelineHandle Handle);
 
     // These follow the same rules as the graphics pipeline functions.
     PResult<PComputePipelineHandle> CreateComputePipeline(const PComputePipelineDesc& Desc, PStringView Name);
+    PResult<PComputePipeline> MakeComputePipeline(const PComputePipelineDesc& Desc, PStringView Name) const;
+    PComputePipelineHandle AddComputePipeline(PComputePipeline Pipeline);
     void DestroyComputePipeline(PComputePipelineHandle Handle);
     PComputePipeline& GetComputePipeline(PComputePipelineHandle Handle);
 
@@ -171,7 +177,7 @@ public:
     D3D12_GPU_DESCRIPTOR_HANDLE GetResourceDescriptorGpuHandle(uint32 Index) const;
 
     // Logs the reason and the DRED records, then terminates the process.
-    [[noreturn]] void ReportDeviceRemoved();
+    [[noreturn]] void ReportDeviceRemoved() const;
 
     ID3D12Device10* GetNative() const;
     IDXGIFactory7* GetFactory() const;
@@ -242,7 +248,7 @@ private:
     void FreeDescriptors(const PBuffer& Buffer);
 
     // Logs the reason if the pipeline could not be created. Does not return if the GPU device is removed.
-    PResult<void> CheckPipelineResult(long Result, PStringView Name);
+    PResult<void> CheckPipelineResult(long Result, PStringView Name) const;
 
     // Creates the buffer and its views without adding it to the pool.
     PBuffer MakeBuffer(const PBufferDesc& Desc, PStringView Name);

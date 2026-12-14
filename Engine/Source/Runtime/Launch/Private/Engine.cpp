@@ -135,7 +135,12 @@ PEngine::PEngine(const PEngineDesc& Desc)
     ShaderLibrary = PUniquePtr<PShaderLibrary>::Make(*ShaderCompiler, *JobQueue);
     ShaderLibrary->SetAutoApply(PSettings::GetBool(PSettingKeys::AutoApplyShaders, true));
     ShaderParameters = PUniquePtr<PShaderParameters>::Make(*Device, *ShaderLibrary);
-    PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary);
+    PipelineCache = PUniquePtr<PPipelineCache>::Make(*Device, *ShaderLibrary, *JobQueue);
+    ShaderLibrary->SetApplyCondition(
+        [this]()
+        {
+            return PipelineCache->PrepareNext();
+        });
     RenderExtensions = PUniquePtr<PRenderExtensions>::Make();
     PassFiles = PUniquePtr<PPassFiles>::Make(*ShaderLibrary, *ShaderParameters, *RenderExtensions);
     RenderGraphPool = PUniquePtr<PRenderGraphPool>::Make(*Device, *ShaderLibrary, *PipelineCache);
@@ -598,6 +603,7 @@ void PEngine::RunFrames()
 
         ShaderWatcher->Tick();
         ShaderLibrary->Tick();
+        PipelineCache->Tick();
         AssetWatcher->Tick(Seconds);
         if (PassFiles->Tick(Seconds - StartSeconds, std::min<double>(DeltaSeconds, MaxDeltaSeconds)))
         {
@@ -640,6 +646,11 @@ void PEngine::RunFrames()
             Renderer->Extract(*Scene);
         }
         RenderFrame();
+        if (ShaderLibrary->GetCompilingCount() == 0)
+        {
+            // Until here, the window would show the default material instead.
+            PipelineCache->SetBackground(true);
+        }
         {
             PE_CPU_SCOPE("Present");
             SwapChain->Present();

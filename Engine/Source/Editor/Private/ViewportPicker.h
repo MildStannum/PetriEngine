@@ -25,7 +25,7 @@ public:
     // Forgets the request whose result did not come yet.
     void Request(int32 InX, int32 InY);
 
-    // Adds nothing without a request.
+    // Adds nothing without a request. Draws it again in every frame until no pipeline is missing.
     void AddPasses(PEngine& Engine, PRenderGraph& Graph);
 
 private:

@@ -160,6 +160,11 @@ struct PGraphicsPipelineDesc
 class PGraphicsPipeline
 {
 public:
+    PGraphicsPipeline(PGraphicsPipeline&& Other) noexcept;
+    ~PGraphicsPipeline();
+
+    PGraphicsPipeline& operator=(PGraphicsPipeline&& Other) noexcept;
+
     const PString& GetName() const;
     ID3D12PipelineState* GetNative() const;
 
@@ -183,6 +188,11 @@ struct PComputePipelineDesc
 class PComputePipeline
 {
 public:
+    PComputePipeline(PComputePipeline&& Other) noexcept;
+    ~PComputePipeline();
+
+    PComputePipeline& operator=(PComputePipeline&& Other) noexcept;
+
     const PString& GetName() const;
     ID3D12PipelineState* GetNative() const;
 

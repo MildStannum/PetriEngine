@@ -3,6 +3,7 @@
 #include "Core/Math/Math.h"
 #include "EditorSelection.h"
 #include "Launch/Engine.h"
+#include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderGraph.h"
 #include "Renderer/Renderer.h"
 #include "RHI/CommandList.h"
@@ -86,7 +87,6 @@ void PViewportPicker::AddPasses(PEngine& Engine, PRenderGraph& Graph)
     {
         return;
     }
-    bRequested = false;
 
     static const PName IdTexture = "EditorPickId";
     static const PName DepthTexture = "EditorPickDepth";
@@ -131,7 +131,13 @@ void PViewportPicker::AddPasses(PEngine& Engine, PRenderGraph& Graph)
                 List.Dispatch(1, 1);
                 List.CopyBuffer(ReadbackBuffer, 0, ResultBuffer, 0, sizeof(uint32));
 
-                // Here, because the pass does not run while its shader has an error.
+                // Here, because the pass does not run without its pipeline. Objects whose pipeline is still being
+                // created are missing, so it draws again in the next frame.
+                if (Engine.GetPipelineCache().GetCreatingCount() > 0)
+                {
+                    return;
+                }
+                bRequested = false;
                 Entities = Engine.GetRenderer().GetObjectEntities();
                 FramesLeft = PDevice::FrameCount + 1;
             });

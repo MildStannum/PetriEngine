@@ -82,6 +82,20 @@ uint32 PShader::GetVersion() const
     return Version;
 }
 
+PShaderBytecode PShader::GetNextBytecode() const
+{
+    if (!HasPendingBytecode())
+    {
+        return GetBytecode();
+    }
+    return {PendingBytecode.GetData(), static_cast<uint64>(PendingBytecode.Num())};
+}
+
+uint32 PShader::GetNextVersion() const
+{
+    return HasPendingBytecode() ? PendingVersion : Version;
+}
+
 const PString& PShader::GetError() const
 {
     return Error;
@@ -199,13 +213,17 @@ void PShaderLibrary::Flush()
     {
         ProcessResults(TakeResults(true));
     }
-    bApplyRequested = true;
-    ApplyIfReady();
+    Apply();
 }
 
 void PShaderLibrary::SetAutoApply(bool bInAutoApply)
 {
     bAutoApply = bInAutoApply;
+}
+
+void PShaderLibrary::SetApplyCondition(PFunction<bool()> InApplyCondition)
+{
+    ApplyCondition = std::move(InApplyCondition);
 }
 
 bool PShaderLibrary::IsAutoApply() const
@@ -405,12 +423,13 @@ void PShaderLibrary::ProcessResult(PShader& Shader, PResult<PCompiledShader> Res
     {
         Shader.PendingBytecode = std::move(Compiled.Bytecode);
         Shader.PendingReflection = std::move(Compiled.Reflection);
+        Shader.PendingVersion = ++Shader.LastVersion;
     }
     else
     {
         Shader.Bytecode = std::move(Compiled.Bytecode);
         Shader.Reflection = std::move(Compiled.Reflection);
-        ++Shader.Version;
+        Shader.Version = ++Shader.LastVersion;
     }
 }
 
@@ -421,18 +440,27 @@ void PShaderLibrary::ApplyIfReady()
     {
         return;
     }
-    if (bAutoApply || bApplyRequested)
+    if (GetPendingCount() == 0)
     {
-        for (const PUniquePtr<PShader>& Shader : Shaders)
+        bApplyRequested = false;
+    }
+    else if ((bAutoApply || bApplyRequested) && (!ApplyCondition || ApplyCondition()))
+    {
+        Apply();
+    }
+}
+
+void PShaderLibrary::Apply()
+{
+    for (const PUniquePtr<PShader>& Shader : Shaders)
+    {
+        if (Shader->HasPendingBytecode())
         {
-            if (Shader->HasPendingBytecode())
-            {
-                Shader->Bytecode = std::exchange(Shader->PendingBytecode, {});
-                Shader->Reflection = std::exchange(Shader->PendingReflection, {});
-                ++Shader->Version;
-                const PShaderDesc& Desc = Shader->Desc;
-                PE_LOG(LogShader, Info, "Applied {} ({}){}", Desc.VirtualPath, Desc.EntryPoint, Desc.GetDefineText());
-            }
+            Shader->Bytecode = std::exchange(Shader->PendingBytecode, {});
+            Shader->Reflection = std::exchange(Shader->PendingReflection, {});
+            Shader->Version = Shader->PendingVersion;
+            const PShaderDesc& Desc = Shader->Desc;
+            PE_LOG(LogShader, Info, "Applied {} ({}){}", Desc.VirtualPath, Desc.EntryPoint, Desc.GetDefineText());
         }
     }
     bApplyRequested = false;

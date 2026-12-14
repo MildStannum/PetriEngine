@@ -690,6 +690,16 @@ PBuffer* PDevice::FindBuffer(PBufferHandle Handle)
 
 PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name)
 {
+    PResult<PGraphicsPipeline> Pipeline = MakeGraphicsPipeline(Desc, Name);
+    if (!Pipeline.IsOk())
+    {
+        return PError{Pipeline.GetError()};
+    }
+    return AddGraphicsPipeline(std::move(Pipeline.GetValue()));
+}
+
+PResult<PGraphicsPipeline> PDevice::MakeGraphicsPipeline(const PGraphicsPipelineDesc& Desc, PStringView Name) const
+{
     const int32 ColorCount = Desc.GetColorCount();
     PE_ASSERT(Desc.VertexShader.Data);
     PE_ASSERT(Desc.PixelShader.Data || ColorCount == 0);
@@ -759,7 +769,12 @@ PResult<PPipelineHandle> PDevice::CreateGraphicsPipeline(const PGraphicsPipeline
         return PError{Result.GetError()};
     }
     State->SetName(PWideString(Name).CStr());
-    return Pipelines.Add(PGraphicsPipeline(std::move(State), Name));
+    return PGraphicsPipeline(std::move(State), Name);
+}
+
+PPipelineHandle PDevice::AddGraphicsPipeline(PGraphicsPipeline Pipeline)
+{
+    return Pipelines.Add(std::move(Pipeline));
 }
 
 void PDevice::DestroyGraphicsPipeline(PPipelineHandle Handle)
@@ -774,6 +789,16 @@ PGraphicsPipeline& PDevice::GetGraphicsPipeline(PPipelineHandle Handle)
 }
 
 PResult<PComputePipelineHandle> PDevice::CreateComputePipeline(const PComputePipelineDesc& Desc, PStringView Name)
+{
+    PResult<PComputePipeline> Pipeline = MakeComputePipeline(Desc, Name);
+    if (!Pipeline.IsOk())
+    {
+        return PError{Pipeline.GetError()};
+    }
+    return AddComputePipeline(std::move(Pipeline.GetValue()));
+}
+
+PResult<PComputePipeline> PDevice::MakeComputePipeline(const PComputePipelineDesc& Desc, PStringView Name) const
 {
     PE_ASSERT(Desc.ComputeShader.Data);
     PE_ASSERT(!Name.IsEmpty());
@@ -790,7 +815,12 @@ PResult<PComputePipelineHandle> PDevice::CreateComputePipeline(const PComputePip
         return PError{Result.GetError()};
     }
     State->SetName(PWideString(Name).CStr());
-    return ComputePipelines.Add(PComputePipeline(std::move(State), Name));
+    return PComputePipeline(std::move(State), Name);
+}
+
+PComputePipelineHandle PDevice::AddComputePipeline(PComputePipeline Pipeline)
+{
+    return ComputePipelines.Add(std::move(Pipeline));
 }
 
 void PDevice::DestroyComputePipeline(PComputePipelineHandle Handle)
@@ -850,7 +880,7 @@ D3D12_GPU_DESCRIPTOR_HANDLE PDevice::GetResourceDescriptorGpuHandle(uint32 Index
     return ResourceHeap->GetGpuHandle(Index);
 }
 
-void PDevice::ReportDeviceRemoved()
+void PDevice::ReportDeviceRemoved() const
 {
     const HRESULT Reason = Device->GetDeviceRemovedReason();
     PE_LOG(LogRHI, Error, "Device removed (0x{:08X})", static_cast<uint32>(Reason));
@@ -1226,7 +1256,7 @@ void PDevice::FreeDescriptors(const PBuffer& Buffer)
     FreeDescriptor(*ResourceHeap, Buffer.ConstantBufferIndex);
 }
 
-PResult<void> PDevice::CheckPipelineResult(long Result, PStringView Name)
+PResult<void> PDevice::CheckPipelineResult(long Result, PStringView Name) const
 {
     if (SUCCEEDED(Result))
     {

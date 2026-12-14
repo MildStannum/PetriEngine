@@ -163,7 +163,7 @@ bool PBenchmarkRun::UpdateWarmup(PEngine& Engine, double Seconds)
     {
         return true;
     }
-    if (Engine.GetShaderLibrary().GetCompilingCount() > 0)
+    if (Engine.GetShaderLibrary().GetCompilingCount() > 0 || Engine.GetPipelineCache().GetCreatingCount() > 0)
     {
         WarmupFrameCount = 0;
         WarmupSeconds = 0.0;

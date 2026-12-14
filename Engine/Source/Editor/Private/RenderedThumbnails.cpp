@@ -15,6 +15,7 @@
 #include "Core/Math/Vector.h"
 #include "Launch/Engine.h"
 #include "RenderCore/FrameConstants.h"
+#include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderGraph.h"
 #include "Renderer/Renderer.h"
 #include "RHI/CommandList.h"
@@ -74,6 +75,7 @@ PRenderedThumbnails::~PRenderedThumbnails() = default;
 
 void PRenderedThumbnails::Initialize(PEngine& Engine)
 {
+    PipelineCache = &Engine.GetPipelineCache();
     Renderer = PUniquePtr<PRenderer>::Make(
         Engine.GetDevice(), Engine.GetShaderLibrary(), Engine.GetPipelineCache(), Engine.GetAssetManager());
     for (const PShadingModel& Model : Engine.GetRenderer().GetShadingModels())
@@ -125,7 +127,7 @@ void PRenderedThumbnails::Update(PEngine& Engine)
 {
     ++Frame;
     Requested = {};
-    if (Target.IsValid())
+    if (bDrawn)
     {
         Finish(Engine);
     }
@@ -173,6 +175,11 @@ void PRenderedThumbnails::Extract(PEngine& Engine)
     Renderer->Extract(*Scene);
     bExtracted = true;
     if (!Renderer->AreShadersReady() || !Engine.GetShaderLibrary().GetShader(OutputShader).HasBytecode())
+    {
+        return;
+    }
+
+    if (Target.IsValid())
     {
         return;
     }
@@ -250,11 +257,14 @@ void PRenderedThumbnails::AddPasses(PRenderGraph& Graph)
         .Read(ColorTexture)
         .Write(TargetTexture)
         .Execute(
-            [](PRenderGraphContext& Context)
+            [this](PRenderGraphContext& Context)
             {
                 POutputConstants Constants;
                 Constants.SourceIndex = Context.GetIndex(ColorTexture);
                 Context.GetCommandList().SetDrawConstants(Constants);
+
+                // Until then, it can have the default material.
+                bDrawn = PipelineCache->GetCreatingCount() == 0;
             });
 }
 
@@ -536,6 +546,7 @@ void PRenderedThumbnails::Finish(PEngine& Engine)
         RemoveOldest(Engine);
     }
     Entry.Texture = std::exchange(Target, {});
+    bDrawn = false;
     ++TextureCount;
     NewPicture = Entry.Texture;
     Clear(Engine);

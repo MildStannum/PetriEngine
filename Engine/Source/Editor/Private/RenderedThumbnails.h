@@ -15,6 +15,7 @@
 class PCommandList;
 class PEngine;
 class PRenderer;
+class PPipelineCache;
 class PRenderGraph;
 class PScene;
 
@@ -118,6 +119,7 @@ private:
     void Clear(PEngine& Engine);
     void RemoveOldest(PEngine& Engine);
 
+    PPipelineCache* PipelineCache = nullptr;
     PUniquePtr<PScene> Scene;
     PUniquePtr<PRenderer> Renderer;
 
@@ -138,8 +140,11 @@ private:
     PArray<PGuid> LoadedMeshes;
     PArray<PGuid> LoadedTextures;
 
-    // What this frame draws Current to. Invalid while it waits for shaders.
+    // What Current is drawn to. Invalid while it waits for shaders.
     PTextureHandle Target;
+
+    // Whether Target has the picture. Drawn again in every frame until no pipeline is missing.
+    bool bDrawn = false;
 
     // The picture of the last frame, until Upload() lets ImGui read it.
     PTextureHandle NewPicture;

@@ -367,7 +367,7 @@ void PDebugUi::DrawShaders(PEngine& Engine)
         Library.GetShaderCount(),
         FormatCounts(Library.GetCompilingCount(), Library.GetErrorCount()).CStr(),
         Cache.GetPipelineCount(),
-        FormatCounts(0, Cache.GetErrorCount()).CStr());
+        FormatCounts(Cache.GetCreatingCount(), Cache.GetErrorCount()).CStr());
     ImGui::Text("Shader compiles: %d, cache hits: %d", Library.GetCompileCount(), Library.GetCacheHitCount());
 
     bool bAutoApply = Library.IsAutoApply();

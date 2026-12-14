@@ -66,6 +66,12 @@ PGraphicsPipeline::PGraphicsPipeline(PComPtr<ID3D12PipelineState> InState, PStri
 {
 }
 
+PGraphicsPipeline::PGraphicsPipeline(PGraphicsPipeline&& Other) noexcept = default;
+
+PGraphicsPipeline::~PGraphicsPipeline() = default;
+
+PGraphicsPipeline& PGraphicsPipeline::operator=(PGraphicsPipeline&& Other) noexcept = default;
+
 const PString& PGraphicsPipeline::GetName() const
 {
     return Name;
@@ -81,6 +87,12 @@ PComputePipeline::PComputePipeline(PComPtr<ID3D12PipelineState> InState, PString
       Name(InName)
 {
 }
+
+PComputePipeline::PComputePipeline(PComputePipeline&& Other) noexcept = default;
+
+PComputePipeline::~PComputePipeline() = default;
+
+PComputePipeline& PComputePipeline::operator=(PComputePipeline&& Other) noexcept = default;
 
 const PString& PComputePipeline::GetName() const
 {
