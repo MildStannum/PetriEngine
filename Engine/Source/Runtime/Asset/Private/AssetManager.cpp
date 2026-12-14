@@ -194,17 +194,7 @@ PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
     }
     FailedMaterials.Remove(Guid);
     ResolveTextures(Data.GetValue(), *Info);
-    PMaterialData& Material = Data.GetValue();
-    const PMaterialAssetHandle Handle = Materials.Add(
-        {Guid,
-         std::move(Material.Surface),
-         std::move(Material.Values),
-         std::move(Material.ShadingModel),
-         Material.BlendMode,
-         Material.AlphaCutoff,
-         Material.bTwoSided});
-    GuidToMaterial.Add(Guid, Handle);
-    return Handle;
+    return AddMaterial(Guid, std::move(Data.GetValue()));
 }
 
 PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const PMaterialData& Data)
@@ -215,10 +205,7 @@ PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const
     {
         return {};
     }
-    const PMaterialAssetHandle Handle = Materials.Add(
-        {Info.Guid, Data.Surface, Data.Values, Data.ShadingModel, Data.BlendMode, Data.AlphaCutoff, Data.bTwoSided});
-    GuidToMaterial.Add(Info.Guid, Handle);
-    return Handle;
+    return AddMaterial(Info.Guid, Data);
 }
 
 PAnimationAssetHandle PAssetManager::LoadAnimation(const PGuid& Guid)
@@ -337,6 +324,7 @@ void PAssetManager::SetMaterialBlendMode(PMaterialAssetHandle Handle, PBlendMode
 {
     PE_ASSERT(!Device.IsInFrame());
     Materials.Get(Handle).BlendMode = BlendMode;
+    ++OwnRevision;
 }
 
 void PAssetManager::SetMaterialAlphaCutoff(PMaterialAssetHandle Handle, float AlphaCutoff)
@@ -397,6 +385,7 @@ void PAssetManager::RevertMaterial(PMaterialAssetHandle Handle)
 void PAssetManager::Reload(const PArray<PGuid>& Assets)
 {
     PE_ASSERT(!Device.IsInFrame());
+    ++OwnRevision;
     for (const PGuid& Guid : Assets)
     {
         FailedTextures.Remove(Guid);
@@ -492,6 +481,11 @@ const PSkeletonAsset& PAssetManager::GetSkeleton(PSkeletonAssetHandle Handle) co
 const PAssetRegistry& PAssetManager::GetRegistry() const
 {
     return Registry;
+}
+
+uint64 PAssetManager::GetRevision() const
+{
+    return OwnRevision + Registry.GetRevision();
 }
 
 void PAssetManager::UploadPending(PCommandList& List)
@@ -844,6 +838,7 @@ PMeshAssetHandle PAssetManager::AddMesh(const PGuid& Guid, PStringView Name, PMe
     const PMeshAssetHandle Handle = Meshes.Add(MakeMesh(Guid, Name, Data));
     GuidToMesh.Add(Guid, Handle);
     AddPendingMesh(Handle, std::move(Data));
+    ++OwnRevision;
     return Handle;
 }
 
@@ -855,6 +850,21 @@ void PAssetManager::AddPendingMesh(PMeshAssetHandle Handle, PMeshData Data)
     Pending.Indices = std::move(Data.Indices);
     Pending.SkinVertices = std::move(Data.SkinVertices);
     Pending.MorphVertices = PMeshStreams::MakeMorphVertices(Data);
+}
+
+PMaterialAssetHandle PAssetManager::AddMaterial(const PGuid& Guid, PMaterialData Data)
+{
+    const PMaterialAssetHandle Handle = Materials.Add(
+        {Guid,
+         std::move(Data.Surface),
+         std::move(Data.Values),
+         std::move(Data.ShadingModel),
+         Data.BlendMode,
+         Data.AlphaCutoff,
+         Data.bTwoSided});
+    GuidToMaterial.Add(Guid, Handle);
+    ++OwnRevision;
+    return Handle;
 }
 
 void PAssetManager::DestroyBuffers(const PMeshAsset& Asset)

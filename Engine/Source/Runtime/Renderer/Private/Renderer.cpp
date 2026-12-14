@@ -14,7 +14,6 @@
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
 #include "Scene/Light.h"
-#include "Scene/MeshComponent.h"
 #include "Scene/MorphComponent.h"
 #include "Scene/Scene.h"
 #include "Scene/SkeletonComponent.h"
@@ -213,13 +212,10 @@ PMeshPassHandle PRenderer::GetTranslucentPass() const
 void PRenderer::Extract(const PScene& Scene)
 {
     ++ExtractNumber;
-    std::swap(ObjectData, PrevObjectData);
     std::swap(SkinnedObjects, PrevSkinnedObjects);
-    ObjectData.Clear();
     SkinnedObjects.Clear();
     SkinMatrices.Clear();
     MorphWeights.Clear();
-    ObjectEntities.Clear();
     Draws.Clear();
     for (const PMaterialAssetHandle Material : UsedMaterials)
     {
@@ -232,6 +228,10 @@ void PRenderer::Extract(const PScene& Scene)
     }
     DefaultMaterial = AssetManager.FindMaterial(PEngineAssets::DefaultMaterial);
     PE_ASSERT(DefaultMaterial.IsValid());
+    AssetRevision = AssetManager.GetRevision();
+    const int32 LastObjectCount = ObjectCount;
+    ObjectCount = 0;
+    KeptObjectCount = 0;
 
     Scene.ForEachComponent<PMeshComponent>(
         [this, &Scene](PEntityHandle Entity, const PMeshComponent& Component)
@@ -240,32 +240,32 @@ void PRenderer::Extract(const PScene& Scene)
             {
                 return;
             }
-            const PMeshAssetHandle Mesh = AssetManager.LoadMesh(Component.Mesh);
+            PObjectRecord& Record = GetRecord(Entity);
+            const PMeshAssetHandle Mesh = FindMesh(Record, Component.Mesh);
             if (!Mesh.IsValid())
             {
                 return;
             }
-            const PMatrix ObjectToWorld = Scene.GetWorldMatrix(Entity);
-            const bool bMirrored = PObjectData::IsMirrored(ObjectToWorld);
-            PObjectRecord& Record = GetRecord(Entity);
             const int32 SkinIndex = AddSkinnedObject(Scene, Record, Mesh);
-            const int32 ObjectIndex = AddObject(Record, ObjectToWorld, SkinIndex);
-            for (const PMeshSection& Section : AssetManager.GetMesh(Mesh).Sections)
+            UpdateObject(Record, Scene.GetWorldMatrix(Entity), SkinIndex);
+            for (const PRenderSection& Section : FindSections(Record, Component.Materials))
             {
-                const PMaterialAssetHandle Material = FindMaterial(Component, Section);
-                UseMaterial(Material);
-                const PMeshPassMaterials BlendMode = GetFlag(AssetManager.GetMaterial(Material).BlendMode);
+                UseMaterial(Section.Material);
                 Draws.Add(
-                    {ObjectIndex,
+                    {Record.ObjectIndex,
                      Mesh,
                      Section.FirstIndex,
                      Section.IndexCount,
-                     Material,
-                     BlendMode,
-                     bMirrored,
+                     Section.Material,
+                     Section.BlendMode,
+                     Record.bMirrored,
                      SkinIndex});
             }
         });
+    if (KeptObjectCount != LastObjectCount)
+    {
+        RemoveOldObjects();
+    }
     SortDraws();
     for (const PSkinnedObject& Object : PrevSkinnedObjects)
     {
@@ -283,12 +283,19 @@ void PRenderer::Extract(const PScene& Scene)
 
 void PRenderer::Upload(PCommandList& List)
 {
-    UploadFrameBuffer(List, ObjectBuffer, ObjectData.GetData(), ObjectData.Num());
-    UploadFrameBuffer(List, LightBuffer, LightData.GetData(), LightData.Num());
-    UploadFrameBuffer(List, SkinMatrixBuffer, SkinMatrices.GetData(), SkinMatrices.Num());
-    UploadFrameBuffer(List, MorphWeightBuffer, MorphWeights.GetData(), MorphWeights.Num());
+    if (GrowFrameBuffer(ObjectBuffer, ObjectData.Num()))
+    {
+        FirstChangedObject = 0;
+        EndChangedObject = ObjectData.Num();
+    }
+    UploadFrameBuffer(List, ObjectBuffer, ObjectData.GetData(), FirstChangedObject, EndChangedObject);
+    FirstChangedObject = 0;
+    EndChangedObject = 0;
+    UploadFrameBuffer(List, LightBuffer, LightData);
+    UploadFrameBuffer(List, SkinMatrixBuffer, SkinMatrices);
+    UploadFrameBuffer(List, MorphWeightBuffer, MorphWeights);
     MakeSkinningObjects();
-    UploadFrameBuffer(List, SkinningObjectBuffer, SkinningObjects.GetData(), SkinningObjects.Num());
+    UploadFrameBuffer(List, SkinningObjectBuffer, SkinningObjects);
     for (const PMaterialAssetHandle Material : UsedMaterials)
     {
         UploadMaterial(List, Material);
@@ -415,7 +422,7 @@ void PRenderer::DrawTranslucent(PRenderGraphContext& Context, const PVector3& Vi
 
 int32 PRenderer::GetObjectCount() const
 {
-    return ObjectData.Num();
+    return ObjectCount;
 }
 
 int32 PRenderer::GetDrawCount() const
@@ -533,18 +540,123 @@ bool PRenderer::WasDrawn(const PObjectRecord& Record) const
     return Record.ExtractNumber != 0 && Record.ExtractNumber + 1 == ExtractNumber;
 }
 
-int32 PRenderer::AddObject(PObjectRecord& Record, const PMatrix& ObjectToWorld, int32 SkinIndex)
+PMeshAssetHandle PRenderer::FindMesh(PObjectRecord& Record, const PGuid& Guid)
 {
-    PObjectData Object = PObjectData::Make(ObjectToWorld);
-    if (WasDrawn(Record))
+    if (Record.MeshGuid != Guid || Record.AssetRevision != AssetRevision)
     {
-        Object.PrevObjectToWorld = PrevObjectData[Record.ObjectIndex].ObjectToWorld;
+        const PMeshAssetHandle Mesh = AssetManager.LoadMesh(Guid);
+        if (!Mesh.IsValid())
+        {
+            return {};
+        }
+        Record.MeshGuid = Guid;
+        Record.Mesh = Mesh;
+        Record.AssetRevision = AssetRevision;
+        Record.Sections.Clear();
     }
-    Record.ObjectIndex = ObjectData.Add(Object);
+    return Record.Mesh;
+}
+
+const PArray<PRenderer::PRenderSection>&
+PRenderer::FindSections(PObjectRecord& Record, const PArray<PMaterialOverride>& Overrides)
+{
+    if (!Overrides.IsEmpty())
+    {
+        if (Record.Sections.IsEmpty() || Record.Overrides != Overrides)
+        {
+            Record.Overrides = Overrides;
+            MakeSections(Record.Sections, Record.Mesh, Overrides);
+        }
+        return Record.Sections;
+    }
+
+    const int32 Index = static_cast<int32>(Record.Mesh.Index);
+    if (Index >= Meshes.Num())
+    {
+        Meshes.SetNum(Index + 1);
+    }
+    PRenderMesh& Mesh = Meshes[Index];
+    if (Mesh.Mesh != Record.Mesh || Mesh.AssetRevision != AssetRevision)
+    {
+        Mesh.Mesh = Record.Mesh;
+        Mesh.AssetRevision = AssetRevision;
+        MakeSections(Mesh.Sections, Record.Mesh, Overrides);
+    }
+    return Mesh.Sections;
+}
+
+void PRenderer::MakeSections(
+    PArray<PRenderSection>& Sections, PMeshAssetHandle Mesh, const PArray<PMaterialOverride>& Overrides)
+{
+    Sections.Clear();
+    for (const PMeshSection& Section : AssetManager.GetMesh(Mesh).Sections)
+    {
+        const PMaterialAssetHandle Material = FindMaterial(Overrides, Section);
+        const PMeshPassMaterials BlendMode = GetFlag(AssetManager.GetMaterial(Material).BlendMode);
+        Sections.Add({Section.FirstIndex, Section.IndexCount, Material, BlendMode});
+    }
+}
+
+void PRenderer::UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld, int32 SkinIndex)
+{
+    const bool bNew = !WasDrawn(Record);
+    if (bNew)
+    {
+        if (FreeObjectIndices.IsEmpty())
+        {
+            FreeObjectIndices.Add(ObjectData.Num());
+            ObjectData.Emplace();
+            ObjectEntities.Emplace();
+        }
+        Record.ObjectIndex = FreeObjectIndices.Pop();
+        ObjectEntities[Record.ObjectIndex] = Record.Entity;
+    }
+    ++ObjectCount;
+    KeptObjectCount += bNew ? 0 : 1;
     Record.ExtractNumber = ExtractNumber;
     Record.SkinIndex = SkinIndex;
-    ObjectEntities.Add(Record.Entity);
-    return Record.ObjectIndex;
+
+    PObjectData& Object = ObjectData[Record.ObjectIndex];
+    const bool bMoved = !bNew && Object.ObjectToWorld != ObjectToWorld;
+    if (bNew || bMoved)
+    {
+        const PMatrix PrevObjectToWorld = bNew ? ObjectToWorld : Object.ObjectToWorld;
+        Object = PObjectData::Make(ObjectToWorld);
+        Object.PrevObjectToWorld = PrevObjectToWorld;
+        Record.bMirrored = PObjectData::IsMirrored(ObjectToWorld);
+    }
+    else if (Record.bMoved)
+    {
+        Object.PrevObjectToWorld = Object.ObjectToWorld;
+    }
+    else
+    {
+        return;
+    }
+    Record.bMoved = bMoved;
+    const bool bFirst = FirstChangedObject == EndChangedObject;
+    FirstChangedObject = bFirst ? Record.ObjectIndex : PMath::Min(FirstChangedObject, Record.ObjectIndex);
+    EndChangedObject = PMath::Max(EndChangedObject, Record.ObjectIndex + 1);
+}
+
+void PRenderer::RemoveOldObjects()
+{
+    for (int32 Index = 0; Index < ObjectEntities.Num(); ++Index)
+    {
+        PEntityHandle& Entity = ObjectEntities[Index];
+        if (!Entity.IsValid())
+        {
+            continue;
+        }
+
+        // The record can be the one of a newer entity.
+        const PObjectRecord& Record = ObjectRecords[static_cast<int32>(Entity.Index)];
+        if (Record.Entity != Entity || Record.ExtractNumber != ExtractNumber)
+        {
+            Entity = PEntityHandle();
+            FreeObjectIndices.Add(Index);
+        }
+    }
 }
 
 int32 PRenderer::AddSkinnedObject(const PScene& Scene, PObjectRecord& Record, PMeshAssetHandle MeshHandle)
@@ -837,33 +949,39 @@ void PRenderer::CreateFrameBuffer(PFrameBuffer& Buffer, int32 Capacity)
     Buffer.Capacity = Capacity;
 }
 
-void PRenderer::UploadFrameBuffer(PCommandList& List, PFrameBuffer& Buffer, const void* Data, int32 Count)
+bool PRenderer::GrowFrameBuffer(PFrameBuffer& Buffer, int32 Count)
 {
-    if (Count > Buffer.Capacity)
+    if (Count <= Buffer.Capacity)
     {
-        int32 Capacity = Buffer.Capacity;
-        while (Capacity < Count)
-        {
-            Capacity *= 2;
-        }
-        Device.DestroyBuffer(Buffer.Handle);
-        CreateFrameBuffer(Buffer, Capacity);
+        return false;
     }
+    int32 Capacity = Buffer.Capacity;
+    while (Capacity < Count)
+    {
+        Capacity *= 2;
+    }
+    Device.DestroyBuffer(Buffer.Handle);
+    CreateFrameBuffer(Buffer, Capacity);
+    return true;
+}
 
+void PRenderer::UploadFrameBuffer(
+    PCommandList& List, const PFrameBuffer& Buffer, const void* Data, int32 First, int32 End)
+{
     // A larger upload would create its own upload buffer every frame.
     const int32 MaxUploadCount = static_cast<int32>(PDevice::UploadPageSize / Buffer.Stride);
     const uint8* Bytes = static_cast<const uint8*>(Data);
-    for (int32 First = 0; First < Count; First += MaxUploadCount)
+    for (; First < End; First += MaxUploadCount)
     {
         const uint64 Offset = static_cast<uint64>(First) * Buffer.Stride;
-        const uint64 Size = static_cast<uint64>(PMath::Min(Count - First, MaxUploadCount)) * Buffer.Stride;
+        const uint64 Size = static_cast<uint64>(PMath::Min(End - First, MaxUploadCount)) * Buffer.Stride;
         List.UploadBuffer(Buffer.Handle, Offset, Bytes + Offset, Size);
     }
 }
 
-PMaterialAssetHandle PRenderer::FindMaterial(const PMeshComponent& Component, const PMeshSection& Section)
+PMaterialAssetHandle PRenderer::FindMaterial(const PArray<PMaterialOverride>& Overrides, const PMeshSection& Section)
 {
-    for (const PMaterialOverride& Override : Component.Materials)
+    for (const PMaterialOverride& Override : Overrides)
     {
         if (Override.Slot == Section.MaterialSlot)
         {

@@ -121,6 +121,10 @@ public:
 
     const PAssetRegistry& GetRegistry() const;
 
+    // Another value after each change of what LoadMesh() and LoadMaterial() return, of the sections of a mesh, or of
+    // the blend mode of a material.
+    uint64 GetRevision() const;
+
     // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
     void UploadPending(PCommandList& List);
 
@@ -185,11 +189,15 @@ private:
     void AddPendingMesh(PMeshAssetHandle Handle, PMeshData Data);
     void DestroyBuffers(const PMeshAsset& Asset);
 
+    PMaterialAssetHandle AddMaterial(const PGuid& Guid, PMaterialData Data);
     void SetMaterialValue(PMaterialAssetHandle Handle, PMaterialValue NewValue);
 
     PDevice& Device;
     PAssetRegistry& Registry;
     const PAssetImportManager& ImportManager;
+
+    // Without the changes of the registry.
+    uint64 OwnRevision = 0;
     PHandlePool<PTextureAsset> Textures;
     PMap<PGuid, PTextureAssetHandle> GuidToTexture;
     PArray<PPendingTexture> PendingTextures;

@@ -19,13 +19,13 @@
 #include "Renderer/ObjectData.h"
 #include "RHI/Buffer.h"
 #include "Scene/Entity.h"
+#include "Scene/MeshComponent.h"
 
 class PAssetManager;
 class PCommandList;
 class PDevice;
 class PRenderGraphContext;
 class PScene;
-struct PMeshComponent;
 
 struct PShadingModel
 {
@@ -116,7 +116,8 @@ public:
     int32 GetMorphedObjectCount() const;
     int32 GetSkinnedVertexCount() const;
 
-    // Whose object each ObjectIndex of MeshPass.hlsl is. Of the last Extract(), so it can change every frame.
+    // Whose object each ObjectIndex of MeshPass.hlsl is. Invalid for the ones that no object has. Of the last
+    // Extract(), so it can change every frame.
     const PArray<PEntityHandle>& GetObjectEntities() const;
 
     // Of the last Extract(), without the ambient lights. The directional lights come first in the buffer.
@@ -259,12 +260,48 @@ private:
         uint32 ReportedShadingModel = 0;
     };
 
+    // A section of a mesh with the material that draws it.
+    struct PRenderSection
+    {
+        uint32 FirstIndex = 0;
+        uint32 IndexCount = 0;
+        PMaterialAssetHandle Material;
+
+        // The one flag of the material.
+        PMeshPassMaterials BlendMode = PMeshPassMaterials::Opaque;
+    };
+
+    // What the renderer keeps of a mesh while PAssetManager::GetRevision() is the same.
+    struct PRenderMesh
+    {
+        PMeshAssetHandle Mesh;
+        uint64 AssetRevision = 0;
+
+        // Without overrides.
+        PArray<PRenderSection> Sections;
+    };
+
     // Where the last Extract() that had the entity put it.
     struct PObjectRecord
     {
         PEntityHandle Entity;
-        int32 ObjectIndex = 0;
+
+        // Stays the same while the entity is drawn.
+        int32 ObjectIndex = IndexNone;
         uint32 ExtractNumber = 0;
+
+        // In the last Extract().
+        bool bMoved = false;
+        bool bMirrored = false;
+
+        // What LoadMesh() returned for MeshGuid, if it was valid.
+        PGuid MeshGuid;
+        PMeshAssetHandle Mesh;
+        uint64 AssetRevision = 0;
+
+        // The sections of Mesh with these overrides, if there are any. Empty until they are needed.
+        PArray<PMaterialOverride> Overrides;
+        PArray<PRenderSection> Sections;
 
         // Into SkinnedObjects. IndexNone if Skin() does not move the object.
         int32 SkinIndex = IndexNone;
@@ -309,14 +346,26 @@ private:
     // Makes one if the entity has none. It can be from an older frame.
     PObjectRecord& GetRecord(PEntityHandle Entity);
 
-    // Whether the entity was drawn in the last frame, until AddObject() adds it to this one.
+    // Whether the entity was drawn in the last frame, until UpdateObject() adds it to this one.
     bool WasDrawn(const PObjectRecord& Record) const;
 
-    // Adds the object of the frame, with the matrix it had in the last one. Returns its index.
-    int32 AddObject(PObjectRecord& Record, const PMatrix& ObjectToWorld, int32 SkinIndex);
+    // LoadMesh(), without looking it up again while nothing changed.
+    PMeshAssetHandle FindMesh(PObjectRecord& Record, const PGuid& Guid);
 
-    // Call it before AddObject(). Returns the index into SkinnedObjects, or IndexNone if the vertices of the mesh are
-    // drawn as they are.
+    // Of the mesh that FindMesh() returned. Finds the materials again only after a change. The result is valid until
+    // the next call.
+    const PArray<PRenderSection>& FindSections(PObjectRecord& Record, const PArray<PMaterialOverride>& Overrides);
+    void
+    MakeSections(PArray<PRenderSection>& Sections, PMeshAssetHandle Mesh, const PArray<PMaterialOverride>& Overrides);
+
+    // Adds the object to the frame, and writes what changed since the last one.
+    void UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld, int32 SkinIndex);
+
+    // Frees the indices of the objects that the last frame had and this one has not.
+    void RemoveOldObjects();
+
+    // Call it before UpdateObject(). Returns the index into SkinnedObjects, or IndexNone if the vertices of the mesh
+    // are drawn as they are.
     int32 AddSkinnedObject(const PScene& Scene, PObjectRecord& Record, PMeshAssetHandle MeshHandle);
 
     // The pose of the entity. nullptr if no bones move the mesh.
@@ -336,12 +385,23 @@ private:
     void ExtractLights(const PScene& Scene);
     void CreateFrameBuffer(PFrameBuffer& Buffer, int32 Capacity);
 
-    // Makes the buffer larger if it has no room for Count elements.
-    void UploadFrameBuffer(PCommandList& List, PFrameBuffer& Buffer, const void* Data, int32 Count);
+    // Makes a larger buffer, without the old data, if it has no room for Count elements. Returns whether it did.
+    bool GrowFrameBuffer(PFrameBuffer& Buffer, int32 Count);
 
-    // The override of the component, the default of the mesh, or the default of the engine: the first that can be
+    // Copies the elements from First up to End. Data starts at the element 0.
+    void UploadFrameBuffer(PCommandList& List, const PFrameBuffer& Buffer, const void* Data, int32 First, int32 End);
+
+    // Grows the buffer and copies all of Data.
+    template <typename T>
+    void UploadFrameBuffer(PCommandList& List, PFrameBuffer& Buffer, const PArray<T>& Data)
+    {
+        GrowFrameBuffer(Buffer, Data.Num());
+        UploadFrameBuffer(List, Buffer, Data.GetData(), 0, Data.Num());
+    }
+
+    // The override for the slot, the default of the mesh, or the default of the engine: the first that can be
     // loaded.
-    PMaterialAssetHandle FindMaterial(const PMeshComponent& Component, const PMeshSection& Section);
+    PMaterialAssetHandle FindMaterial(const PArray<PMaterialOverride>& Overrides, const PMeshSection& Section);
 
     // Returns an invalid handle for an invalid GUID.
     PMaterialAssetHandle LoadMaterial(const PGuid& Guid);
@@ -393,20 +453,26 @@ private:
     // Counts the calls of Draw().
     uint32 DrawNumber = 0;
 
-    // The render scene.
+    // The render scene. An object keeps its index while it is drawn, and some have no object.
     PArray<PObjectData> ObjectData;
 
-    // Whose object each one is.
+    // Whose object each one is. Invalid if there is none.
     PArray<PEntityHandle> ObjectEntities;
+    PArray<int32> FreeObjectIndices;
+    int32 ObjectCount = 0;
+
+    // The ones of them that the last frame had too.
+    int32 KeptObjectCount = 0;
+
+    // The range of ObjectData that changed since the last Upload().
+    int32 FirstChangedObject = 0;
+    int32 EndChangedObject = 0;
     PArray<PRenderDraw> Draws;
 
     // Used by SortDraws().
     PArray<PDrawOrder> DrawOrder;
     PArray<PDrawOrder> NextDrawOrder;
     PArray<PRenderDraw> SortedDraws;
-
-    // Of the Extract() before the last one.
-    PArray<PObjectData> PrevObjectData;
 
     // By PEntityHandle::Index.
     PArray<PObjectRecord> ObjectRecords;
@@ -435,6 +501,12 @@ private:
     PArray<PEntityHandle> LightEntities;
     int32 DirectionalLightCount = 0;
     PVector3 AmbientColor;
+
+    // PAssetManager::GetRevision() when the last Extract() started.
+    uint64 AssetRevision = 0;
+
+    // By PMeshAssetHandle::Index.
+    PArray<PRenderMesh> Meshes;
 
     // By PMaterialAssetHandle::Index.
     PArray<PRenderMaterial> Materials;
