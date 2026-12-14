@@ -2,6 +2,7 @@
 
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Path.h"
+#include "Scene/Entity.h"
 
 class PEditorHistory;
 class PEditorSelection;
@@ -40,4 +41,5 @@ private:
     PUniquePtr<PScene> SavedScene;
     PPath SavedFile;
     bool bSavedModified = false;
+    PEntityHandle SavedCamera;
 };

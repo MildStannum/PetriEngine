@@ -66,6 +66,7 @@ void PEditorPlay::Start(PEngine& Engine, PEditorHistory& History)
     SavedScene->CopyFrom(Engine.GetScene());
     SavedFile = Engine.GetSceneFile();
     bSavedModified = Engine.IsSceneModified();
+    SavedCamera = Engine.GetViewCamera();
     Engine.SetMouseCaptured(false);
     Engine.SetPlaying(true);
 }
@@ -77,6 +78,9 @@ void PEditorPlay::Stop(PEngine& Engine, PEditorSelection& Selection)
     bRequested = false;
     Engine.SetMouseCaptured(false);
     Engine.SetPlaying(false);
+
+    // First, as RestoreScene() lets the project set another.
+    Engine.SetViewCamera(SavedCamera);
     Engine.RestoreScene(*SavedScene, SavedFile, bSavedModified);
     SavedScene.Reset();
     Selection.Set(Selection.Get(Engine.GetScene()));
