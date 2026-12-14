@@ -23,7 +23,8 @@ struct PHook
 // For PRenderExtensions::AddPassAfter() and ReplacePass().
 struct PFramePass
 {
-    // Moves the vertices of the meshes with bones. Runs before every other pass, and only if there are such meshes.
+    // Moves the vertices of the meshes with bones or morph targets. Runs before every other pass, and only if
+    // PRenderer::NeedsSkinning().
     inline static const PName Skinning = "Skinning";
 
     // Clears the scene textures. Runs before the passes that draw.
