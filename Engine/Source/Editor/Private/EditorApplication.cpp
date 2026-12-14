@@ -90,10 +90,10 @@ void PEditorApplication::OnResize(PEngine& Engine, int32 Width, int32 Height)
     Project.OnResize(Engine, Width, Height);
 }
 
-void PEditorApplication::OnSceneChanged(PEngine& Engine)
+void PEditorApplication::OnSceneChanged(PEngine& Engine, PSceneChange Change)
 {
     State->Actions.GetHistory().Clear();
-    Project.OnSceneChanged(Engine);
+    Project.OnSceneChanged(Engine, Change);
 }
 
 bool PEditorApplication::CanClose(PEngine& Engine)
@@ -110,7 +110,7 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     PEditorHistory& History = State->Actions.GetHistory();
     if (State->EditMenu.Update(Engine, History, State->Selection))
     {
-        Project.OnSceneChanged(Engine);
+        Project.OnSceneChanged(Engine, PSceneChange::Restored);
     }
     Project.Update(Engine, DeltaSeconds);
 

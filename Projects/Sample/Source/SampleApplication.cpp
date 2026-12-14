@@ -392,12 +392,10 @@ void PSampleApplication::Shutdown(PEngine& Engine)
     Rendering.Shutdown(Engine);
 }
 
-void PSampleApplication::OnSceneChanged(PEngine& Engine)
+void PSampleApplication::OnSceneChanged(PEngine& Engine, PSceneChange Change)
 {
     FindEntities(Engine.GetScene());
-
-    // An undo or a redo in the editor modifies the scene, which is still the default one.
-    if (!Engine.IsSceneModified())
+    if (Change == PSceneChange::Replaced)
     {
         DefaultSceneFile = PPath();
     }
@@ -549,9 +547,16 @@ void PSampleApplication::CreateDefaultScene(PEngine& Engine)
 
 void PSampleApplication::FindEntities(const PScene& Scene)
 {
-    Triangle = FindEntity(Scene, Scene.GetRootEntities(), TriangleName);
-    TurningBox = FindEntity(Scene, Scene.GetRootEntities(), TurningBoxName);
-    SlidingBox = FindEntity(Scene, Scene.GetRootEntities(), SlidingBoxName);
+    const auto Find = [&Scene](PEntityHandle& Entity, const char* Name)
+    {
+        if (!Scene.IsAlive(Entity))
+        {
+            Entity = FindEntity(Scene, Scene.GetRootEntities(), Name);
+        }
+    };
+    Find(Triangle, TriangleName);
+    Find(TurningBox, TurningBoxName);
+    Find(SlidingBox, SlidingBoxName);
 }
 
 void PSampleApplication::SaveScene(PEngine& Engine)

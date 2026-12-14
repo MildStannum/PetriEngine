@@ -6,6 +6,15 @@
 class PEngine;
 class PRenderGraph;
 
+enum class PSceneChange : uint8
+{
+    // PEngine::LoadScene() or NewScene() replaced the entities.
+    Replaced,
+
+    // The editor made or destroyed entities to undo or redo an edit. The other entities keep their handles.
+    Restored,
+};
+
 // The part of the program that a project provides. PEngine::Run() calls it.
 class PApplication
 {
@@ -29,10 +38,8 @@ public:
     {
     }
 
-    // Called after PEngine::LoadScene() and NewScene() replaced the entities, also from Initialize(), and after the
-    // editor made or destroyed entities to undo or redo an edit. Find the entities that the application uses again
-    // here.
-    virtual void OnSceneChanged(PEngine&)
+    // Also called from Initialize(), if it loads a scene. Find the entities that the application uses again here.
+    virtual void OnSceneChanged(PEngine&, PSceneChange)
     {
     }
 

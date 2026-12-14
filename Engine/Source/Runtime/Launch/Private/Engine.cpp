@@ -568,7 +568,7 @@ void PEngine::FinishSceneChange(const PPath& File)
     bSceneModified = false;
     if (Application)
     {
-        Application->OnSceneChanged(*this);
+        Application->OnSceneChanged(*this, PSceneChange::Replaced);
     }
 }
 

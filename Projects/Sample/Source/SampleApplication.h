@@ -21,13 +21,15 @@ class PSampleApplication : public PApplication
 public:
     PResult<void> Initialize(PEngine& Engine) override;
     void Shutdown(PEngine& Engine) override;
-    void OnSceneChanged(PEngine& Engine) override;
+    void OnSceneChanged(PEngine& Engine, PSceneChange Change) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
     void CreateMaterials(PEngine& Engine);
     void CreateDefaultScene(PEngine& Engine);
+
+    // Only those that are gone, because the others can have a new name.
     void FindEntities(const PScene& Scene);
     void SaveScene(PEngine& Engine);
     void MoveBoxes(PScene& Scene, float DeltaSeconds);

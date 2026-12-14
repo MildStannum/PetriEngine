@@ -17,7 +17,7 @@ public:
     PResult<void> Initialize(PEngine& Engine) override;
     void Shutdown(PEngine& Engine) override;
     void OnResize(PEngine& Engine, int32 Width, int32 Height) override;
-    void OnSceneChanged(PEngine& Engine) override;
+    void OnSceneChanged(PEngine& Engine, PSceneChange Change) override;
     bool CanClose(PEngine& Engine) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
