@@ -9,9 +9,11 @@
 #include "Asset/GltfImporter.h"
 #include "Asset/MaterialImporter.h"
 #include "Asset/TextureImporter.h"
+#include "BenchmarkRun.h"
 #include "Core/Assert.h"
 #include "Core/Async/JobQueue.h"
 #include "Core/Math/Math.h"
+#include "Core/Misc/CpuTimes.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Misc/Settings.h"
 #include "Core/Platform/Input.h"
@@ -20,6 +22,7 @@
 #include "DebugUi.h"
 #include "Gui/Gui.h"
 #include "Launch/Application.h"
+#include "Launch/Benchmark.h"
 #include "Launch/FrameNames.h"
 #include "Launch/LaunchLog.h"
 #include "RenderCore/FrameConstants.h"
@@ -50,6 +53,9 @@
 namespace
 {
 bool bEngineCreated = false;
+
+// A whole frame, for PCpuTimes.
+constexpr const char* FrameScopeName = "Frame";
 
 struct POutputConstants
 {
@@ -93,6 +99,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
 {
     PE_ASSERT(!bEngineCreated);
     bEngineCreated = true;
+    PCpuTimes::SetThread();
 
     PPaths::SetProjectDir(Desc.ProjectDir);
     const PResult<void> LogFile = PLog::OpenFile(PPaths::GetLogDir() / PPath(PPaths::GetProjectName() + ".log"));
@@ -107,12 +114,13 @@ PEngine::PEngine(const PEngineDesc& Desc)
     const bool bGpuBasedValidation = PSettings::GetBool(PSettingKeys::GpuBasedValidation, false);
     const bool bLoadRenderDoc = PSettings::GetBool(PSettingKeys::LoadRenderDoc, false);
 
-    PRenderDoc::Initialize(bLoadRenderDoc, PPaths::GetCaptureDir());
+    PRenderDoc::Initialize(bLoadRenderDoc && !Desc.bBenchmark, PPaths::GetCaptureDir());
 
     PWindowDesc WindowDesc;
     WindowDesc.Title = Desc.WindowTitle;
     WindowDesc.Width = Desc.WindowWidth;
     WindowDesc.Height = Desc.WindowHeight;
+    WindowDesc.bOffScreen = Desc.bBenchmark;
     Window = PUniquePtr<PWindow>::Make(WindowDesc);
 
     PDeviceDesc DeviceDesc;
@@ -209,12 +217,32 @@ int32 PEngine::Run(PApplication& InApplication)
     }
     Application->Shutdown(*this);
     Application = nullptr;
-    return Initialized.IsOk() ? 0 : 1;
+    if (Benchmark)
+    {
+        PE_LOG(LogLaunch, Error, "The benchmark did not finish");
+    }
+    return Initialized.IsOk() && !Benchmark ? 0 : 1;
 }
 
 void PEngine::RequestExit()
 {
     bExitRequested = true;
+}
+
+PResult<void> PEngine::StartBenchmark(const PBenchmarkDesc& Desc)
+{
+    if (Device->IsGpuBasedValidationEnabled())
+    {
+        return PError{"A benchmark cannot run with GPU-based validation"};
+    }
+    if (PRenderDoc::IsAvailable())
+    {
+        return PError{"A benchmark cannot run with RenderDoc"};
+    }
+    SwapChain->SetVSync(false);
+    Gui->DisableLayoutFile();
+    Benchmark = PUniquePtr<PBenchmarkRun>::Make(Desc);
+    return {};
 }
 
 bool PEngine::IsPlaying() const
@@ -532,6 +560,9 @@ void PEngine::RunFrames()
     double LastSeconds = 0.0;
     bool bFirstFrame = true;
 
+    // Comes before the parts of a frame in the list.
+    PCpuTimes::Begin(FrameScopeName);
+
     while (true)
     {
         Window->PumpMessages();
@@ -565,6 +596,10 @@ void PEngine::RunFrames()
         const double Seconds = PPlatformTime::GetSeconds();
         const double DeltaSeconds = bFirstFrame ? 0.0 : Seconds - LastSeconds;
         LastSeconds = Seconds;
+        if (!bFirstFrame)
+        {
+            UpdateCpuTimes(DeltaSeconds);
+        }
         bFirstFrame = false;
 
         ShaderWatcher->Tick();
@@ -587,23 +622,67 @@ void PEngine::RunFrames()
         {
             if (!bPlayPaused)
             {
+                PE_CPU_SCOPE("UpdatePlay");
                 Application->UpdatePlay(*this, FrameSeconds);
             }
+            PE_CPU_SCOPE("Animation");
             AnimationSystem->Update(*Scene, *AssetManager, bPlayPaused ? 0.0f : FrameSeconds);
         }
 
         // Before the windows of the engine: a dock space has to come before the windows in it.
-        Application->Update(*this, FrameSeconds);
+        {
+            PE_CPU_SCOPE("Update");
+            Application->Update(*this, FrameSeconds);
+        }
         NotifyResize();
-        DebugUi->Draw(*this, DeltaSeconds);
-        DebugUi->DrawDebugView(*this);
-        DebugUi->DrawShaderErrors(*this);
-
-        Renderer->Extract(*Scene);
+        {
+            PE_CPU_SCOPE("DebugUi");
+            DebugUi->Draw(*this, DeltaSeconds);
+            DebugUi->DrawDebugView(*this);
+            DebugUi->DrawShaderErrors(*this);
+        }
+        {
+            PE_CPU_SCOPE("Extract");
+            Renderer->Extract(*Scene);
+        }
         RenderFrame();
-        SwapChain->Present();
+        {
+            PE_CPU_SCOPE("Present");
+            SwapChain->Present();
+        }
         PRenderDoc::Tick();
     }
+}
+
+void PEngine::UpdateCpuTimes(double FrameSeconds)
+{
+    PCpuTimes::End(PCpuTimes::Begin(FrameScopeName), FrameSeconds);
+    PCpuTimes::EndFrame();
+    if (!Benchmark)
+    {
+        return;
+    }
+    Benchmark->AddFrame(*this, FrameSeconds);
+    if (!Benchmark->IsFinished())
+    {
+        return;
+    }
+    const PResult<void> Saved = Benchmark->Save(*this);
+    if (Saved.IsOk())
+    {
+        Benchmark.Reset();
+    }
+    else
+    {
+        PE_LOG(LogLaunch, Error, "Failed to save the benchmark: {}", Saved.GetError());
+    }
+    RequestExit();
+}
+
+PCommandList& PEngine::BeginDeviceFrame()
+{
+    PE_CPU_SCOPE("WaitForGpu");
+    return Device->BeginFrame();
 }
 
 void PEngine::HandleShortcuts()
@@ -658,17 +737,29 @@ void PEngine::FinishSceneChange(const PPath& File)
 void PEngine::RenderFrame()
 {
     bRenderingFrame = true;
-    PCommandList& List = Device->BeginFrame();
-    AssetManager->UploadPending(List);
-    Renderer->Upload(List);
+    PCommandList& List = BeginDeviceFrame();
+    {
+        PE_CPU_SCOPE("UploadAssets");
+        AssetManager->UploadPending(List);
+    }
+    {
+        PE_CPU_SCOPE("Upload");
+        Renderer->Upload(List);
+    }
     const PTextureHandle Output = GetOutputTexture();
     List.Transition(Output, PTextureState::RenderTarget);
     List.ClearRenderTarget(Output, {0.0f, 0.0f, 0.0f, 1.0f});
 
     PRenderGraph Graph(*RenderGraphPool, *RenderExtensions);
     Graph.ImportTexture(PFrameResource::BackBuffer, Output);
-    BuildRenderGraph(Graph);
-    Graph.Execute(List);
+    {
+        PE_CPU_SCOPE("BuildGraph");
+        BuildRenderGraph(Graph);
+    }
+    {
+        PE_CPU_SCOPE("ExecuteGraph");
+        Graph.Execute(List);
+    }
     RenderGraphPool->EndFrame();
 
     const PTextureHandle DebugViewTexture = RenderGraphPool->GetDebugViewTexture();
@@ -683,9 +774,12 @@ void PEngine::RenderFrame()
         List.Transition(ViewportTexture, PTextureState::ShaderResource);
         List.ClearRenderTarget(BackBuffer, {0.0f, 0.0f, 0.0f, 1.0f});
     }
-    List.BeginMarker("ImGui");
-    Gui->Render(List, BackBuffer);
-    List.EndMarker();
+    {
+        PE_CPU_SCOPE("Gui");
+        List.BeginMarker("ImGui");
+        Gui->Render(List, BackBuffer);
+        List.EndMarker();
+    }
     List.Transition(BackBuffer, PTextureState::Common);
     Device->EndFrame();
     bRenderingFrame = false;

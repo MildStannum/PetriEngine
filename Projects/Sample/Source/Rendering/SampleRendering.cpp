@@ -47,6 +47,25 @@ void PSampleRendering::Update(PEngine& Engine)
     Taa.Update(Engine);
 }
 
+void PSampleRendering::SetFeatures(const PSampleFeatures& Features)
+{
+    DepthPrepass.SetEnabled(Features.bDepthPrepass);
+    GBuffer.SetEnabled(Features.bGBuffer);
+    ShadowMap.SetEnabled(Features.bShadowMap);
+    Ibl.SetEnabled(Features.bIbl);
+    Taa.SetEnabled(Features.bTaa);
+}
+
+PSampleFeatures PSampleRendering::GetFeatures() const
+{
+    return {DepthPrepass.IsEnabled(), GBuffer.IsEnabled(), ShadowMap.IsEnabled(), Ibl.IsEnabled(), Taa.IsEnabled()};
+}
+
+bool PSampleRendering::HasPanorama(PEngine& Engine) const
+{
+    return Ibl.HasPanorama(Engine);
+}
+
 void PSampleRendering::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
     if (GBuffer.IsEnabled())

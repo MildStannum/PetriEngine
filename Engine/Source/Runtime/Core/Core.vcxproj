@@ -34,6 +34,7 @@
     <ClCompile Include="Private\Math\Matrix.cpp" />
     <ClCompile Include="Private\Math\Quaternion.cpp" />
     <ClCompile Include="Private\Math\Transform.cpp" />
+    <ClCompile Include="Private\Misc\CpuTimes.cpp" />
     <ClCompile Include="Private\Misc\Guid.cpp" />
     <ClCompile Include="Private\Misc\Hash.cpp" />
     <ClCompile Include="Private\Misc\Json.cpp" />
@@ -78,6 +79,7 @@
     <ClInclude Include="Public\Core\Math\Vector.h" />
     <ClInclude Include="Public\Core\Memory\UniquePtr.h" />
     <ClInclude Include="Public\Core\Misc\BinaryStream.h" />
+    <ClInclude Include="Public\Core\Misc\CpuTimes.h" />
     <ClInclude Include="Public\Core\Misc\Guid.h" />
     <ClInclude Include="Public\Core\Misc\Hash.h" />
     <ClInclude Include="Public\Core\Misc\Json.h" />

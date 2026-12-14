@@ -13,6 +13,16 @@ public:
     void ShowUi();
     void AddPass(PEngine& Engine, PRenderGraph& Graph);
 
+    bool IsEnabled() const
+    {
+        return bEnabled;
+    }
+
+    void SetEnabled(bool bInEnabled)
+    {
+        bEnabled = bInEnabled;
+    }
+
 private:
     PMeshPassHandle MeshPass;
     bool bEnabled = true;

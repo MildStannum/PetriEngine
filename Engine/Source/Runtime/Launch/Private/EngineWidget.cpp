@@ -1,5 +1,6 @@
 #include "Launch/EngineWidget.h"
 
+#include "Core/Misc/CpuTimes.h"
 #include "Launch/Engine.h"
 #include "RenderCore/RenderGraph.h"
 #include "RHI/RenderDoc.h"
@@ -158,6 +159,33 @@ void PEngineWidget::DrawRenderPasses(PEngine& Engine)
         ImGui::EndTable();
     }
     ImGui::Text("Total: %.3f ms", GetTotalGpuMilliseconds(Passes));
+}
+
+void PEngineWidget::DrawCpuTimes()
+{
+    constexpr ImGuiTableFlags Flags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg |
+                                      ImGuiTableFlags_NoHostExtendX | ImGuiTableFlags_NoKeepColumnsVisible;
+    if (!ImGui::BeginTable("CpuTimes", 3, Flags))
+    {
+        return;
+    }
+    ImGui::TableSetupColumn("Scope");
+    ImGui::TableSetupColumn("CPU ms");
+    ImGui::TableSetupColumn("Count");
+    ImGui::TableHeadersRow();
+    for (const PCpuTime& Time : PCpuTimes::GetAverages())
+    {
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(Time.Name.ToString().CStr());
+        ImGui::TableNextColumn();
+        if (Time.Milliseconds >= 0.0f)
+        {
+            ImGui::Text("%.3f", Time.Milliseconds);
+        }
+        ImGui::TableNextColumn();
+        ImGui::Text("%.4g", Time.Count);
+    }
+    ImGui::EndTable();
 }
 
 const char* PEngineWidget::GetPassTypeName(PRenderGraphPassType Type)

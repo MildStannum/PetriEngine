@@ -36,6 +36,18 @@ public:
     static void DeclareRead(PRenderGraphPass& Pass);
     void SetConstants(const PRenderGraphContext& Context, PSamplePassConstants& Constants) const;
 
+    bool HasPanorama(PEngine& Engine) const;
+
+    bool IsEnabled() const
+    {
+        return bEnabled;
+    }
+
+    void SetEnabled(bool bInEnabled)
+    {
+        bEnabled = bInEnabled;
+    }
+
 private:
     // The passes that bake, in their order.
     enum PBakePass : int32

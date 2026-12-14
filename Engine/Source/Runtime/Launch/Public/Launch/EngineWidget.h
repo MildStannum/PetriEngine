@@ -14,6 +14,9 @@ public:
     // The passes of the last frame in their order, with a box that turns each off, and the total time.
     static void DrawRenderPasses(PEngine& Engine);
 
+    // PCpuTimes. A time includes the ones of the scopes inside.
+    static void DrawCpuTimes();
+
     static const char* GetPassTypeName(PRenderGraphPassType Type);
 
     // Why the pass did not run. Empty if it did.

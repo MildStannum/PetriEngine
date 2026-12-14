@@ -23,6 +23,16 @@ public:
     static void DeclareRead(PRenderGraphPass& Pass);
     void SetConstants(const PRenderGraphContext& Context, PSamplePassConstants& Constants) const;
 
+    bool IsEnabled() const
+    {
+        return bEnabled;
+    }
+
+    void SetEnabled(bool bInEnabled)
+    {
+        bEnabled = bInEnabled;
+    }
+
 private:
     // Looks along the light from the middle of the map.
     PMatrix MakeLightToWorld(const PMatrix& LightTransform, const PVector3& Center) const;

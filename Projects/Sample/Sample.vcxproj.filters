@@ -77,6 +77,9 @@
     </None>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Source\Benchmark.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Main.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -103,6 +106,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Source\Benchmark.h">
+      <Filter>Source</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Rendering\DepthPrepass.h">
       <Filter>Source</Filter>
     </ClInclude>
@@ -122,6 +128,9 @@
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="Source\Rendering\Taa.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\SampleAssets.h">
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="Source\SampleApplication.h">

@@ -1,6 +1,7 @@
 #include "Editor/EditorApplication.h"
 
 #include "ContentBrowserPanel.h"
+#include "Core/Misc/CpuTimes.h"
 #include "DetailsPanel.h"
 #include "EditMenu.h"
 #include "EditorActions.h"
@@ -163,6 +164,19 @@ void PEditorApplication::UpdatePlay(PEngine& Engine, float DeltaSeconds)
 
 void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
 {
+    UpdateFrame(Engine, DeltaSeconds);
+    Project.Update(Engine, DeltaSeconds);
+    DrawPanels(Engine);
+}
+
+void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
+{
+    Project.BuildRenderGraph(Engine, Graph);
+}
+
+void PEditorApplication::UpdateFrame(PEngine& Engine, float DeltaSeconds)
+{
+    PE_CPU_SCOPE("Editor");
     HandlePlayRequest(Engine);
     if (!State->Viewport.IsDraggingGizmo())
     {
@@ -176,13 +190,16 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     DrawDockSpace();
     State->SceneFileMenu.Update(Engine);
     State->ContentBrowser.Update(Engine, State->bShowContentBrowser);
-    PEditorHistory& History = State->Actions.GetHistory();
-    if (State->EditMenu.Update(Engine, History, State->Selection))
+    if (State->EditMenu.Update(Engine, State->Actions.GetHistory(), State->Selection))
     {
         Project.OnSceneChanged(Engine, PSceneChange::Restored);
     }
     State->Camera.Update(Engine, DeltaSeconds);
-    Project.Update(Engine, DeltaSeconds);
+}
+
+void PEditorApplication::DrawPanels(PEngine& Engine)
+{
+    PE_CPU_SCOPE("Editor");
 
     // The details follow a frame later, so that a value that is being typed goes to its entity first.
     const PEditorSelection ShownSelection = State->Selection;
@@ -220,14 +237,9 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     // One drag or one input is one edit. The widgets do not always tell when it ends, such as one that went away.
     if (!ImGui::IsAnyItemActive() && !State->Viewport.IsDraggingGizmo())
     {
-        History.CloseEdit(Engine);
+        State->Actions.GetHistory().CloseEdit(Engine);
     }
     State->Play.EndFrame();
-}
-
-void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
-{
-    Project.BuildRenderGraph(Engine, Graph);
 }
 
 void PEditorApplication::HandlePlayRequest(PEngine& Engine)

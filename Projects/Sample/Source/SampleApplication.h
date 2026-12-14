@@ -3,6 +3,7 @@
 #include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
 #include "Asset/TextureAsset.h"
+#include "Benchmark.h"
 #include "Core/Misc/Path.h"
 #include "Launch/Application.h"
 #include "Launch/FreeCamera.h"
@@ -19,6 +20,8 @@ class PScene;
 class PSampleApplication : public PApplication
 {
 public:
+    explicit PSampleApplication(const PBenchmark& InBenchmark);
+
     PResult<void> Initialize(PEngine& Engine) override;
     void Shutdown(PEngine& Engine) override;
     void OnSceneChanged(PEngine& Engine, PSceneChange Change) override;
@@ -28,6 +31,9 @@ public:
 
 private:
     void CreateMaterials(PEngine& Engine);
+
+    // Reads the scene file, or makes the default scene if there is none.
+    void CreateScene(PEngine& Engine);
     void CreateDefaultScene(PEngine& Engine);
 
     // Only those that are gone, because the others can have a new name.
@@ -38,6 +44,7 @@ private:
     void AddVignettePass(PEngine& Engine, PRenderGraph& Graph);
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
 
+    PBenchmark Benchmark;
     PTextureAssetHandle Checker;
     PMeshAssetHandle TriangleMesh;
     PMaterialAssetHandle MovingStripes;

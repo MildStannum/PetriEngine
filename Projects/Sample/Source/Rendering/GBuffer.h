@@ -21,6 +21,11 @@ public:
         return bEnabled;
     }
 
+    void SetEnabled(bool bInEnabled)
+    {
+        bEnabled = bInEnabled;
+    }
+
     // The texture is not there when the feature is off.
     static void DeclareVelocityRead(PRenderGraphPass& Pass);
     static uint32 GetVelocityIndex(const PRenderGraphContext& Context);

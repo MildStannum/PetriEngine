@@ -18,6 +18,7 @@
 #include "Renderer/Renderer.h"
 #include "RHI/CommandList.h"
 #include "RHI/Device.h"
+#include "SampleAssets.h"
 #include "Scene/Camera.h"
 #include "Scene/Light.h"
 #include "Scene/MeshComponent.h"
@@ -44,7 +45,7 @@ constexpr const char* TriangleName = "Triangle";
 constexpr const char* TurningBoxName = "Turning Box";
 constexpr const char* SlidingBoxName = "Sliding Box";
 
-constexpr PGuid BoxMesh = {0x2c75e0a94b1d4f86, 0xb0e3476da8925c1f};
+constexpr PGuid BoxMesh = PSampleAssets::BoxMesh;
 constexpr PGuid PanelMesh = {0xe4701b9d3c5a4f82, 0x96ad08f35c71be24};
 constexpr PGuid OrangeStripes = {0x91d3f27c5e084ab6, 0x8a41c0d97be2356f};
 constexpr PGuid BlueStripes = {0x47ae86b10f3c4d29, 0xad5f13e8706bc942};
@@ -56,7 +57,7 @@ constexpr PGuid Holes = {0xc92d5e7a1f634b08, 0xa0f6841d3be9572c};
 constexpr PGuid HolesTexture = {0x5b3a0d94e6c84172, 0xb81f7c25d9460ea3};
 constexpr PGuid RedGlass = {0x73d9c41f82be4065, 0x8f12a6e70b5d39c4};
 constexpr PGuid BlueGlass = {0x0ae8625bf7c14d93, 0xb36f94d21e805a7c};
-constexpr PGuid Gray = {0xd679ec2cf9d74062, 0x8036a9682a8fa486};
+constexpr PGuid Gray = PSampleAssets::GrayMaterial;
 constexpr PGuid CheckerMaterial = {0x35f2a8d06e174b9c, 0xb7410dc95ae8f263};
 
 constexpr uint32 White = 0xFFFFFFFF;
@@ -333,8 +334,20 @@ void SpawnModels(PEngine& Engine)
 }
 }
 
+PSampleApplication::PSampleApplication(const PBenchmark& InBenchmark) : Benchmark(InBenchmark)
+{
+}
+
 PResult<void> PSampleApplication::Initialize(PEngine& Engine)
 {
+    if (Benchmark.IsEnabled())
+    {
+        const PResult<void> Checked = Benchmark.CheckName();
+        if (!Checked.IsOk())
+        {
+            return Checked;
+        }
+    }
     Checker = LoadChecker(Engine);
     TriangleMesh = CreateTriangle(Engine);
     CreateBox(Engine);
@@ -355,25 +368,23 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
     Scene.AddComponent<PCameraComponent>(Camera);
     Scene.SetTransient(Camera, true);
     Engine.SetViewCamera(Camera);
-    const PPath SceneFile = PPaths::GetProjectContentDir() / "Sample.pscene";
-    if (PFileSystem::Exists(SceneFile))
+    if (Benchmark.IsEnabled())
     {
-        const PResult<void> Loaded = Engine.LoadScene(SceneFile);
-        if (!Loaded.IsOk())
+        const PResult<void> Created = Benchmark.CreateScene(Engine, Rendering, Camera);
+        if (!Created.IsOk())
         {
-            PE_LOG(LogSample, Error, "Failed to load the scene: {}", Loaded.GetError());
+            return Created;
         }
-        else if (!HasLights(Scene))
+        if (Benchmark.UsesDefaultScene())
         {
-            SpawnLights(Scene);
-            PE_LOG(LogSample, Info, "Added a sun and an ambient light, because the scene file has no lights");
+            bMoveBoxes = false;
+            CreateDefaultScene(Engine);
+            FindEntities(Scene);
         }
     }
     else
     {
-        CreateDefaultScene(Engine);
-        FindEntities(Scene);
-        DefaultSceneFile = SceneFile;
+        CreateScene(Engine);
     }
 
     BackgroundShader = LoadShader(Engine, "/Project/Shaders/Background.hlsl", "PixelMain", PShaderStage::Pixel);
@@ -385,7 +396,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
             AddVignettePass(Engine, Graph);
         });
 
-    return {};
+    return Benchmark.IsEnabled() ? Benchmark.Start(Engine, Rendering) : PResult<void>();
 }
 
 void PSampleApplication::Shutdown(PEngine& Engine)
@@ -408,6 +419,11 @@ void PSampleApplication::UpdatePlay(PEngine& Engine, float DeltaSeconds)
     const double Offset = StripesOffset;
     Engine.GetAssetManager().SetMaterialValue(MovingStripes, "Offset", &Offset, 1);
 
+    if (Benchmark.IsEnabled())
+    {
+        // The camera stays.
+        return;
+    }
     const PScene& Scene = Engine.GetScene();
     if (!std::exchange(bFollowsCamera, true) && Scene.IsAlive(Camera))
     {
@@ -423,6 +439,7 @@ void PSampleApplication::Update(PEngine& Engine, float)
     {
         bFollowsCamera = false;
     }
+    Benchmark.Update(Engine);
     ShowUi(Engine);
     Rendering.Update(Engine);
 }
@@ -510,6 +527,31 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
         {StandardSurface, {{"BaseColor", {1.0, 0.8, 0.3, 1.0}}, {"BaseColorTexture", {}, {CheckerTexture, {}}}}});
 }
 
+void PSampleApplication::CreateScene(PEngine& Engine)
+{
+    PScene& Scene = Engine.GetScene();
+    const PPath SceneFile = PPaths::GetProjectContentDir() / "Sample.pscene";
+    if (PFileSystem::Exists(SceneFile))
+    {
+        const PResult<void> Loaded = Engine.LoadScene(SceneFile);
+        if (!Loaded.IsOk())
+        {
+            PE_LOG(LogSample, Error, "Failed to load the scene: {}", Loaded.GetError());
+        }
+        else if (!HasLights(Scene))
+        {
+            SpawnLights(Scene);
+            PE_LOG(LogSample, Info, "Added a sun and an ambient light, because the scene file has no lights");
+        }
+    }
+    else
+    {
+        CreateDefaultScene(Engine);
+        FindEntities(Scene);
+        DefaultSceneFile = SceneFile;
+    }
+}
+
 void PSampleApplication::CreateDefaultScene(PEngine& Engine)
 {
     PScene& Scene = Engine.GetScene();
@@ -555,7 +597,10 @@ void PSampleApplication::CreateDefaultScene(PEngine& Engine)
         {BoxMesh, {{"Sides", CheckerMaterial}, {"Caps", Green}}},
         0.0f,
         HalfSize);
-    SpawnModels(Engine);
+    if (!Benchmark.IsEnabled())
+    {
+        SpawnModels(Engine);
+    }
     SpawnLights(Scene);
 }
 

@@ -142,6 +142,11 @@ const PArray<PRenderGraphPassInfo>& PRenderGraphPool::GetPasses() const
     return Passes;
 }
 
+const PArray<PPassFrameTime>& PRenderGraphPool::GetGpuFrameTimes() const
+{
+    return GpuFrameTimes;
+}
+
 void PRenderGraphPool::SetDebugView(const PDebugViewDesc& Desc)
 {
     DebugView = Desc;
@@ -317,15 +322,21 @@ void PRenderGraphPool::UpdateGpuTimes()
             Time = &GpuTimes.Emplace();
             Time->PassName = Pass.PassName;
         }
-        Time->Seconds += Device.GetTimestampSeconds(Pass.EndIndex) - Device.GetTimestampSeconds(Pass.BeginIndex);
-        Time->bInFrame = true;
+        const double Seconds = Device.GetTimestampSeconds(Pass.EndIndex) - Device.GetTimestampSeconds(Pass.BeginIndex);
+        Time->FrameSeconds = std::max(Time->FrameSeconds, 0.0) + Seconds;
     }
     Finished.Clear();
 
+    GpuFrameTimes.Clear();
     for (PPassGpuTime& Time : GpuTimes)
     {
-        Time.FrameCount += Time.bInFrame ? 1 : 0;
-        Time.bInFrame = false;
+        if (Time.FrameSeconds >= 0.0)
+        {
+            GpuFrameTimes.Add({Time.PassName, Time.FrameSeconds});
+            Time.Seconds += Time.FrameSeconds;
+            ++Time.FrameCount;
+            Time.FrameSeconds = -1.0;
+        }
     }
 
     const double Now = PPlatformTime::GetSeconds();

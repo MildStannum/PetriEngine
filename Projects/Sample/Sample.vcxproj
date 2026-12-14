@@ -54,6 +54,7 @@
     <None Include="Shaders\Vignette.hlsl" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Source\Benchmark.cpp" />
     <ClCompile Include="Source\Main.cpp" />
     <ClCompile Include="Source\Rendering\DepthPrepass.cpp" />
     <ClCompile Include="Source\Rendering\GBuffer.cpp" />
@@ -64,6 +65,7 @@
     <ClCompile Include="Source\SampleApplication.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Source\Benchmark.h" />
     <ClInclude Include="Source\Rendering\DepthPrepass.h" />
     <ClInclude Include="Source\Rendering\GBuffer.h" />
     <ClInclude Include="Source\Rendering\Ibl.h" />
@@ -72,6 +74,7 @@
     <ClInclude Include="Source\Rendering\ShadowMap.h" />
     <ClInclude Include="Source\Rendering\Taa.h" />
     <ClInclude Include="Source\SampleApplication.h" />
+    <ClInclude Include="Source\SampleAssets.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">

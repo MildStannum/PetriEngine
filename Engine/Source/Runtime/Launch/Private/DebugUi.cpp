@@ -333,6 +333,10 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
         {
             PEngineWidget::DrawRenderPasses(Engine);
         }
+        if (ImGui::CollapsingHeader("CPU Times"))
+        {
+            PEngineWidget::DrawCpuTimes();
+        }
         DrawPassFiles(Engine);
         DrawAssets(Engine);
         DrawScene(Engine);

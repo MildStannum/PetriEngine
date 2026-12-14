@@ -16,6 +16,16 @@ public:
     void ShowUi();
     void Update(PEngine& Engine);
 
+    bool IsEnabled() const
+    {
+        return bEnabled;
+    }
+
+    void SetEnabled(bool bInEnabled)
+    {
+        bEnabled = bInEnabled;
+    }
+
 private:
     void AddPass(PRenderGraph& Graph);
 

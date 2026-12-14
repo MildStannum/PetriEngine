@@ -10,6 +10,16 @@
 class PEngine;
 class PRenderGraph;
 
+struct PSampleFeatures
+{
+    // Does nothing with bGBuffer, which takes its place.
+    bool bDepthPrepass = true;
+    bool bGBuffer = true;
+    bool bShadowMap = true;
+    bool bIbl = true;
+    bool bTaa = true;
+};
+
 // The rendering features that the project adds to the engine. Each has its own file.
 class PSampleRendering
 {
@@ -17,6 +27,11 @@ public:
     void Initialize(PEngine& Engine);
     void Shutdown(PEngine& Engine);
     void Update(PEngine& Engine);
+    void SetFeatures(const PSampleFeatures& Features);
+    PSampleFeatures GetFeatures() const;
+
+    // Whether the project has the panorama that the image-based lighting needs.
+    bool HasPanorama(PEngine& Engine) const;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph);
 
     // Also bakes the environment. Returns false if the project has to draw its own background.

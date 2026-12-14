@@ -24,6 +24,9 @@ public:
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
+    // The parts of Update() before and after the one of the project.
+    void UpdateFrame(PEngine& Engine, float DeltaSeconds);
+    void DrawPanels(PEngine& Engine);
     void HandlePlayRequest(PEngine& Engine);
     void StopPlay(PEngine& Engine);
     void DrawMenuBar(const PEngine& Engine);

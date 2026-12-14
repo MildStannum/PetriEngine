@@ -20,6 +20,8 @@ class PAssetImportManager;
 class PAssetManager;
 class PAssetRegistry;
 class PAssetWatcher;
+class PBenchmarkRun;
+class PCommandList;
 class PDebugUi;
 class PDevice;
 class PGui;
@@ -37,6 +39,7 @@ class PShaderParameters;
 class PShaderWatcher;
 class PSwapChain;
 class PWindow;
+struct PBenchmarkDesc;
 
 struct PEngineDesc
 {
@@ -45,6 +48,10 @@ struct PEngineDesc
     PString WindowTitle = "Petri";
     int32 WindowWidth = 1280;
     int32 WindowHeight = 720;
+
+    // For a program that calls StartBenchmark(). The window opens off the screen and does not take the focus, and
+    // RenderDoc is not loaded.
+    bool bBenchmark = false;
 };
 
 // Owns the window and the device, and runs the frame loop. Create only one in a process.
@@ -65,6 +72,11 @@ public:
 
     // Does after the frame what closing the window does.
     void RequestExit();
+
+    // Measures frames, writes the file and exits. Run() returns 1 if it ends without the file. Call it in
+    // PApplication::Initialize() and return the error, which comes with settings that change the times. VSync is off
+    // and the layout of the windows is the default one, but neither is saved.
+    PResult<void> StartBenchmark(const PBenchmarkDesc& Desc);
 
     // Whether PApplication::UpdatePlay() is called and animations play. True unless the editor stops the time.
     bool IsPlaying() const;
@@ -175,6 +187,12 @@ public:
 
 private:
     void RunFrames();
+
+    // Ends the times of the last frame, and adds them to the benchmark.
+    void UpdateCpuTimes(double FrameSeconds);
+
+    // Waits until the GPU has finished an older frame.
+    PCommandList& BeginDeviceFrame();
     void HandleShortcuts();
     void NotifyResize();
     void RenderFrame();
@@ -199,6 +217,9 @@ private:
     // Null outside of Run().
     PApplication* Application = nullptr;
     bool bExitRequested = false;
+
+    // Null without a benchmark, and after its file is written.
+    PUniquePtr<PBenchmarkRun> Benchmark;
     bool bPlaying = true;
     bool bPlayPaused = false;
 

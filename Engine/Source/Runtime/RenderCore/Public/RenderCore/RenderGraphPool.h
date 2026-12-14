@@ -49,6 +49,13 @@ struct PRenderGraphPassInfo
     PString Origin;
 };
 
+// Of the passes with this name in one frame.
+struct PPassFrameTime
+{
+    PName PassName;
+    double Seconds = 0.0;
+};
+
 enum class PDebugViewChannel : uint8
 {
     Rgb,
@@ -149,6 +156,9 @@ public:
     // Of the graph that ran last.
     const PArray<PRenderGraphPassInfo>& GetPasses() const;
 
+    // On the GPU, of the frame that it finished last when the last graph ran.
+    const PArray<PPassFrameTime>& GetGpuFrameTimes() const;
+
     // The next graph uses it. Not saved.
     void SetDebugView(const PDebugViewDesc& Desc);
     const PDebugViewDesc& GetDebugView() const;
@@ -209,8 +219,8 @@ private:
         double Seconds = 0.0;
         int32 FrameCount = 0;
 
-        // The pass is in the frame that is being added.
-        bool bInFrame = false;
+        // Of the frame that is being added. Negative if the pass is not in it.
+        double FrameSeconds = -1.0;
     };
 
     // Finds the lowest offset that is free now. Returns false if the heap has no room.
@@ -268,6 +278,7 @@ private:
     // For each PDevice::GetFrameIndex(), because the results come PDevice::FrameCount frames later.
     PArray<PPassTimestamps> Timestamps[PDevice::FrameCount];
     PArray<PPassGpuTime> GpuTimes;
+    PArray<PPassFrameTime> GpuFrameTimes;
     double GpuTimeStart = 0.0;
     bool bTimestampLimitReported = false;
 };

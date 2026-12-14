@@ -14,6 +14,9 @@ struct PWindowDesc
     PString Title = "Petri";
     int32 Width = 1280;
     int32 Height = 720;
+
+    // Opens next to the monitors, without focus and without a button in the task bar.
+    bool bOffScreen = false;
 };
 
 // Files and directories that the user dragged from another program, such as the Explorer, and dropped on the window.

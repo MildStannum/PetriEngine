@@ -12,6 +12,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Private\BenchmarkRun.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\DebugUi.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -32,6 +35,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\BenchmarkRun.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Private\DebugUi.h">
       <Filter>Private</Filter>
     </ClInclude>
@@ -45,6 +51,9 @@
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Public\Launch\Application.h">
+      <Filter>Public\Launch</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Launch\Benchmark.h">
       <Filter>Public\Launch</Filter>
     </ClInclude>
     <ClInclude Include="Public\Launch\Engine.h">

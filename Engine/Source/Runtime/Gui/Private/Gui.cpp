@@ -135,6 +135,12 @@ void PGui::SetLayoutFile(PStringView FileName)
     ImGui::GetIO().IniFilename = LayoutFile.CStr();
 }
 
+void PGui::DisableLayoutFile()
+{
+    PE_ASSERT(ImGui::GetFrameCount() == 0);
+    ImGui::GetIO().IniFilename = nullptr;
+}
+
 void PGui::BeginFrame()
 {
     if (DpiScale != Window.GetDpiScale())

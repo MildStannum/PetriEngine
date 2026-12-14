@@ -69,6 +69,9 @@
     <ClCompile Include="Private\Math\Transform.cpp">
       <Filter>Private\Math</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Misc\CpuTimes.cpp">
+      <Filter>Private\Misc</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Misc\Guid.cpp">
       <Filter>Private\Misc</Filter>
     </ClCompile>
@@ -195,6 +198,9 @@
       <Filter>Public\Core\Memory</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\BinaryStream.h">
+      <Filter>Public\Core\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Misc\CpuTimes.h">
       <Filter>Public\Core\Misc</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Misc\Guid.h">

@@ -5,6 +5,7 @@
 #include "Asset/EngineAssets.h"
 #include "Core/Assert.h"
 #include "Core/Math/Math.h"
+#include "Core/Misc/CpuTimes.h"
 #include "Core/Misc/Guid.h"
 #include "Core/Misc/Hash.h"
 #include "RenderCore/RenderGraph.h"
@@ -194,7 +195,8 @@ PMeshPassHandle PRenderer::RegisterMeshPass(const PMeshPassDesc& Desc)
     VertexShader.VirtualPath = Desc.ShaderPath;
     VertexShader.EntryPoint = "VertexMain";
     VertexShader.Stage = PShaderStage::Vertex;
-    const int32 Index = MeshPasses.Add({Desc, ShaderLibrary.Load(VertexShader)});
+    const int32 Index = MeshPasses.Add(
+        {Desc, ShaderLibrary.Load(VertexShader), PName(PStringView(PString::Format("Draw {}", Desc.Name)))});
     return {static_cast<uint32>(Index)};
 }
 
@@ -327,6 +329,7 @@ void PRenderer::Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args)
     const int32 PassIndex = static_cast<int32>(Args.Pass.Index);
     const PMeshPass& Pass = MeshPasses[PassIndex];
     PE_ASSERT(Pass.Desc.PixelShader == PMeshPassPixelShader::Always || Context.GetColorCount() == 0);
+    const PCpuScope CpuScope(Pass.DrawName);
     FindDraws(Args);
     if (DrawKeys.IsEmpty())
     {
@@ -412,6 +415,11 @@ void PRenderer::DrawTranslucent(PRenderGraphContext& Context, const PVector3& Vi
 int32 PRenderer::GetObjectCount() const
 {
     return ObjectData.Num();
+}
+
+int32 PRenderer::GetDrawCount() const
+{
+    return Draws.Num();
 }
 
 int32 PRenderer::GetSkinnedObjectCount() const

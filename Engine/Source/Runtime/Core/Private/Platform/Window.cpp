@@ -294,7 +294,7 @@ PWindow::PWindow(const PWindowDesc& Desc) : Title(Desc.Title)
 
     const PWideString WideTitle(Title);
     const HWND Handle = CreateWindowExW(
-        0,
+        Desc.bOffScreen ? WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE : 0,
         WindowClassName,
         WideTitle.CStr(),
         WindowStyle,
@@ -316,14 +316,15 @@ PWindow::PWindow(const PWindowDesc& Desc) : Title(Desc.Title)
     // The border size depends on the monitor, which is known only after creation.
     RECT Rect = {0, 0, Desc.Width, Desc.Height};
     AdjustWindowRectExForDpi(&Rect, WindowStyle, FALSE, 0, GetDpiForWindow(Handle));
+    constexpr int OffScreenMargin = 100;
     SetWindowPos(
         Handle,
         nullptr,
-        0,
-        0,
+        GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + OffScreenMargin,
+        GetSystemMetrics(SM_YVIRTUALSCREEN),
         Rect.right - Rect.left,
         Rect.bottom - Rect.top,
-        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        SWP_NOZORDER | SWP_NOACTIVATE | (Desc.bOffScreen ? 0 : SWP_NOMOVE));
 
     // Keeps the normal mouse messages.
     RAWINPUTDEVICE Mouse = {};
@@ -334,7 +335,7 @@ PWindow::PWindow(const PWindowDesc& Desc) : Title(Desc.Title)
     {
         PE_LOG(LogCore, Warning, "Failed to register raw mouse input (error {})", GetLastError());
     }
-    ShowWindow(Handle, SW_SHOW);
+    ShowWindow(Handle, Desc.bOffScreen ? SW_SHOWNOACTIVATE : SW_SHOW);
 
     PE_LOG(LogCore, Info, "Window created: {}x{}", Width, Height);
 }

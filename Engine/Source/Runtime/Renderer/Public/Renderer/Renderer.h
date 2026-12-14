@@ -10,6 +10,7 @@
 #include "Core/CoreTypes.h"
 #include "Core/Math/Matrix.h"
 #include "Core/Math/Vector.h"
+#include "Core/Misc/Name.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ShaderParameters.h"
@@ -105,7 +106,10 @@ public:
     // Of the last Extract().
     int32 GetObjectCount() const;
 
-    // The ones of them that Skin() moves: with bones, or with a morph target whose weight is not 0.
+    // The sections of them. A mesh pass draws the ones whose materials it draws.
+    int32 GetDrawCount() const;
+
+    // The objects that Skin() moves: with bones, or with a morph target whose weight is not 0.
     int32 GetSkinnedObjectCount() const;
 
     // The ones of them with such a morph target, and the sum of the vertices of all of them.
@@ -186,6 +190,9 @@ private:
     {
         PMeshPassDesc Desc;
         PShaderHandle VertexShader;
+
+        // For PCpuTimes.
+        PName DrawName;
     };
 
     // The pixel shader for a pass shader file, a surface file and a shading model file. Each blend mode has its own,

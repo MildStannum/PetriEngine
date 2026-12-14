@@ -27,6 +27,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Private\BenchmarkRun.cpp" />
     <ClCompile Include="Private\DebugUi.cpp" />
     <ClCompile Include="Private\Engine.cpp" />
     <ClCompile Include="Private\EngineWidget.cpp" />
@@ -35,11 +36,13 @@
     <ClCompile Include="Private\ParameterWidget.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\BenchmarkRun.h" />
     <ClInclude Include="Private\DebugUi.h" />
     <ClInclude Include="Private\MaterialWindow.h" />
     <ClInclude Include="Private\ParameterWidget.h" />
     <ClInclude Include="Private\SettingKeys.h" />
     <ClInclude Include="Public\Launch\Application.h" />
+    <ClInclude Include="Public\Launch\Benchmark.h" />
     <ClInclude Include="Public\Launch\Engine.h" />
     <ClInclude Include="Public\Launch\EngineWidget.h" />
     <ClInclude Include="Public\Launch\FrameNames.h" />

@@ -133,6 +133,11 @@ void PIbl::ShowUi(PEngine& Engine)
     ImGui::EndDisabled();
 }
 
+bool PIbl::HasPanorama(PEngine& Engine) const
+{
+    return Engine.GetAssetRegistry().FindByPath(PanoramaPath) != nullptr;
+}
+
 void PIbl::Update(PEngine& Engine)
 {
     Panorama = PTextureHandle();
