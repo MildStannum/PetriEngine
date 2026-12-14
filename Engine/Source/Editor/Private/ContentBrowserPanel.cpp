@@ -179,19 +179,24 @@ void PContentBrowserPanel::AddFiles(PEngine& Engine, const PArray<PPath>& Files)
         return;
     }
 
-    // The other files come first, so that an import that is running does not find a .gltf file without its buffers.
+    // An import can be running. A .gltf file needs its buffers, and gives the textures their settings.
     PArray<PPath> SortedFiles;
     PArray<PPath> GltfFiles;
+    PArray<PPath> OtherFiles;
     for (const PPath& File : Files)
     {
-        (HasExtension(File, ".gltf") ? GltfFiles : SortedFiles).Add(File);
+        const bool bBuffer = HasExtension(File, ".bin");
+        (bBuffer ? SortedFiles : (HasExtension(File, ".gltf") ? GltfFiles : OtherFiles)).Add(File);
     }
     SortedFiles.Append(GltfFiles);
+    SortedFiles.Append(OtherFiles);
+    bool bBufferMissing = false;
     for (const PPath& File : SortedFiles)
     {
         const PString Name = File.GetFileName();
         const bool bGltfBuffer = !GltfFiles.IsEmpty() && HasExtension(File, ".bin");
         const PPath Target = Directory / PPath(Name);
+        const int32 OldNoticeCount = Notices.Num();
         if (PFileSystem::IsDirectory(File))
         {
             Notices.Add(PString::Format("{}: Folders cannot be added. Drop the files in it.", Name));
@@ -199,6 +204,11 @@ void PContentBrowserPanel::AddFiles(PEngine& Engine, const PArray<PPath>& Files)
         else if (!bGltfBuffer && !Engine.GetAssetImportManager().CanImport(File))
         {
             Notices.Add(PString::Format("{}: Files of this type cannot be imported.", Name));
+        }
+        else if (bBufferMissing && HasExtension(File, ".gltf"))
+        {
+            // It would use another file with the same name.
+            Notices.Add(PString::Format("{}: A .bin file that was dropped with it was not added.", Name));
         }
         else if (PFileSystem::Exists(Target))
         {
@@ -217,6 +227,7 @@ void PContentBrowserPanel::AddFiles(PEngine& Engine, const PArray<PPath>& Files)
                 Notices.Add(Copied.GetError());
             }
         }
+        bBufferMissing |= bGltfBuffer && Notices.Num() > OldNoticeCount;
     }
     Tree.Invalidate();
 }
@@ -640,10 +651,10 @@ void PContentBrowserPanel::DrawNewFolder()
     PEditorWidget::TextField("Name", NewFolderName);
     const bool bEnter = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
 
-    // Not a path, which could lead out of the folder.
+    // Not a path, which could lead out of the folder. Windows removes spaces and dots at the end.
     const PPath Name(NewFolderName);
-    const bool bValid = !NewFolderName.IsEmpty() && Name.GetFileName() == NewFolderName && !(NewFolderName == ".") &&
-                        !(NewFolderName == "..");
+    const bool bValid = !NewFolderName.IsEmpty() && Name.GetFileName() == NewFolderName &&
+                        !PStringView(NewFolderName).EndsWith(" ") && !PStringView(NewFolderName).EndsWith(".");
     ImGui::Spacing();
     ImGui::BeginDisabled(!bValid);
     const bool bCreate = ImGui::Button("Create") || (bEnter && bValid);
@@ -661,7 +672,9 @@ void PContentBrowserPanel::DrawNewFolder()
 
     const PPath Directory = NewFolderParent / Name;
     const PResult<void> Created = PFileSystem::CreateDirectories(Directory);
-    const PResult<PString> VirtualPath = PPaths::ToVirtualPath(Directory);
+
+    // The folder may have existed with another case.
+    const PResult<PString> VirtualPath = PPaths::ToVirtualPath(PFileSystem::GetPathOnDisk(Directory));
     if (!Created.IsOk())
     {
         Notices.Add(Created.GetError());

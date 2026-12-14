@@ -10,6 +10,9 @@
 
 #include <imgui.h>
 
+// For GetTopMostPopupModal() only.
+#include <imgui_internal.h>
+
 namespace
 {
 constexpr const char* QuestionTitle = "Unsaved Changes";
@@ -82,10 +85,11 @@ void PSceneFileMenu::Open(const PPath& File)
 bool PSceneFileMenu::CanClose(PEngine& Engine)
 {
     ImGuiIO& Io = ImGui::GetIO();
-    if (!bExitAccepted && Io.WantTextInput && ImGui::IsAnyItemActive())
+    if (!bExitAccepted && Io.WantTextInput && ImGui::IsAnyItemActive() && !ImGui::GetTopMostPopupModal())
     {
-        // The typed text is not in the scene yet. Enter finishes it in this frame, and the next one asks again. Keys
-        // that are held, such as Alt of Alt+F4, would change what it does.
+        // The typed text is not in the scene yet, unless it is in a dialog, which Enter would confirm. Enter finishes
+        // it in this frame, and the next one asks again. Keys that are held, such as Alt of Alt+F4, would change what
+        // it does.
         Io.ClearInputKeys();
         Io.AddKeyEvent(ImGuiKey_Enter, true);
         Io.AddKeyEvent(ImGuiKey_Enter, false);
