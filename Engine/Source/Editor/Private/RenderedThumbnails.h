@@ -3,6 +3,7 @@
 #include "Core/Containers/Array.h"
 #include "Core/Containers/Map.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Transform.h"
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Guid.h"
 #include "Core/Misc/Name.h"
@@ -14,10 +15,11 @@
 
 class PCommandList;
 class PEngine;
-class PRenderer;
 class PPipelineCache;
+class PRenderer;
 class PRenderGraph;
 class PScene;
+struct PAssetInfo;
 
 // Small pictures of meshes, materials and models, drawn one after another in a scene of their own. What only a picture
 // needs is loaded for it and unloaded again, except materials and skeletons.
@@ -88,6 +90,13 @@ private:
         bool bFailed = false;
     };
 
+    struct PMeshNode
+    {
+        // Without the translations, from the root to the node.
+        PArray<PTransform> Transforms;
+        PGuid Skeleton;
+    };
+
     static PSource FindSource(PEngine& Engine, const PGuid& Guid);
 
     // Starts the picture of Current.
@@ -96,17 +105,16 @@ private:
     // Returns false if nothing can be drawn.
     bool Place(PEngine& Engine);
 
-    // If Current is a mesh with bones. Its bounds and its size are the ones of the reference pose, and only the source
-    // knows which skeleton it is.
-    void AddSkeleton(PEngine& Engine);
+    // Places the mesh Current as its source does. The mesh alone can lie on its side or have another size.
+    void PlaceMesh(PEngine& Engine, const PAssetInfo& Info);
 
-    // The skeleton of a node that uses the mesh Current.
-    PGuid FindSkeletonInModel(PEngine& Engine) const;
+    // The first node that uses the mesh, in the model of the same source. Empty if there is none.
+    static PMeshNode FindNode(PEngine& Engine, const PAssetInfo& Mesh);
 
     // The first one of the source of Current that has enough bones, for a mesh that no node uses.
     PGuid FindSkeletonWithBones(PEngine& Engine, int32 BoneCount) const;
 
-    // Loads what the scene draws, and remembers what was not loaded before.
+    // Loads what the scene draws into UsedAssets, and adds what was not loaded before to LoadedAssets.
     void LoadAssets(PEngine& Engine);
 
     // Moves the view to where it sees everything that was placed.
@@ -115,8 +123,11 @@ private:
     // Gives the picture to its entry.
     void Finish(PEngine& Engine);
 
-    // Empties the scene and unloads what only the picture needed.
-    void Clear(PEngine& Engine);
+    void Clear();
+
+    // Unloads the LoadedAssets that are not in UsedAssets. Call it after the next picture loaded its own, so that what
+    // both need stays.
+    void UnloadUnused(PEngine& Engine);
     void RemoveOldest(PEngine& Engine);
 
     PPipelineCache* PipelineCache = nullptr;
@@ -137,8 +148,10 @@ private:
     PGuid Current;
     PEntityHandle Root;
     PViewConstants View;
-    PArray<PGuid> LoadedMeshes;
-    PArray<PGuid> LoadedTextures;
+
+    // Meshes and textures that only the pictures needed, and the ones that Current needs.
+    PArray<PGuid> LoadedAssets;
+    PArray<PGuid> UsedAssets;
 
     // What Current is drawn to. Invalid while it waits for shaders.
     PTextureHandle Target;

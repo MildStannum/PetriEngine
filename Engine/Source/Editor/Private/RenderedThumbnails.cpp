@@ -167,11 +167,14 @@ void PRenderedThumbnails::Extract(PEngine& Engine)
             Renderer->Extract(*Scene);
             bExtracted = false;
         }
+        UsedAssets.Clear();
+        UnloadUnused(Engine);
         return;
     }
 
     // Also while it waits for the shaders, because its materials can change.
     LoadAssets(Engine);
+    UnloadUnused(Engine);
     Renderer->Extract(*Scene);
     bExtracted = true;
     if (!Renderer->AreShadersReady() || !Engine.GetShaderLibrary().GetShader(OutputShader).HasBytecode())
@@ -292,7 +295,7 @@ void PRenderedThumbnails::Start(PEngine& Engine)
     if (Entry.bFailed)
     {
         Entry.FailedRevision = Engine.GetAssetRegistry().GetRevision();
-        Clear(Engine);
+        Clear();
         return;
     }
     PlaceView(Engine);
@@ -310,25 +313,24 @@ bool PRenderedThumbnails::Place(PEngine& Engine)
     {
         Root = PModelSpawner::Spawn(*Scene, Engine.GetAssetRegistry(), Engine.GetAssetImportManager(), Current);
     }
-    else
+    else if (Info->Type == PMaterialData::TypeName)
     {
-        PMeshComponent Mesh;
-        Mesh.Mesh = Current;
-        if (Info->Type == PMaterialData::TypeName)
+        if (!AssetManager.LoadMaterial(Current).IsValid())
         {
-            if (!AssetManager.LoadMaterial(Current).IsValid())
-            {
-                return false;
-            }
-            Mesh.Mesh = PEngineAssets::SphereMesh;
-            Mesh.Materials.Add({PEngineAssets::SphereSlot, Current});
+            return false;
         }
+        PMeshComponent Mesh;
+        Mesh.Mesh = PEngineAssets::SphereMesh;
+        Mesh.Materials.Add({PEngineAssets::SphereSlot, Current});
         Root = Scene->CreateEntity(Info->Name);
         Scene->AddComponent(Root, Mesh);
     }
+    else
+    {
+        PlaceMesh(Engine, *Info);
+    }
 
     LoadAssets(Engine);
-    AddSkeleton(Engine);
     bool bLoaded = false;
     Scene->ForEachComponent<PMeshComponent>(
         [&AssetManager, &bLoaded](PEntityHandle, const PMeshComponent& Mesh)
@@ -338,33 +340,39 @@ bool PRenderedThumbnails::Place(PEngine& Engine)
     return bLoaded;
 }
 
-void PRenderedThumbnails::AddSkeleton(PEngine& Engine)
+void PRenderedThumbnails::PlaceMesh(PEngine& Engine, const PAssetInfo& Info)
 {
-    PAssetManager& AssetManager = Engine.GetAssetManager();
+    const PMeshNode Node = FindNode(Engine, Info);
+    Root = Scene->CreateEntity(Info.Name);
+    PEntityHandle Entity = Root;
+    for (const PTransform& Transform : Node.Transforms)
+    {
+        Entity = Scene->CreateEntity(Info.Name, Entity);
+        Scene->SetTransform(Entity, Transform);
+    }
+    Scene->AddComponent<PMeshComponent>(Entity).Mesh = Current;
+
+    // The bounds and the size are the ones of the reference pose.
+    LoadAssets(Engine);
+    const PAssetManager& AssetManager = Engine.GetAssetManager();
     const PMeshAssetHandle Mesh = AssetManager.FindMesh(Current);
     const int32 BoneCount = Mesh.IsValid() ? AssetManager.GetMesh(Mesh).BoneCount : 0;
-    if (BoneCount == 0)
+    if (BoneCount > 0)
     {
-        return;
-    }
-    PGuid Skeleton = FindSkeletonInModel(Engine);
-    if (!Skeleton.IsValid())
-    {
-        Skeleton = FindSkeletonWithBones(Engine, BoneCount);
-    }
-    if (Skeleton.IsValid())
-    {
-        Scene->AddComponent<PSkeletonComponent>(Root, {Skeleton, {}});
+        const PGuid Skeleton = Node.Skeleton.IsValid() ? Node.Skeleton : FindSkeletonWithBones(Engine, BoneCount);
+        if (Skeleton.IsValid())
+        {
+            Scene->AddComponent<PSkeletonComponent>(Entity, {Skeleton, {}});
+        }
     }
 }
 
-PGuid PRenderedThumbnails::FindSkeletonInModel(PEngine& Engine) const
+PRenderedThumbnails::PMeshNode PRenderedThumbnails::FindNode(PEngine& Engine, const PAssetInfo& Mesh)
 {
     const PAssetRegistry& Registry = Engine.GetAssetRegistry();
-    const PAssetInfo* Mesh = Registry.Find(Current);
     for (const PAssetInfo& Info : Registry.GetAssets(PModelData::TypeName))
     {
-        if (!(Info.SourcePath == Mesh->SourcePath))
+        if (Mesh.SourcePath.IsEmpty() || !(Info.SourcePath == Mesh.SourcePath))
         {
             continue;
         }
@@ -378,18 +386,25 @@ PGuid PRenderedThumbnails::FindSkeletonInModel(PEngine& Engine) const
         {
             continue;
         }
-        for (const PModelNode& Node : Model.GetValue().Nodes)
+        const PArray<PModelNode>& Nodes = Model.GetValue().Nodes;
+        for (const PModelNode& Node : Nodes)
         {
-            if (!(Node.Mesh == Mesh->Name) || Node.Skeleton.IsEmpty())
+            if (!(Node.Mesh == Mesh.Name))
             {
                 continue;
             }
-            const PString Path = PAssetRegistry::MakeVirtualPath(
-                Info.SourcePath, PSkeletonData::TypeName, Node.Skeleton);
-            if (const PAssetInfo* Skeleton = Registry.FindByPath(Path))
+            PMeshNode Found;
+            for (const PModelNode* Parent = &Node; Parent;
+                 Parent = Parent->Parent >= 0 ? &Nodes[Parent->Parent] : nullptr)
             {
-                return Skeleton->Guid;
+                PTransform Transform = Parent->Transform;
+                Transform.Translation = {};
+                Found.Transforms.Insert(0, Transform);
             }
+            const PAssetInfo* Skeleton = Registry.FindByPath(
+                PAssetRegistry::MakeVirtualPath(Info.SourcePath, PSkeletonData::TypeName, Node.Skeleton));
+            Found.Skeleton = Skeleton ? Skeleton->Guid : PGuid();
+            return Found;
         }
     }
     return {};
@@ -417,6 +432,7 @@ PGuid PRenderedThumbnails::FindSkeletonWithBones(PEngine& Engine, int32 BoneCoun
 void PRenderedThumbnails::LoadAssets(PEngine& Engine)
 {
     PAssetManager& AssetManager = Engine.GetAssetManager();
+    UsedAssets.Clear();
     PArray<PGuid> Materials;
     Scene->ForEachComponent<PMeshComponent>(
         [this, &AssetManager, &Materials](PEntityHandle, const PMeshComponent& Component)
@@ -427,9 +443,10 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
             {
                 return;
             }
+            UsedAssets.Add(Component.Mesh);
             if (!bWasLoaded)
             {
-                LoadedMeshes.Add(Component.Mesh);
+                LoadedAssets.Add(Component.Mesh);
             }
             for (const PMeshSection& Section : AssetManager.GetMesh(Mesh).Sections)
             {
@@ -450,10 +467,14 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
         for (const PMaterialValue& Value : AssetManager.GetMaterial(Material).Values)
         {
             const PGuid& Texture = Value.Texture.Guid;
-            if (Texture.IsValid() && !AssetManager.FindTexture(Texture).IsValid() &&
-                AssetManager.LoadTexture(Texture).IsValid())
+            if (!Texture.IsValid())
             {
-                LoadedTextures.Add(Texture);
+                continue;
+            }
+            UsedAssets.Add(Texture);
+            if (!AssetManager.FindTexture(Texture).IsValid() && AssetManager.LoadTexture(Texture).IsValid())
+            {
+                LoadedAssets.Add(Texture);
             }
         }
     }
@@ -549,10 +570,10 @@ void PRenderedThumbnails::Finish(PEngine& Engine)
     bDrawn = false;
     ++TextureCount;
     NewPicture = Entry.Texture;
-    Clear(Engine);
+    Clear();
 }
 
-void PRenderedThumbnails::Clear(PEngine& Engine)
+void PRenderedThumbnails::Clear()
 {
     if (Root.IsValid())
     {
@@ -560,22 +581,25 @@ void PRenderedThumbnails::Clear(PEngine& Engine)
         Root = {};
     }
     Current = {};
-    for (const PGuid& Mesh : LoadedMeshes)
+}
+
+void PRenderedThumbnails::UnloadUnused(PEngine& Engine)
+{
+    PArray<PGuid> Kept;
+    for (const PGuid& Guid : LoadedAssets)
     {
-        if (!Engine.GetRenderer().UsesMesh(Mesh))
+        if (UsedAssets.Contains(Guid))
         {
-            Engine.GetAssetManager().UnloadMesh(Mesh);
+            Kept.Add(Guid);
+        }
+        else if (!Engine.GetRenderer().UsesMesh(Guid) && !Engine.GetRenderer().UsesTexture(Guid))
+        {
+            // Only one of them knows the asset.
+            Engine.GetAssetManager().UnloadMesh(Guid);
+            Engine.GetAssetManager().UnloadTexture(Guid);
         }
     }
-    for (const PGuid& Texture : LoadedTextures)
-    {
-        if (!Engine.GetRenderer().UsesTexture(Texture))
-        {
-            Engine.GetAssetManager().UnloadTexture(Texture);
-        }
-    }
-    LoadedMeshes.Clear();
-    LoadedTextures.Clear();
+    LoadedAssets = std::move(Kept);
 }
 
 void PRenderedThumbnails::RemoveOldest(PEngine& Engine)
