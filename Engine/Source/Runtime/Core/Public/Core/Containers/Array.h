@@ -175,7 +175,12 @@ public:
     {
         static_assert(std::is_trivially_default_constructible_v<T>);
         PE_ASSERT(Count >= 0);
+#if PE_BUILD_DEBUG
+        // Without the optimizer, construct() is called for each item, which is slower than to write zeros.
+        Storage.resize(Count, T());
+#else
         Storage.resize(Count);
+#endif
     }
 
     // Keeps the capacity.
