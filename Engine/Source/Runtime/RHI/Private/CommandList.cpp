@@ -428,8 +428,12 @@ void PCommandList::SetViewport(int32 Width, int32 Height)
     List->RSSetScissorRects(1, &Scissor);
 }
 
-void PCommandList::SetDrawConstantValues(const void* Values, uint32 Count)
+void PCommandList::SetGraphicsDrawConstantValues(const void* Values, uint32 Count)
 {
     List->SetGraphicsRoot32BitConstants(PRootSignature::DrawConstantsParameter, Count, Values, 0);
+}
+
+void PCommandList::SetComputeDrawConstantValues(const void* Values, uint32 Count)
+{
     List->SetComputeRoot32BitConstants(PRootSignature::DrawConstantsParameter, Count, Values, 0);
 }

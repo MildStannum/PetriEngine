@@ -159,6 +159,15 @@ private:
         int32 SkinIndex = IndexNone;
     };
 
+    // For SortDraws().
+    struct PDrawOrder
+    {
+        uint64 Key = 0;
+
+        // Into Draws.
+        int32 Index = 0;
+    };
+
     // An object whose vertices Skin() moves. Keeps its buffers while its entity is drawn and it is moved.
     struct PSkinnedObject
     {
@@ -320,6 +329,9 @@ private:
     void MakeSkinningObjects();
     void CreateSkinnedBuffers(PSkinnedObject& Object, const PMeshAsset& Mesh, PStringView Name);
     void DestroySkinnedBuffers(const PSkinnedObject& Object);
+
+    // Puts the draws with the same pipeline, parameters and buffers together, for all passes.
+    void SortDraws();
     void SetVertexBuffers(PCommandList& List, const PRenderDraw& Draw) const;
     void ExtractLights(const PScene& Scene);
     void CreateFrameBuffer(PFrameBuffer& Buffer, int32 Capacity);
@@ -387,6 +399,11 @@ private:
     // Whose object each one is.
     PArray<PEntityHandle> ObjectEntities;
     PArray<PRenderDraw> Draws;
+
+    // Used by SortDraws().
+    PArray<PDrawOrder> DrawOrder;
+    PArray<PDrawOrder> NextDrawOrder;
+    PArray<PRenderDraw> SortedDraws;
 
     // Of the Extract() before the last one.
     PArray<PObjectData> PrevObjectData;

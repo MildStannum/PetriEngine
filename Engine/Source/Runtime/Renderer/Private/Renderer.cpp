@@ -266,6 +266,7 @@ void PRenderer::Extract(const PScene& Scene)
                      SkinIndex});
             }
         });
+    SortDraws();
     for (const PSkinnedObject& Object : PrevSkinnedObjects)
     {
         DestroySkinnedBuffers(Object);
@@ -391,7 +392,7 @@ void PRenderer::Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args)
         Constants.ParameterIndex = Material->ParameterIndex;
         Constants.AlphaCutoff = Material->AlphaCutoff;
         Constants.bMirrored = Draw.bMirrored ? 1 : 0;
-        List.SetDrawConstants(Constants);
+        List.SetGraphicsDrawConstants(Constants);
         List.DrawIndexed(static_cast<int32>(Draw.IndexCount), 1, static_cast<int32>(Draw.FirstIndex));
     }
 }
@@ -699,6 +700,75 @@ void PRenderer::DestroySkinnedBuffers(const PSkinnedObject& Object)
         Device.DestroyBuffer(Object.Positions[1]);
         Device.DestroyBuffer(Object.Normals);
     }
+}
+
+void PRenderer::SortDraws()
+{
+    // A number that does not fit is cut, which only leaves some draws apart.
+    constexpr uint64 SkinBits = 24;
+    constexpr uint64 MeshBits = 16;
+    constexpr uint64 MaterialBits = 23;
+    constexpr uint64 MeshShift = SkinBits;
+    constexpr uint64 MaterialShift = MeshShift + MeshBits;
+    constexpr uint64 MirroredShift = MaterialShift + MaterialBits;
+    const auto Cut = [](uint64 Value, uint64 Bits)
+    {
+        return Value & ((1ull << Bits) - 1);
+    };
+
+    DrawOrder.SetNum(Draws.Num());
+    bool bSorted = true;
+    uint64 LastKey = 0;
+    uint64 ChangedBits = 0;
+    for (int32 Index = 0; Index < Draws.Num(); ++Index)
+    {
+        const PRenderDraw& Draw = Draws[Index];
+        const uint64 Mirrored = Draw.bMirrored ? 1 : 0;
+        const uint64 Key = Mirrored << MirroredShift | Cut(Draw.Material.Index, MaterialBits) << MaterialShift |
+                           Cut(Draw.Mesh.Index, MeshBits) << MeshShift |
+                           Cut(static_cast<uint64>(Draw.SkinIndex + 1), SkinBits);
+        bSorted &= Key >= LastKey;
+        LastKey = Key;
+        DrawOrder[Index] = {Key, Index};
+        ChangedBits |= Key ^ DrawOrder[0].Key;
+    }
+    if (bSorted)
+    {
+        return;
+    }
+
+    // Keeps the order of equal keys, and takes time in proportion to the draws, for the few digits that differ.
+    constexpr uint64 DigitBits = 8;
+    constexpr int32 DigitCount = 1 << DigitBits;
+    NextDrawOrder.SetNum(Draws.Num());
+    for (uint64 Shift = 0; Shift < sizeof(uint64) * 8; Shift += DigitBits)
+    {
+        if (Cut(ChangedBits >> Shift, DigitBits) == 0)
+        {
+            continue;
+        }
+        int32 Starts[DigitCount + 1] = {};
+        for (const PDrawOrder& Order : DrawOrder)
+        {
+            ++Starts[Cut(Order.Key >> Shift, DigitBits) + 1];
+        }
+        for (int32 Digit = 0; Digit < DigitCount; ++Digit)
+        {
+            Starts[Digit + 1] += Starts[Digit];
+        }
+        for (const PDrawOrder& Order : DrawOrder)
+        {
+            NextDrawOrder[Starts[Cut(Order.Key >> Shift, DigitBits)]++] = Order;
+        }
+        std::swap(DrawOrder, NextDrawOrder);
+    }
+
+    SortedDraws.SetNum(Draws.Num());
+    for (int32 Index = 0; Index < Draws.Num(); ++Index)
+    {
+        SortedDraws[Index] = Draws[DrawOrder[Index].Index];
+    }
+    std::swap(Draws, SortedDraws);
 }
 
 void PRenderer::SetVertexBuffers(PCommandList& List, const PRenderDraw& Draw) const

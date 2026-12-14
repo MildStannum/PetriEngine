@@ -80,10 +80,18 @@ public:
     template <typename ConstantsType>
     void SetDrawConstants(const ConstantsType& Constants)
     {
+        SetGraphicsDrawConstants(Constants);
+        SetComputeDrawConstantValues(&Constants, sizeof(ConstantsType) / sizeof(uint32));
+    }
+
+    // Only for graphics. For many draws in a row, because each call costs as much as a draw.
+    template <typename ConstantsType>
+    void SetGraphicsDrawConstants(const ConstantsType& Constants)
+    {
         static_assert(std::is_trivially_copyable_v<ConstantsType>);
         static_assert(sizeof(ConstantsType) % sizeof(uint32) == 0);
         static_assert(sizeof(ConstantsType) <= PDevice::DrawConstantCount * sizeof(uint32));
-        SetDrawConstantValues(&Constants, sizeof(ConstantsType) / sizeof(uint32));
+        SetGraphicsDrawConstantValues(&Constants, sizeof(ConstantsType) / sizeof(uint32));
     }
 
     // The address must be a multiple of PDevice::ConstantBufferAlignment.
@@ -117,7 +125,8 @@ private:
     void Reset(ID3D12CommandAllocator* Allocator);
     void Close();
     void SetViewport(int32 Width, int32 Height);
-    void SetDrawConstantValues(const void* Values, uint32 Count);
+    void SetGraphicsDrawConstantValues(const void* Values, uint32 Count);
+    void SetComputeDrawConstantValues(const void* Values, uint32 Count);
 
     PDevice& Device;
     PComPtr<ID3D12GraphicsCommandList7> List;
