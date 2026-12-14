@@ -5,6 +5,8 @@ Runs the benchmark scenes of the sample, or compares two results.
 .DESCRIPTION
 Build Projects/Sample/Sample.sln first. Every round runs all scenes once, so that a change of the computer during the
 measurement reaches all of them. The results go to a new directory in Projects/Sample/Saved/Benchmarks.
+Compare only results of the same scenes: a laptop changes the clock of its GPU with the load of the last minutes, so that
+a scene alone can be a third faster than the same scene after the others.
 Other programs change the times. The script warns about the ones it knows, and never ends a process.
 
 .EXAMPLE
