@@ -1,13 +1,24 @@
 <#
 .SYNOPSIS
-Runs the benchmark scenes of the sample, or compares two results.
+Runs the benchmark scenes of the sample, with one build or with two in turns, or compares two results.
 
 .DESCRIPTION
 Build Projects/Sample/Sample.sln first. Every round runs all scenes once, so that a change of the computer during the
 measurement reaches all of them. The results go to a new directory in Projects/Sample/Saved/Benchmarks.
-Compare only results of the same scenes: a laptop changes the clock of its GPU with the load of the last minutes, so that
-a scene alone can be a third faster than the same scene after the others.
-Other programs change the times. The script warns about the ones it knows, and never ends a process.
+
+Times differ between two runs of the same build, because of other programs on the GPU, such as a video in a browser, and
+because a laptop changes its clocks with the load. To compare two builds, run them in turns with -OtherProgram. Build
+the other one in its own directory, because shaders compile from the sources of the build:
+    git worktree add <directory> <commit>
+    Copy what the scenes need and git ignores, such as Projects/Sample/Content.
+    Build Projects/Sample/Sample.sln there, and run it once to fill its shader cache.
+A change is the one from this build to the other. Each round compares the two runs next to each other, and a range of the
+changes of all rounds with 0 in it is no difference. With three rounds, one value of four that did not change still has
+the same sign in all, so use more rounds for small changes.
+-Before and -After compare two results of different times, where only the CPU scopes mean something.
+
+The results also have how much of the GPU other programs used during each run and, if there is an nvidia-smi, the state
+of the GPU during the measured frames. The script warns about programs that change the times, and never ends a process.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1
@@ -16,16 +27,26 @@ powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1
 powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -Scenes Boxes1000 -EditorScenes None -Rounds 5
 
 .EXAMPLE
+powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -OtherProgram <Sample.exe> -OtherName Before
+
+.EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -Before <directory> -After <directory>
 #>
 param(
     # Separated by commas. "None" runs nothing.
-    [string]$Scenes = 'Default,DefaultNoTaa,Boxes1000,Boxes10000,Boxes10000Moving,Lights256,Skinned50',
+    [string[]]$Scenes = 'Default,DefaultNoTaa,Boxes1000,Boxes10000,Boxes10000Moving,Lights256,Skinned50',
 
     # The ones that also run in the editor.
-    [string]$EditorScenes = 'Default,Boxes1000',
+    [string[]]$EditorScenes = 'Default,Boxes1000',
     [int]$Rounds = 3,
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
+
+    # The Sample.exe of another build, which runs in turns with the one of this repository.
+    [string]$OtherProgram,
+
+    # For the tables and the files.
+    [string]$Name = 'This',
+    [string]$OtherName = 'Other',
 
     # Result directories. With these, nothing is measured.
     [string]$Before,
@@ -34,7 +55,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $SummaryName = 'Summary.json'
+
+# Percent. Windows itself uses some.
+$OtherUseLimit = 5
 $FrameValue = 'Frame median'
+$OtherUseValue = 'State GPU use of other programs (%)'
 
 function Get-Median([double[]]$Values)
 {
@@ -47,7 +72,7 @@ function Get-Median([double[]]$Values)
     return ($Sorted[$Middle - 1] + $Sorted[$Middle]) / 2
 }
 
-function Split-Names([string]$Text)
+function Split-Names([string[]]$Text)
 {
     return @($Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -ne 'None' })
 }
@@ -99,6 +124,207 @@ function Get-ResultValues($Result)
     return $Values
 }
 
+# How long each process has used the 3D engine of a GPU. Empty if Windows does not tell.
+function Get-GpuUse
+{
+    $Use = [pscustomobject]@{ Time = [datetime]::UtcNow; Seconds = @{} }
+    $Engines = Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine `
+        -Filter "Name LIKE '%engtype_3D'" -ErrorAction SilentlyContinue
+    foreach ($Engine in $Engines)
+    {
+        $Use.Seconds[$Engine.Name] = [double]$Engine.RunningTime / 1e7
+    }
+    return $Use
+}
+
+# The programs that ran all the time between the two, with their part of the GPU.
+function Get-OtherGpuPrograms($Earlier, $Later)
+{
+    $Elapsed = ($Later.Time - $Earlier.Time).TotalSeconds
+    $Parts = @{}
+    foreach ($Key in $Earlier.Seconds.Keys)
+    {
+        if (-not $Later.Seconds.ContainsKey($Key) -or $Key -notmatch '^pid_(\d+)_')
+        {
+            continue
+        }
+        $Id = [int]$Matches[1]
+        $Percent = ($Later.Seconds[$Key] - $Earlier.Seconds[$Key]) / $Elapsed * 100
+
+        # The counter of some processes is not a time.
+        if ($Percent -gt 0 -and $Percent -le 100)
+        {
+            $Parts[$Id] += $Percent
+        }
+    }
+    foreach ($Id in $Parts.Keys)
+    {
+        $Process = Get-Process -Id $Id -ErrorAction SilentlyContinue
+        [pscustomobject]@{ Name = if ($Process) { $Process.ProcessName } else { "$Id" }; Percent = $Parts[$Id] }
+    }
+}
+
+# Starts nvidia-smi, which writes the state of the GPU to the file until it is stopped. Null if there is none.
+function Start-GpuLog([string]$File)
+{
+    $Tool = Get-Command 'nvidia-smi' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $Tool)
+    {
+        return $null
+    }
+    $IntervalMilliseconds = 200
+    $Fields = 'timestamp,power.draw,clocks.gr,temperature.gpu,utilization.gpu'
+    $Arguments = '-i', '0', "--query-gpu=$Fields", '--format=csv,noheader,nounits', '-lms', $IntervalMilliseconds
+    return Start-Process -FilePath $Tool.Source -ArgumentList $Arguments -PassThru -NoNewWindow `
+        -RedirectStandardOutput $File
+}
+
+function Read-GpuLog([string]$File)
+{
+    $Culture = [Globalization.CultureInfo]::InvariantCulture
+    $Names = 'State GPU power (W)', 'State GPU clock (MHz)', 'State GPU temperature (C)', 'State GPU use (%)'
+    foreach ($Line in Get-Content -LiteralPath $File)
+    {
+        $Parts = @($Line -split ',' | ForEach-Object { $_.Trim() })
+        $Time = [datetime]::MinValue
+        if ($Parts.Count -ne $Names.Count + 1 -or -not [datetime]::TryParseExact(
+                $Parts[0], 'yyyy/MM/dd HH:mm:ss.fff', $Culture, 'None', [ref]$Time))
+        {
+            continue
+        }
+        $State = [ordered]@{}
+        for ($Index = 0; $Index -lt $Names.Count; ++$Index)
+        {
+            $Number = 0.0
+            if ([double]::TryParse($Parts[$Index + 1], 'Float', $Culture, [ref]$Number))
+            {
+                $State[$Names[$Index]] = $Number
+            }
+        }
+        [pscustomobject]@{ Time = $Time; State = $State }
+    }
+}
+
+# Adds the medians of the time in which the run measured.
+function Add-GpuState($Run, $Samples)
+{
+    $InRun = @($Samples | Where-Object { $_.Time -ge $Run.Start -and $_.Time -le $Run.End })
+    if ($InRun.Count -eq 0)
+    {
+        return
+    }
+    foreach ($Name in $InRun[0].State.Keys)
+    {
+        $Run.Values[$Name] = Get-Median @($InRun | ForEach-Object { $_.State[$Name] })
+    }
+}
+
+# One row for each scene and value, with the rounds in their order.
+function Get-Rows($Runs)
+{
+    foreach ($Group in $Runs | Group-Object Scene)
+    {
+        $Names = [ordered]@{}
+        $Group.Group | ForEach-Object { $_.Values.Keys } | ForEach-Object { $Names[$_] = $true }
+        foreach ($Name in $Names.Keys)
+        {
+            $Values = @($Group.Group | Where-Object { $_.Values.Contains($Name) } | ForEach-Object { $_.Values[$Name] })
+            [pscustomobject]@{ Scene = $Group.Name; Value = $Name; Median = (Get-Median $Values); Rounds = $Values }
+        }
+    }
+}
+
+# One row for each scene and value that both builds have. Pairs the runs of the same round.
+function Get-PairRows($Runs, $OtherRuns)
+{
+    foreach ($Group in $Runs | Group-Object Scene)
+    {
+        $Pairs = @(foreach ($Run in $Group.Group)
+        {
+            $Other = $OtherRuns | Where-Object { $_.Scene -eq $Run.Scene -and $_.Round -eq $Run.Round }
+            if ($Other)
+            {
+                [pscustomobject]@{ This = $Run.Values; Other = $Other.Values }
+            }
+        })
+        if ($Pairs.Count -eq 0)
+        {
+            continue
+        }
+        foreach ($Name in $Pairs[0].This.Keys)
+        {
+            $Both = @($Pairs | Where-Object { $_.This.Contains($Name) -and $_.Other.Contains($Name) })
+            if ($Both.Count -eq 0)
+            {
+                continue
+            }
+            $Changes = @($Both | Where-Object { $_.This[$Name] -gt 0 } |
+                ForEach-Object { ($_.Other[$Name] / $_.This[$Name] - 1) * 100 })
+            [pscustomobject]@{
+                Scene = $Group.Name
+                Value = $Name
+                Median = Get-Median @($Both | ForEach-Object { $_.This[$Name] })
+                OtherMedian = Get-Median @($Both | ForEach-Object { $_.Other[$Name] })
+                ChangePercents = $Changes
+            }
+        }
+    }
+}
+
+function Format-Percent($Value)
+{
+    return '{0:+0.0;-0.0;0.0}%' -f $Value
+}
+
+function Write-PairRows($Rows)
+{
+    $Table = @(foreach ($Row in $Rows)
+    {
+        $Range = ''
+        $Different = ''
+        if ($Row.ChangePercents.Count -gt 0)
+        {
+            $Limits = $Row.ChangePercents | Measure-Object -Minimum -Maximum
+            $Range = '{0} .. {1}' -f (Format-Percent $Limits.Minimum), (Format-Percent $Limits.Maximum)
+            $Different = if ($Limits.Minimum -gt 0 -or $Limits.Maximum -lt 0) { '*' } else { '' }
+        }
+        [pscustomobject][ordered]@{
+            Scene = $Row.Scene
+            Value = $Row.Value
+            $Name = '{0:F4}' -f $Row.Median
+            $OtherName = '{0:F4}' -f $Row.OtherMedian
+            Change = if ($Row.Median -gt 0) { Format-Percent (($Row.OtherMedian / $Row.Median - 1) * 100) } else { '' }
+            Rounds = $Range
+            ' ' = $Different
+        }
+    })
+    $Table | Format-Table Scene, Value, @{ Expression = $Name; Align = 'Right' },
+        @{ Expression = $OtherName; Align = 'Right' }, @{ Expression = 'Change'; Align = 'Right' },
+        @{ Expression = 'Rounds'; Align = 'Right' }, ' ' |
+        Out-String -Width 200 | Write-Host
+    Write-Host '*: The change has the same sign in all rounds.'
+}
+
+# What has to be the same in two results that are compared.
+function Get-Conditions($Result)
+{
+    return $Result | Select-Object Configuration, Gpu, WindowSize, SceneSize, MeasuredFrames, Details,
+        @{ Name = 'Counts'; Expression = { $_.Counts | Select-Object * -ExcludeProperty RenderGraphPeakBytes } }
+}
+
+function Write-ConditionWarnings([string]$Scene, $Conditions, $OtherConditions)
+{
+    foreach ($Property in $Conditions.PSObject.Properties.Name)
+    {
+        $Text = ConvertTo-Json $Conditions.$Property -Compress
+        $OtherText = ConvertTo-Json $OtherConditions.$Property -Compress
+        if ($Text -ne $OtherText)
+        {
+            Write-Warning "$Scene differs in ${Property}: $Text, $OtherText"
+        }
+    }
+}
+
 function Read-Summary([string]$Directory)
 {
     return Get-Content -LiteralPath (Join-Path $Directory $SummaryName) -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -111,6 +337,19 @@ function Compare-Results([string]$BeforeDirectory, [string]$AfterDirectory)
     foreach ($Side in @(@('Before', $Old), @('After', $New)))
     {
         Write-Host ('{0}: {1}, clean: {2}, {3}' -f $Side[0], $Side[1].Commit, $Side[1].Clean, $Side[1].Configuration)
+        if ($Side[1].Failures.Count -gt 0)
+        {
+            Write-Warning ('Failed: ' + ($Side[1].Failures -join '; '))
+        }
+    }
+    Write-Host 'Only the CPU scopes of results of different times can be compared.'
+
+    # Older results do not have them.
+    foreach ($Conditions in $Old.Conditions | Where-Object { $_ })
+    {
+        $New.Conditions | Where-Object { $_ -and $_.Scene -eq $Conditions.Scene } | ForEach-Object {
+            Write-ConditionWarnings $Conditions.Scene $Conditions.Values $_.Values
+        }
     }
     $NewMedians = @{}
     $New.Values | ForEach-Object { $NewMedians["$($_.Scene)/$($_.Value)"] = $_.Median }
@@ -165,86 +404,178 @@ if (-not (Test-Path -LiteralPath $Program))
     throw "Build the sample first. There is no $Program"
 }
 
-$Runs = @(Split-Names $Scenes | ForEach-Object {
-    [pscustomobject]@{ Scene = $_; Label = $_; Arguments = @('-game', '-benchmark', $_) }
+$Programs = @([pscustomobject]@{ Name = $Name; File = $Program })
+if ($OtherProgram)
+{
+    if (-not (Test-Path -LiteralPath $OtherProgram))
+    {
+        throw "There is no $OtherProgram"
+    }
+    if ($Name -eq $OtherName)
+    {
+        throw 'The names of the two builds are the same'
+    }
+    $Programs += [pscustomobject]@{ Name = $OtherName; File = (Resolve-Path -LiteralPath $OtherProgram).Path }
+}
+foreach ($Build in $Programs)
+{
+    $Directory = Split-Path -Parent $Build.File
+    $Build | Add-Member Commit (git -C $Directory rev-parse --short HEAD)
+    $Build | Add-Member Clean (-not (git -C $Directory status --porcelain))
+    $Build | Add-Member Built (Get-Item -LiteralPath $Build.File).LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
+    $SourceDirectories = 'Engine\Source', 'Projects\Sample\Source' |
+        ForEach-Object { Join-Path (git -C $Directory rev-parse --show-toplevel) $_ }
+    $Newer = Get-ChildItem -LiteralPath $SourceDirectories -Recurse -File -Include *.h, *.cpp |
+        Where-Object { $_.LastWriteTime -gt (Get-Item -LiteralPath $Build.File).LastWriteTime } | Select-Object -First 1
+    if ($Newer)
+    {
+        Write-Warning "$($Build.Name) is older than $($Newer.Name). Build it again"
+    }
+    Write-Host "$($Build.Name): commit $($Build.Commit), clean: $($Build.Clean), built $($Build.Built)"
+}
+
+$Cases = @(Split-Names $Scenes | ForEach-Object {
+    [pscustomobject]@{ Name = $_; Scene = $_; FileName = $_; Arguments = @('-game', '-benchmark', $_) }
 })
-$Runs += @(Split-Names $EditorScenes | ForEach-Object {
-    [pscustomobject]@{ Scene = $_; Label = "$_ (editor)"; Arguments = @('-benchmark', $_) }
+$Cases += @(Split-Names $EditorScenes | ForEach-Object {
+    [pscustomobject]@{
+        Name = $_
+        Scene = "$_ (editor)"
+        FileName = "${_}_Editor"
+        Arguments = @('-benchmark', $_)
+    }
 })
 
-$Commit = (git -C $Root rev-parse --short HEAD)
-$Clean = -not (git -C $Root status --porcelain)
-$Output = Join-Path $Project ("Saved\Benchmarks\{0}_{1}" -f (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'), $Commit)
+$DirectoryName = '{0}_{1}' -f (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'), $Programs[0].Commit
+$Output = Join-Path $Project "Saved\Benchmarks\$DirectoryName"
 New-Item -ItemType Directory -Path $Output | Out-Null
-Write-Host "Commit $Commit, clean: $Clean, $Configuration, $Rounds rounds"
+Write-Host "$Configuration, $Rounds rounds"
 
+$Log = Join-Path $Output 'Log.txt'
+$GpuFile = Join-Path $Output 'Gpu.csv'
 $Disturbances = @()
 $Failures = @()
-$Collected = [ordered]@{}
-for ($Round = 1; $Round -le $Rounds; ++$Round)
+$Runs = @()
+$GpuLog = Start-GpuLog $GpuFile
+try
 {
+    for ($Round = 1; $Round -le $Rounds; ++$Round)
+    {
+        $Disturbance = Get-Disturbance
+        Write-Disturbance $Disturbance
+        $Disturbances += $Disturbance
+
+        # The first of the two is not always the same build.
+        $RoundPrograms = @($Programs)
+        if ($Round % 2 -eq 0)
+        {
+            [array]::Reverse($RoundPrograms)
+        }
+        foreach ($Case in $Cases)
+        {
+            foreach ($Build in $RoundPrograms)
+            {
+                $Label = if ($OtherProgram) { "$($Case.Scene), $($Build.Name)" } else { $Case.Scene }
+                $Parts = @($Case.FileName) + @(if ($OtherProgram) { $Build.Name }) + @($Round)
+                $File = Join-Path $Output (($Parts -join '_') + '.json')
+                $Arguments = $Case.Arguments + @('-output', "`"$File`"")
+                $GpuUse = Get-GpuUse
+                $Process = Start-Process -FilePath $Build.File -ArgumentList $Arguments -PassThru -Wait -NoNewWindow `
+                    -RedirectStandardError $Log
+                $Others = @(Get-OtherGpuPrograms $GpuUse (Get-GpuUse))
+                if ($Process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $File))
+                {
+                    $Failures += "$Label, round $Round"
+                    Write-Warning "$Label failed with the exit code $($Process.ExitCode):"
+                    Get-Content -LiteralPath $Log -Encoding UTF8 | Where-Object { $_ -match 'Error' } | Write-Host
+                    continue
+                }
+                $Result = Get-Content -LiteralPath $File -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($Result.Name -ne $Case.Name)
+                {
+                    throw "Asked for $($Case.Name), but measured $($Result.Name)"
+                }
+
+                # The program writes the file right after the last measured frame.
+                $End = (Get-Item -LiteralPath $File).LastWriteTime
+                $Milliseconds = $Result.FrameMilliseconds.Average * $Result.MeasuredFrames
+                $Run = [pscustomobject]@{
+                    Build = $Build.Name
+                    Scene = $Case.Scene
+                    Round = $Round
+                    Start = $End.AddMilliseconds(-$Milliseconds)
+                    End = $End
+                    Result = $Result
+                    Values = Get-ResultValues $Result
+                }
+                $OtherUse = [double]($Others | Measure-Object Percent -Sum).Sum
+                $Run.Values[$OtherUseValue] = $OtherUse
+                Write-Host ('  {0}: {1:F4} ms' -f $Label, $Run.Values[$FrameValue])
+                if ($OtherUse -gt $OtherUseLimit)
+                {
+                    $Largest = $Others | Sort-Object Percent -Descending | Select-Object -First 1
+                    Write-Warning ('Other programs used {0:F0}% of the GPU, most of it {1}' -f $OtherUse, $Largest.Name)
+                }
+                $Runs += $Run
+            }
+        }
+    }
     $Disturbance = Get-Disturbance
     Write-Disturbance $Disturbance
     $Disturbances += $Disturbance
-    foreach ($Run in $Runs)
-    {
-        $FileName = '{0}_{1}.json' -f ($Run.Label -replace ' \(editor\)', '_Editor'), $Round
-        $File = Join-Path $Output $FileName
-        $Arguments = $Run.Arguments + @('-output', "`"$File`"")
-        $Log = Join-Path $Output 'Log.txt'
-        $Process = Start-Process -FilePath $Program -ArgumentList $Arguments -PassThru -Wait -NoNewWindow `
-            -RedirectStandardError $Log
-        if ($Process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $File))
-        {
-            $Failures += "$($Run.Label), round $Round"
-            Write-Warning "$($Run.Label) failed with the exit code $($Process.ExitCode):"
-            Get-Content -LiteralPath $Log -Encoding UTF8 | Where-Object { $_ -match 'Error' } | Write-Host
-            continue
-        }
-        $Result = Get-Content -LiteralPath $File -Raw -Encoding UTF8 | ConvertFrom-Json
-        $Values = Get-ResultValues $Result
-        Write-Host ('  {0}: {1:F4} ms' -f $Run.Label, $Values[$FrameValue])
-        if (-not $Collected.Contains($Run.Label))
-        {
-            $Collected[$Run.Label] = [ordered]@{}
-        }
-        foreach ($Name in $Values.Keys)
-        {
-            if (-not $Collected[$Run.Label].Contains($Name))
-            {
-                $Collected[$Run.Label][$Name] = @()
-            }
-            $Collected[$Run.Label][$Name] += $Values[$Name]
-        }
-    }
 }
-$Disturbance = Get-Disturbance
-Write-Disturbance $Disturbance
-$Disturbances += $Disturbance
-Remove-Item -LiteralPath (Join-Path $Output 'Log.txt') -ErrorAction SilentlyContinue
-
-$Rows = @(foreach ($Label in $Collected.Keys)
+finally
 {
-    foreach ($Name in $Collected[$Label].Keys)
+    if ($GpuLog)
     {
-        $Values = @($Collected[$Label][$Name])
-        [pscustomobject]@{ Scene = $Label; Value = $Name; Median = (Get-Median $Values); Rounds = $Values }
+        Stop-Process -Id $GpuLog.Id -ErrorAction SilentlyContinue
+        $GpuLog.WaitForExit()
     }
-})
+    Remove-Item -LiteralPath $Log -ErrorAction SilentlyContinue
+}
 
-$Summary = [pscustomobject]@{
-    Commit = $Commit
-    Clean = $Clean
+if ($GpuLog)
+{
+    $Samples = @(Read-GpuLog $GpuFile)
+    $Runs | ForEach-Object { Add-GpuState $_ $Samples }
+}
+$ThisRuns = @($Runs | Where-Object { $_.Build -eq $Name })
+$Rows = @(Get-Rows $ThisRuns)
+$Summary = [ordered]@{
+    Commit = $Programs[0].Commit
+    Clean = $Programs[0].Clean
     Configuration = $Configuration
+    Built = $Programs[0].Built
     Computer = $Disturbances
     Failures = $Failures
+    Conditions = @($ThisRuns | Group-Object Scene |
+        ForEach-Object { [pscustomobject]@{ Scene = $_.Name; Values = Get-Conditions $_.Group[0].Result } })
     Values = $Rows
 }
-[IO.File]::WriteAllText((Join-Path $Output $SummaryName), ($Summary | ConvertTo-Json -Depth 5))
+if ($OtherProgram)
+{
+    $OtherRuns = @($Runs | Where-Object { $_.Build -eq $OtherName })
+    foreach ($Run in $ThisRuns)
+    {
+        $OtherRuns | Where-Object { $_.Scene -eq $Run.Scene -and $_.Round -eq $Run.Round -and $Run.Round -eq 1 } |
+            ForEach-Object {
+                Write-ConditionWarnings $Run.Scene (Get-Conditions $Run.Result) (Get-Conditions $_.Result)
+            }
+    }
+    $PairRows = @(Get-PairRows $ThisRuns $OtherRuns)
+    $Summary.Builds = @($Programs | Select-Object Name, Commit, Clean, Built)
+    $Summary.OtherValues = @(Get-Rows $OtherRuns)
+    $Summary.Pairs = $PairRows
+    Write-PairRows $PairRows
+}
+else
+{
+    $Rows | Format-Table Scene, Value, @{ Label = 'Median'; Expression = { '{0:F4}' -f $_.Median }; Align = 'Right' },
+        @{ Label = 'Rounds'; Expression = { ($_.Rounds | ForEach-Object { '{0:F4}' -f $_ }) -join '  ' } } |
+        Out-String -Width 200 | Write-Host
+}
+[IO.File]::WriteAllText((Join-Path $Output $SummaryName), ([pscustomobject]$Summary | ConvertTo-Json -Depth 6))
 
-$Rows | Format-Table Scene, Value, @{ Label = 'Median'; Expression = { '{0:F4}' -f $_.Median }; Align = 'Right' },
-    @{ Label = 'Rounds'; Expression = { ($_.Rounds | ForEach-Object { '{0:F4}' -f $_ }) -join '  ' } } |
-    Out-String -Width 200 | Write-Host
 Write-Host "Milliseconds. Saved in $Output"
 if ($Failures.Count -gt 0)
 {
