@@ -14,7 +14,7 @@ the other one in its own directory, because shaders compile from the sources of 
     Build Projects/Sample/Sample.sln there, and run it once to fill its shader cache.
 A change is the one from this build to the other. Each round compares the two runs next to each other, and a range of the
 changes of all rounds with 0 in it is no difference. With three rounds, one value of four that did not change still has
-the same sign in all, so use more rounds for small changes.
+the same sign in all, so use five rounds or more. Rounds in which other programs used much of the GPU do not count.
 -Before and -After compare two results of different times, where only the CPU scopes mean something.
 
 The results also have how much of the GPU other programs used during each run and, if there is an nvidia-smi, the state
@@ -58,6 +58,9 @@ $SummaryName = 'Summary.json'
 
 # Percent. Windows itself uses some.
 $OtherUseLimit = 5
+
+# With less, the range of the changes says little.
+$WantedPairs = 5
 $FrameValue = 'Frame median'
 $OtherUseValue = 'State GPU use of other programs (%)'
 
@@ -124,12 +127,16 @@ function Get-ResultValues($Result)
     return $Values
 }
 
-# How long each process has used the 3D engine of a GPU. Empty if Windows does not tell.
+# How long each process has used the 3D engine of a GPU. Null if Windows does not tell.
 function Get-GpuUse
 {
     $Use = [pscustomobject]@{ Time = [datetime]::UtcNow; Seconds = @{} }
     $Engines = Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine `
         -Filter "Name LIKE '%engtype_3D'" -ErrorAction SilentlyContinue
+    if (-not $Engines)
+    {
+        return $null
+    }
     foreach ($Engine in $Engines)
     {
         $Use.Seconds[$Engine.Name] = [double]$Engine.RunningTime / 1e7
@@ -234,28 +241,54 @@ function Get-Rows($Runs)
     }
 }
 
-# One row for each scene and value that both builds have. Pairs the runs of the same round.
+function Test-Disturbed($Run)
+{
+    return $Run.Values.Contains($OtherUseValue) -and $Run.Values[$OtherUseValue] -gt $OtherUseLimit
+}
+
+# One row for each scene and value. Pairs the runs of the same round, without the ones that other programs disturbed.
 function Get-PairRows($Runs, $OtherRuns)
 {
     foreach ($Group in $Runs | Group-Object Scene)
     {
-        $Pairs = @(foreach ($Run in $Group.Group)
+        $AllPairs = @(foreach ($Run in $Group.Group)
         {
             $Other = $OtherRuns | Where-Object { $_.Scene -eq $Run.Scene -and $_.Round -eq $Run.Round }
             if ($Other)
             {
-                [pscustomobject]@{ This = $Run.Values; Other = $Other.Values }
+                $Disturbed = (Test-Disturbed $Run) -or (Test-Disturbed $Other)
+                [pscustomobject]@{ This = $Run.Values; Other = $Other.Values; Disturbed = $Disturbed }
             }
         })
-        if ($Pairs.Count -eq 0)
+        $Pairs = @($AllPairs | Where-Object { -not $_.Disturbed })
+        $LeftOut = $AllPairs.Count - $Pairs.Count
+        if ($LeftOut -gt 0)
         {
-            continue
+            Write-Warning ("$($Group.Name): $LeftOut of $($AllPairs.Count) rounds do not count, " +
+                "because other programs used more than $OtherUseLimit% of the GPU")
         }
-        foreach ($Name in $Pairs[0].This.Keys)
+        if ($Pairs.Count -lt $WantedPairs)
+        {
+            Write-Warning "$($Group.Name): Only $($Pairs.Count) rounds count. Small changes need $WantedPairs"
+        }
+
+        $Names = [ordered]@{}
+        $Pairs | ForEach-Object { $_.This.Keys; $_.Other.Keys } | ForEach-Object { $Names[$_] = $true }
+        foreach ($Name in $Names.Keys)
         {
             $Both = @($Pairs | Where-Object { $_.This.Contains($Name) -and $_.Other.Contains($Name) })
             if ($Both.Count -eq 0)
             {
+                # Such as a pass that only one of the builds has.
+                $Values = @($Pairs | Where-Object { $_.This.Contains($Name) } | ForEach-Object { $_.This[$Name] })
+                $OtherValues = @($Pairs | Where-Object { $_.Other.Contains($Name) } | ForEach-Object { $_.Other[$Name] })
+                [pscustomobject]@{
+                    Scene = $Group.Name
+                    Value = $Name
+                    Median = if ($Values.Count -gt 0) { Get-Median $Values } else { $null }
+                    OtherMedian = if ($OtherValues.Count -gt 0) { Get-Median $OtherValues } else { $null }
+                    ChangePercents = @()
+                }
                 continue
             }
             $Changes = @($Both | Where-Object { $_.This[$Name] -gt 0 } |
@@ -276,33 +309,45 @@ function Format-Percent($Value)
     return '{0:+0.0;-0.0;0.0}%' -f $Value
 }
 
+function Format-Milliseconds($Value)
+{
+    return $(if ($null -ne $Value) { '{0:F4}' -f $Value } else { '-' })
+}
+
 function Write-PairRows($Rows)
 {
     $Table = @(foreach ($Row in $Rows)
     {
+        $Change = ''
         $Range = ''
         $Different = ''
         if ($Row.ChangePercents.Count -gt 0)
         {
             $Limits = $Row.ChangePercents | Measure-Object -Minimum -Maximum
             $Range = '{0} .. {1}' -f (Format-Percent $Limits.Minimum), (Format-Percent $Limits.Maximum)
-            $Different = if ($Limits.Minimum -gt 0 -or $Limits.Maximum -lt 0) { '*' } else { '' }
+            $bSameSign = $Limits.Minimum -gt 0 -or $Limits.Maximum -lt 0
+            $Different = if ($bSameSign -and $Row.ChangePercents.Count -gt 1) { '*' } else { '' }
+            if ($Row.Median -gt 0)
+            {
+                $Change = Format-Percent (($Row.OtherMedian / $Row.Median - 1) * 100)
+            }
         }
         [pscustomobject][ordered]@{
             Scene = $Row.Scene
             Value = $Row.Value
-            $Name = '{0:F4}' -f $Row.Median
-            $OtherName = '{0:F4}' -f $Row.OtherMedian
-            Change = if ($Row.Median -gt 0) { Format-Percent (($Row.OtherMedian / $Row.Median - 1) * 100) } else { '' }
+            $Name = Format-Milliseconds $Row.Median
+            $OtherName = Format-Milliseconds $Row.OtherMedian
+            Change = $Change
+            Count = $Row.ChangePercents.Count
             Rounds = $Range
             ' ' = $Different
         }
     })
     $Table | Format-Table Scene, Value, @{ Expression = $Name; Align = 'Right' },
         @{ Expression = $OtherName; Align = 'Right' }, @{ Expression = 'Change'; Align = 'Right' },
-        @{ Expression = 'Rounds'; Align = 'Right' }, ' ' |
+        Count, @{ Expression = 'Rounds'; Align = 'Right' }, ' ' |
         Out-String -Width 200 | Write-Host
-    Write-Host '*: The change has the same sign in all rounds.'
+    Write-Host '*: The change has the same sign in all rounds that count.'
 }
 
 # What has to be the same in two results that are compared.
@@ -423,10 +468,13 @@ foreach ($Build in $Programs)
     $Build | Add-Member Commit (git -C $Directory rev-parse --short HEAD)
     $Build | Add-Member Clean (-not (git -C $Directory status --porcelain))
     $Build | Add-Member Built (Get-Item -LiteralPath $Build.File).LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
-    $SourceDirectories = 'Engine\Source', 'Projects\Sample\Source' |
-        ForEach-Object { Join-Path (git -C $Directory rev-parse --show-toplevel) $_ }
-    $Newer = Get-ChildItem -LiteralPath $SourceDirectories -Recurse -File -Include *.h, *.cpp |
-        Where-Object { $_.LastWriteTime -gt (Get-Item -LiteralPath $Build.File).LastWriteTime } | Select-Object -First 1
+
+    # A full path from git would lose its characters in a console that does not use UTF-8.
+    $BuildRoot = "$Directory\$(git -C $Directory rev-parse --show-cdup)"
+    $SourceDirectories = 'Engine\Source', 'Projects\Sample\Source' | ForEach-Object { Join-Path $BuildRoot $_ }
+    $ProgramTime = (Get-Item -LiteralPath $Build.File).LastWriteTime
+    $Newer = Get-ChildItem -LiteralPath $SourceDirectories -Recurse -File |
+        Where-Object { $_.Extension -in '.h', '.cpp' -and $_.LastWriteTime -gt $ProgramTime } | Select-Object -First 1
     if ($Newer)
     {
         Write-Warning "$($Build.Name) is older than $($Newer.Name). Build it again"
@@ -456,6 +504,7 @@ $GpuFile = Join-Path $Output 'Gpu.csv'
 $Disturbances = @()
 $Failures = @()
 $Runs = @()
+$bToldUnknownUse = $false
 $GpuLog = Start-GpuLog $GpuFile
 try
 {
@@ -482,7 +531,7 @@ try
                 $GpuUse = Get-GpuUse
                 $Process = Start-Process -FilePath $Build.File -ArgumentList $Arguments -PassThru -Wait -NoNewWindow `
                     -RedirectStandardError $Log
-                $Others = @(Get-OtherGpuPrograms $GpuUse (Get-GpuUse))
+                $LaterGpuUse = Get-GpuUse
                 if ($Process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $File))
                 {
                     $Failures += "$Label, round $Round"
@@ -508,13 +557,23 @@ try
                     Result = $Result
                     Values = Get-ResultValues $Result
                 }
-                $OtherUse = [double]($Others | Measure-Object Percent -Sum).Sum
-                $Run.Values[$OtherUseValue] = $OtherUse
                 Write-Host ('  {0}: {1:F4} ms' -f $Label, $Run.Values[$FrameValue])
-                if ($OtherUse -gt $OtherUseLimit)
+                if ($GpuUse -and $LaterGpuUse)
                 {
-                    $Largest = $Others | Sort-Object Percent -Descending | Select-Object -First 1
-                    Write-Warning ('Other programs used {0:F0}% of the GPU, most of it {1}' -f $OtherUse, $Largest.Name)
+                    $Others = @(Get-OtherGpuPrograms $GpuUse $LaterGpuUse)
+                    $OtherUse = [double]($Others | Measure-Object Percent -Sum).Sum
+                    $Run.Values[$OtherUseValue] = $OtherUse
+                    if (Test-Disturbed $Run)
+                    {
+                        $Largest = $Others | Sort-Object Percent -Descending | Select-Object -First 1
+                        Write-Warning ('Other programs used {0:F0}% of the GPU, most of it {1}' -f
+                            $OtherUse, $Largest.Name)
+                    }
+                }
+                elseif (-not $bToldUnknownUse)
+                {
+                    $bToldUnknownUse = $true
+                    Write-Warning 'Windows does not tell how much of the GPU other programs use'
                 }
                 $Runs += $Run
             }
@@ -555,12 +614,11 @@ $Summary = [ordered]@{
 if ($OtherProgram)
 {
     $OtherRuns = @($Runs | Where-Object { $_.Build -eq $OtherName })
-    foreach ($Run in $ThisRuns)
+    foreach ($Group in $ThisRuns | Group-Object Scene)
     {
-        $OtherRuns | Where-Object { $_.Scene -eq $Run.Scene -and $_.Round -eq $Run.Round -and $Run.Round -eq 1 } |
-            ForEach-Object {
-                Write-ConditionWarnings $Run.Scene (Get-Conditions $Run.Result) (Get-Conditions $_.Result)
-            }
+        $OtherRuns | Where-Object { $_.Scene -eq $Group.Name } | Select-Object -First 1 | ForEach-Object {
+            Write-ConditionWarnings $Group.Name (Get-Conditions $Group.Group[0].Result) (Get-Conditions $_.Result)
+        }
     }
     $PairRows = @(Get-PairRows $ThisRuns $OtherRuns)
     $Summary.Builds = @($Programs | Select-Object Name, Commit, Clean, Built)
