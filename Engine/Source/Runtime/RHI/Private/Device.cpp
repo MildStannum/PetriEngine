@@ -887,6 +887,13 @@ const PString& PDevice::GetAdapterName() const
     return AdapterName;
 }
 
+uint64 PDevice::GetUsedVideoMemory() const
+{
+    DXGI_QUERY_VIDEO_MEMORY_INFO Info = {};
+    PE_CHECK_HR(Adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &Info));
+    return Info.CurrentUsage;
+}
+
 bool PDevice::IsDebugLayerEnabled() const
 {
     return bDebugLayerEnabled;

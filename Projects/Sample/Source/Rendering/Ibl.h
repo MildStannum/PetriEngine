@@ -3,6 +3,7 @@
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/Math/Vector.h"
+#include "Core/Misc/Guid.h"
 #include "Core/Misc/Name.h"
 #include "Core/Templates/Function.h"
 #include "RenderCore/ShaderLibrary.h"
@@ -23,7 +24,7 @@ public:
     void Shutdown(PEngine& Engine);
     void ShowUi(PEngine& Engine);
 
-    // Loads the panorama.
+    // Loads the panorama, and unloads the one before it.
     void Update(PEngine& Engine);
 
     // Adds the passes that bake, only in the frames that need them.
@@ -83,6 +84,9 @@ private:
 
     // Of this frame. Invalid if the feature is off or the panorama is not loaded.
     PTextureHandle Panorama;
+
+    // The panorama that Update() loaded last.
+    PGuid LoadedPanorama;
 
     // What the cubes were baked from.
     PTextureHandle BakedPanorama;

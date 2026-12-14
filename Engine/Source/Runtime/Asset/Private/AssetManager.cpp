@@ -165,6 +165,40 @@ PMeshAssetHandle PAssetManager::CreateMesh(const PAssetInfo& Info, const PMeshDa
     return AddMesh(Info.Guid, Info.VirtualPath, Data);
 }
 
+bool PAssetManager::UnloadTexture(const PGuid& Guid)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    const PTextureAssetHandle Handle = FindTexture(Guid);
+    if (!Handle.IsValid() || IsMadeByCode(Guid))
+    {
+        return false;
+    }
+    const PTextureHandle Texture = Textures.Get(Handle).Texture;
+    RemovePending(PendingTextures, Texture);
+    Device.DestroyTexture(Texture);
+
+    // Guid can be the one in the asset.
+    GuidToTexture.Remove(Guid);
+    Textures.Remove(Handle);
+    return true;
+}
+
+bool PAssetManager::UnloadMesh(const PGuid& Guid)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    const PMeshAssetHandle Handle = FindMesh(Guid);
+    if (!Handle.IsValid() || IsMadeByCode(Guid))
+    {
+        return false;
+    }
+    RemovePending(PendingMeshes, Handle);
+    DestroyBuffers(Meshes.Get(Handle));
+    GuidToMesh.Remove(Guid);
+    Meshes.Remove(Handle);
+    ++OwnRevision;
+    return true;
+}
+
 PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
 {
     PE_ASSERT(!Device.IsInFrame());
@@ -533,6 +567,12 @@ void PAssetManager::UploadPending(PCommandList& List)
     List.EndMarker();
     PendingTextures = PArray<PPendingTexture>();
     PendingMeshes = PArray<PPendingMesh>();
+}
+
+bool PAssetManager::IsMadeByCode(const PGuid& Guid) const
+{
+    const PAssetInfo* Info = Registry.Find(Guid);
+    return Info && Info->SourcePath.IsEmpty();
 }
 
 bool PAssetManager::HasFailed(const PFailedAssets& Failed, const PGuid& Guid) const

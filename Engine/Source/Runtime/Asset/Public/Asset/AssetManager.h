@@ -52,6 +52,12 @@ public:
     PMeshAssetHandle LoadMesh(const PGuid& Guid);
     PMeshAssetHandle CreateMesh(const PAssetInfo& Info, const PMeshData& Data);
 
+    // Destroys a loaded asset with its GPU resources. Its handle becomes invalid, and the next LoadTexture() or
+    // LoadMesh() reads the cache again. What still uses the asset does that in its next frame.
+    // Returns false if the asset is not loaded or was made by code. Do not call these while a frame is recorded.
+    bool UnloadTexture(const PGuid& Guid);
+    bool UnloadMesh(const PGuid& Guid);
+
     // Follows the same rules as LoadTexture(). Does not load the textures of the material.
     PMaterialAssetHandle LoadMaterial(const PGuid& Guid);
 
@@ -146,6 +152,9 @@ private:
 
     // The assets that could not be loaded, and whether they were registered then.
     using PFailedAssets = PMap<PGuid, bool>;
+
+    // True if no file has the asset, so that it cannot be loaded again.
+    bool IsMadeByCode(const PGuid& Guid) const;
 
     // False if the asset was registered after it failed.
     bool HasFailed(const PFailedAssets& Failed, const PGuid& Guid) const;

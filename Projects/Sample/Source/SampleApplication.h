@@ -2,8 +2,8 @@
 
 #include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
-#include "Asset/TextureAsset.h"
 #include "Benchmark.h"
+#include "Core/Misc/Guid.h"
 #include "Core/Misc/Path.h"
 #include "Launch/Application.h"
 #include "Launch/FreeCamera.h"
@@ -45,7 +45,7 @@ private:
     void DrawTriangle(PEngine& Engine, PRenderGraphContext& Context);
 
     PBenchmark Benchmark;
-    PTextureAssetHandle Checker;
+    PGuid CheckerTexture;
     PMeshAssetHandle TriangleMesh;
     PMaterialAssetHandle MovingStripes;
     float StripesOffset = 0.0f;

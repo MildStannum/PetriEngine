@@ -293,6 +293,7 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
     {
         ImGui::Text("%.2f ms (%.0f FPS)", FrameSeconds * 1000.0, FrameSeconds > 0.0 ? 1.0 / FrameSeconds : 0.0);
         ImGui::Text("%s, %dx%d", Device.GetAdapterName().CStr(), SwapChain.GetWidth(), SwapChain.GetHeight());
+        ImGui::Text("GPU memory: %.1f MB", static_cast<double>(Device.GetUsedVideoMemory()) / (1024.0 * 1024.0));
         if (Device.IsDebugLayerEnabled())
         {
             ImGui::Text("Debug layer messages: %d", Device.GetDebugMessageCount());

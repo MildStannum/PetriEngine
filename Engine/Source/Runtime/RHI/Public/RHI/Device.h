@@ -178,6 +178,9 @@ public:
     IDXGIAdapter4* GetAdapter() const;
 
     const PString& GetAdapterName() const;
+
+    // The memory of the GPU that this process uses now, in bytes.
+    uint64 GetUsedVideoMemory() const;
     bool IsDebugLayerEnabled() const;
     bool IsGpuBasedValidationEnabled() const;
     bool SupportsEnhancedBarriers() const;

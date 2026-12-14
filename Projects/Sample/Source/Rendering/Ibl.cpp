@@ -154,6 +154,11 @@ void PIbl::Update(PEngine& Engine)
         if (Asset.IsValid())
         {
             Panorama = Assets.GetTexture(Asset).Texture;
+            if (LoadedPanorama != Info->Guid)
+            {
+                Assets.UnloadTexture(LoadedPanorama);
+                LoadedPanorama = Info->Guid;
+            }
         }
     }
 }
@@ -187,6 +192,11 @@ void PIbl::AddBakePasses(PEngine& Engine, PRenderGraph& Graph)
     Graph.ImportTexture(PrefilteredName, PrefilteredCube);
     if (IsBaked() && BakedPanorama == Panorama && BakedVersion == Version)
     {
+        return;
+    }
+    if (!Engine.GetDevice().FindTexture(Panorama))
+    {
+        // Unloaded since Update().
         return;
     }
 

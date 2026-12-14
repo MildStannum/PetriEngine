@@ -2,6 +2,7 @@
 
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/EngineAssets.h"
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
 #include "Core/Log.h"
@@ -95,8 +96,7 @@ PShaderHandle LoadShader(PEngine& Engine, const char* VirtualPath, const char* E
     return Engine.GetShaderLibrary().Load(Desc);
 }
 
-PTextureAssetHandle
-CreateTexture(PEngine& Engine, const PGuid& Guid, const char* Name, int32 Size, const uint32* Pixels)
+void CreateTexture(PEngine& Engine, const PGuid& Guid, const char* Name, int32 Size, const uint32* Pixels)
 {
     PTextureMip Mip;
     Mip.Width = Size;
@@ -117,7 +117,7 @@ CreateTexture(PEngine& Engine, const PGuid& Guid, const char* Name, int32 Size, 
     Info.Type = PTextureData::TypeName;
     Info.Name = Name;
     Info.VirtualPath = PString::Format("/Project/Textures/{}", Name);
-    return Engine.GetAssetManager().CreateTexture(Info, Data);
+    Engine.GetAssetManager().CreateTexture(Info, Data);
 }
 
 // White. The alpha grows from the center of each hole, so that the cutoff of a masked material sets the size.
@@ -138,19 +138,21 @@ void CreateHolesTexture(PEngine& Engine)
     CreateTexture(Engine, HolesTexture, "Holes", Size, Pixels.GetData());
 }
 
-PTextureAssetHandle LoadChecker(PEngine& Engine)
+PGuid LoadChecker(PEngine& Engine)
 {
     PAssetManager& Assets = Engine.GetAssetManager();
     if (const PAssetInfo* Imported = Engine.GetAssetRegistry().FindByPath(CheckerPath))
     {
-        const PTextureAssetHandle Handle = Assets.LoadTexture(Imported->Guid);
-        if (Handle.IsValid())
+        const PGuid Guid = Imported->Guid;
+        if (Assets.LoadTexture(Guid).IsValid())
         {
-            return Handle;
+            return Guid;
         }
     }
 
-    return CreateTexture(Engine, {0x5d0c6f1e9a3b4c27, 0x8e41b7d2f3650a98}, "Checker", 4, CheckerPixels);
+    const PGuid Guid = {0x5d0c6f1e9a3b4c27, 0x8e41b7d2f3650a98};
+    CreateTexture(Engine, Guid, "Checker", 4, CheckerPixels);
+    return Guid;
 }
 
 PMeshAssetHandle CreateTriangle(PEngine& Engine)
@@ -348,7 +350,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
             return Checked;
         }
     }
-    Checker = LoadChecker(Engine);
+    CheckerTexture = LoadChecker(Engine);
     TriangleMesh = CreateTriangle(Engine);
     CreateBox(Engine);
     CreatePanel(Engine);
@@ -439,6 +441,8 @@ void PSampleApplication::Update(PEngine& Engine, float)
     {
         bFollowsCamera = false;
     }
+    // Each frame, because the texture can be unloaded at any time.
+    Engine.GetAssetManager().LoadTexture(CheckerTexture);
     Benchmark.Update(Engine);
     ShowUi(Engine);
     Rendering.Update(Engine);
@@ -480,7 +484,6 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
         Engine, BlueStripes, "BlueStripes", {StripesSurface, {{"ColorA", {0.05, 0.3, 1.0}}, {"ColorB", {0.8}}}});
 
     const char* StandardSurface = "/Engine/Shaders/Surfaces/Standard.hlsl";
-    const PGuid CheckerTexture = Engine.GetAssetManager().GetTexture(Checker).Guid;
     CreateMaterial(Engine, Green, "Green", {StandardSurface, {{"BaseColor", {0.1, 0.6, 0.15, 1.0}}}});
     CreateMaterial(Engine, Gray, "Gray", {StandardSurface, {{"BaseColor", {0.4, 0.4, 0.4, 1.0}}}});
     PMaterialData GoldData = {
@@ -726,7 +729,10 @@ void PSampleApplication::DrawTriangle(PEngine& Engine, PRenderGraphContext& Cont
     const PUploadAllocation ObjectConstants = Device.AllocateUpload(sizeof(PMatrix), PDevice::ConstantBufferAlignment);
     std::memcpy(ObjectConstants.Data, &ObjectToWorld, sizeof(PMatrix));
     PTriangleConstants Constants;
-    Constants.TextureIndex = Device.GetTexture(Assets.GetTexture(Checker).Texture).GetShaderResourceIndex();
+    const PTextureAssetHandle Checker = Assets.FindTexture(CheckerTexture);
+    const PTextureAsset& Texture = Assets.GetTexture(
+        Checker.IsValid() ? Checker : Assets.FindTexture(PEngineAssets::WhiteTexture));
+    Constants.TextureIndex = Device.GetTexture(Texture.Texture).GetShaderResourceIndex();
 
     PCommandList& List = Context.GetCommandList();
     const PMeshAsset& Mesh = Assets.GetMesh(TriangleMesh);

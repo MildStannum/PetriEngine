@@ -115,6 +115,7 @@ PResult<void> PBenchmarkRun::Save(PEngine& Engine) const
     Root.Set("CpuMilliseconds", std::move(Cpu));
     Root.Set("GpuMilliseconds", std::move(Gpu));
     Root.Set("GpuTotalMilliseconds", GpuSeconds * MillisecondsPerSecond / FrameCount);
+    Root.Set("GpuMemoryBytes", static_cast<int64>(Engine.GetDevice().GetUsedVideoMemory()));
     Root.Set("Counts", std::move(Counts));
 
     const PPath Directory = Desc.OutputFile.GetParent();
