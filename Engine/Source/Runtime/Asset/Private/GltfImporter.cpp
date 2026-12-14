@@ -750,7 +750,7 @@ private:
             float Sum = 0.0f;
             for (const float Value : Values)
             {
-                Sum += std::max(Value, 0.0f);
+                Sum += std::max(0.0f, Value);
             }
             for (int32 Slot = 0; Slot < 4; ++Slot)
             {
@@ -1402,14 +1402,8 @@ PArray<int32> FindMeshSkins(
     return MeshSkins;
 }
 
-// The nodes that are not bones.
-PModelData MakeModel(
-    const fastgltf::Asset& Asset,
-    const PSceneTree& Tree,
-    const PArray<PGltfSkin>& Skins,
-    const PArray<int32>& MeshSkins,
-    const PArray<PString>& MeshNames,
-    const PPath& SourceFile)
+// For each node of the tree, a number if it is a bone of any skin, or IndexNone.
+PArray<int32> FindBones(const fastgltf::Asset& Asset, const PSceneTree& Tree, const PArray<PGltfSkin>& Skins)
 {
     PArray<int32> Joints;
     for (size_t Index = 0; Index < Asset.skins.size(); ++Index)
@@ -1422,8 +1416,34 @@ PModelData MakeModel(
             }
         }
     }
-    const PArray<int32> Bones = NumberWithAncestors(Tree, Joints);
+    return NumberWithAncestors(Tree, Joints);
+}
 
+// The skin of each node of the tree whose mesh only its bones move, or IndexNone. The glTF ignores the transforms of
+// these nodes.
+PArray<int32> FindNodeSkins(
+    const fastgltf::Asset& Asset, const PSceneTree& Tree, const PArray<int32>& MeshSkins, const PArray<int32>& Bones)
+{
+    PArray<int32> NodeSkins;
+    for (int32 Index = 0; Index < Tree.Nodes.Num(); ++Index)
+    {
+        const fastgltf::Node& Source = Asset.nodes[Tree.Nodes[Index].Source];
+        const bool bSkinned = Bones[Index] == IndexNone && Source.meshIndex.has_value() && Source.skinIndex.has_value();
+        NodeSkins.Add(bSkinned ? MeshSkins[static_cast<int32>(*Source.meshIndex)] : IndexNone);
+    }
+    return NodeSkins;
+}
+
+// The nodes that are not bones.
+PModelData MakeModel(
+    const fastgltf::Asset& Asset,
+    const PSceneTree& Tree,
+    const PArray<PGltfSkin>& Skins,
+    const PArray<int32>& Bones,
+    const PArray<int32>& NodeSkins,
+    const PArray<PString>& MeshNames,
+    const PPath& SourceFile)
+{
     PModelData Model;
     int32 LooseCount = 0;
     const PString* FirstLoose = nullptr;
@@ -1452,10 +1472,9 @@ PModelData MakeModel(
         PModelNode Node;
         Node.Name = SceneNode.Name;
         Node.Mesh = Mesh != IndexNone ? MeshNames[Mesh] : PString();
-        if (Mesh != IndexNone && Source.skinIndex.has_value() && MeshSkins[Mesh] != IndexNone)
+        if (NodeSkins[Index] != IndexNone)
         {
-            // Only the bones move it. The glTF ignores the transform of the node.
-            Node.Skeleton = Skins[MeshSkins[Mesh]].Name;
+            Node.Skeleton = Skins[NodeSkins[Index]].Name;
         }
         else
         {
@@ -1492,9 +1511,11 @@ PModelData MakeModel(
 class PAnimationBuilder
 {
 public:
-    PAnimationBuilder(const fastgltf::Asset& InAsset, const PSceneTree& InTree, PString InLogName)
+    PAnimationBuilder(
+        const fastgltf::Asset& InAsset, const PSceneTree& InTree, const PArray<int32>& InNodeSkins, PString InLogName)
         : Asset(InAsset),
           Tree(InTree),
+          NodeSkins(InNodeSkins),
           LogName(std::move(InLogName))
     {
     }
@@ -1515,6 +1536,10 @@ public:
             if (Track.Node == IndexNone)
             {
                 ++LostCount;
+                continue;
+            }
+            if (NodeSkins[Track.Node] != IndexNone)
+            {
                 continue;
             }
             if (HasTrack(Track.Node, Track.Property))
@@ -1740,6 +1765,7 @@ private:
 
     const fastgltf::Asset& Asset;
     const PSceneTree& Tree;
+    const PArray<int32>& NodeSkins;
     PString LogName;
 
     // The tracks refer to the nodes of the tree until AddNodes().
@@ -1752,6 +1778,7 @@ PResult<int32> AddAnimations(
     const std::vector<fastgltf::Animation>& Animations,
     const PPath& SourceFile,
     const PSceneTree& Tree,
+    const PArray<int32>& NodeSkins,
     PModelData& Model,
     PImportResult& Result)
 {
@@ -1759,7 +1786,7 @@ PResult<int32> AddAnimations(
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const PString LogName = PString::Format("{}, animation {}", SourceFile, Names[Index]);
-        PAnimationBuilder Builder(Asset, Tree, LogName);
+        PAnimationBuilder Builder(Asset, Tree, NodeSkins, LogName);
         const PResult<PAnimationData> Clip = Builder.Build(Animations[static_cast<size_t>(Index)]);
         if (!Clip.IsOk())
         {
@@ -1935,8 +1962,10 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Result.Assets.Add(std::move(Imported));
     }
 
-    PModelData Model = MakeModel(Asset, Tree, Skins, MeshSkins, Names, SourceFile);
-    const PResult<int32> AnimationCount = AddAnimations(Asset, Animations, SourceFile, Tree, Model, Result);
+    const PArray<int32> Bones = FindBones(Asset, Tree, Skins);
+    const PArray<int32> NodeSkins = FindNodeSkins(Asset, Tree, MeshSkins, Bones);
+    PModelData Model = MakeModel(Asset, Tree, Skins, Bones, NodeSkins, Names, SourceFile);
+    const PResult<int32> AnimationCount = AddAnimations(Asset, Animations, SourceFile, Tree, NodeSkins, Model, Result);
     if (!AnimationCount.IsOk())
     {
         return PError{AnimationCount.GetError()};
