@@ -3,6 +3,7 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
 #include "Asset/MaterialData.h"
+#include "Asset/TextureData.h"
 #include "Core/Math/Math.h"
 #include "Core/Math/Quaternion.h"
 #include "Core/Math/Transform.h"
@@ -18,6 +19,8 @@
 #include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
 
+#include <cstring>
+
 namespace
 {
 constexpr const char* DefaultName = "Default";
@@ -25,6 +28,7 @@ constexpr const char* DefaultNoTaaName = "DefaultNoTaa";
 constexpr const char* Boxes1000Name = "Boxes1000";
 constexpr const char* Boxes10000Name = "Boxes10000";
 constexpr const char* Boxes10000MovingName = "Boxes10000Moving";
+constexpr const char* Materials1000Name = "Materials1000";
 constexpr const char* Lights256Name = "Lights256";
 constexpr const char* Skinned50Name = "Skinned50";
 constexpr const char* Skinned50PausedName = "Skinned50Paused";
@@ -35,6 +39,7 @@ constexpr const char* SceneNames[] = {
     Boxes1000Name,
     Boxes10000Name,
     Boxes10000MovingName,
+    Materials1000Name,
     Lights256Name,
     Skinned50Name,
     Skinned50PausedName,
@@ -56,6 +61,38 @@ void SpawnBox(PScene& Scene, const PTransform& Transform, const PGuid& Material)
     const PEntityHandle Entity = Scene.CreateEntity("Box");
     Scene.SetTransform(Entity, Transform);
     Scene.AddComponent<PMeshComponent>(Entity, {PSampleAssets::BoxMesh, {{"Sides", Material}, {"Caps", Material}}});
+}
+
+// Two colors in a checker.
+void CreateTexture(PEngine& Engine, const PGuid& Guid, PStringView Name, uint32 Color)
+{
+    constexpr int32 Size = 4;
+    constexpr uint32 White = 0xFFFFFFFF;
+    PArray<uint32> Pixels;
+    for (int32 Index = 0; Index < Size * Size; ++Index)
+    {
+        Pixels.Add((Index / Size + Index) % 2 == 0 ? Color : White);
+    }
+
+    PTextureMip Mip;
+    Mip.Width = Size;
+    Mip.Height = Size;
+    Mip.RowPitch = Size * sizeof(uint32);
+    Mip.Size = static_cast<uint64>(Mip.RowPitch) * Size;
+    PTextureData Data;
+    Data.Width = Size;
+    Data.Height = Size;
+    Data.Format = PPixelFormat::R8G8B8A8UnormSrgb;
+    Data.Mips.Add(Mip);
+    Data.Bytes.SetNum(static_cast<int32>(Mip.Size));
+    std::memcpy(Data.Bytes.GetData(), Pixels.GetData(), Mip.Size);
+
+    PAssetInfo Info;
+    Info.Guid = Guid;
+    Info.Type = PTextureData::TypeName;
+    Info.Name = PString(Name);
+    Info.VirtualPath = PString::Format("/Project/Textures/{}", Name);
+    Engine.GetAssetManager().CreateTexture(Info, Data);
 }
 
 void SpawnFloor(PScene& Scene, float Scale)
@@ -149,6 +186,11 @@ PResult<void> PBenchmark::CreateScene(PEngine& Engine, PSampleRendering& Renderi
             PlaceCamera(Scene, Camera, {0.0f, 0.0f, 2600.0f}, -89.99f);
             CreateBoxes(Engine, 25, 40, 100);
         }
+        else if (Name == Materials1000Name)
+        {
+            PlaceCamera(Scene, Camera, {0.0f, 0.0f, 2600.0f}, -89.99f);
+            CreateBoxes(Engine, 25, 40, 1000);
+        }
         else
         {
             PlaceCamera(Scene, Camera, {0.0f, 0.0f, 7500.0f}, -89.99f);
@@ -200,6 +242,7 @@ void PBenchmark::CreateBoxes(PEngine& Engine, int32 RowCount, int32 ColumnCount,
 {
     constexpr uint64 MaterialGuidHigh = 0x8d21f6c03e5b4a97;
     constexpr float Spacing = 100.0f;
+    const PArray<PGuid> Textures = Name == Materials1000Name ? CreateTextures(Engine) : PArray<PGuid>();
 
     for (int32 Index = 0; Index < MaterialCount; ++Index)
     {
@@ -209,8 +252,14 @@ void PBenchmark::CreateBoxes(PEngine& Engine, int32 RowCount, int32 ColumnCount,
         Info.Name = PString::Format("Benchmark{}", Index);
         Info.VirtualPath = PString::Format("/Project/Materials/{}", Info.Name);
         const double Red = static_cast<double>(Index + 1) / MaterialCount;
-        Engine.GetAssetManager().CreateMaterial(
-            Info, {"/Engine/Shaders/Surfaces/Standard.hlsl", {{"BaseColor", {Red, 0.5, 1.0 - Red, 1.0}}}});
+        PMaterialData Data = {"/Engine/Shaders/Surfaces/Standard.hlsl", {{"BaseColor", {Red, 0.5, 1.0 - Red, 1.0}}}};
+        if (!Textures.IsEmpty())
+        {
+            Data.Values.Add({"Roughness", {Red}});
+            Data.Values.Add({"BaseColorTexture", {}, {Textures[Index % Textures.Num()], {}}});
+            Data.Values.Add({"EmissiveTexture", {}, {Textures[(Index + 1) % Textures.Num()], {}}});
+        }
+        Engine.GetAssetManager().CreateMaterial(Info, Data);
     }
 
     PScene& Scene = Engine.GetScene();
@@ -236,6 +285,21 @@ void PBenchmark::CreateBoxes(PEngine& Engine, int32 RowCount, int32 ColumnCount,
     }
     SpawnSun(Scene);
     Scene.AddComponent<PAmbientLightComponent>(Scene.CreateEntity("Ambient Light"));
+}
+
+PArray<PGuid> PBenchmark::CreateTextures(PEngine& Engine)
+{
+    constexpr uint64 TextureGuidHigh = 0x5c07e9a1d2b84f36;
+    constexpr uint32 Colors[] = {
+        0xFF2020E0, 0xFF20E020, 0xFFE02020, 0xFF20E0E0, 0xFFE020E0, 0xFFE0E020, 0xFF808080, 0xFF202020};
+    PArray<PGuid> Textures;
+    for (const uint32 Color : Colors)
+    {
+        const int32 Index = Textures.Num();
+        Textures.Add({TextureGuidHigh, static_cast<uint64>(Index) + 1});
+        CreateTexture(Engine, Textures[Index], PString::Format("Benchmark{}", Index), Color);
+    }
+    return Textures;
 }
 
 void PBenchmark::CreateLights(PEngine& Engine)

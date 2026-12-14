@@ -132,6 +132,10 @@ public:
     // the blend mode of a material.
     uint64 GetRevision() const;
 
+    // Another value after each change of what LoadTexture() and FindTexture() return, or of the GPU texture of an
+    // asset.
+    uint64 GetTextureRevision() const;
+
     // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
     void UploadPending(PCommandList& List);
 
@@ -208,6 +212,7 @@ private:
 
     // Without the changes of the registry.
     uint64 OwnRevision = 0;
+    uint64 OwnTextureRevision = 0;
     PHandlePool<PTextureAsset> Textures;
     PMap<PGuid, PTextureAssetHandle> GuidToTexture;
     PArray<PPendingTexture> PendingTextures;

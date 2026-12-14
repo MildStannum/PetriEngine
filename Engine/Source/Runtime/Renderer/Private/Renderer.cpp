@@ -180,6 +180,7 @@ uint32 PRenderer::GetDfgTableIndex() const
 
 void PRenderer::RegisterShadingModel(PStringView Name, PStringView VirtualPath)
 {
+    ++RegistrationCount;
     for (PShadingModel& Model : ShadingModels)
     {
         if (Model.Name == Name)
@@ -209,6 +210,7 @@ PMeshPassHandle PRenderer::RegisterMeshPass(const PMeshPassDesc& Desc)
         PE_ASSERT(Pass.Desc.Name != Desc.Name);
     }
 
+    ++RegistrationCount;
     PShaderDesc VertexShader;
     VertexShader.VirtualPath = Desc.ShaderPath;
     VertexShader.EntryPoint = "VertexMain";
@@ -1104,24 +1106,32 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
         Materials.SetNum(Index + 1);
     }
     PRenderMaterial& Material = Materials[Index];
-    if (!Material.bUsed)
+    if (Material.bUsed)
     {
-        const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
-        Material.bUsed = true;
-        const PString& ShadingModelPath = ChooseShadingModel(Material, Asset).VirtualPath;
-        Material.ShaderIndices.Clear();
-        for (const PMeshPass& Pass : MeshPasses)
+        return;
+    }
+    Material.bUsed = true;
+    UsedMaterials.Add(Handle);
+
+    // A new one still has the RegistrationCount 0.
+    const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
+    const bool bChanged = Material.ChangeCount != Asset.ChangeCount || Material.RegistrationCount != RegistrationCount;
+    if (bChanged)
+    {
+        FindSurfaceShaders(Material, Asset, Handle == DefaultMaterial);
+        Material.ChangeCount = Asset.ChangeCount;
+        Material.RegistrationCount = RegistrationCount;
+        Material.bUploaded = false;
+    }
+    for (const int32 ShaderIndex : Material.ShaderIndices)
+    {
+        if (ShaderIndex != IndexNone)
         {
-            // The default material can replace any other.
-            const bool bDrawn = PEnumFlags::HasAny(Pass.Desc.Materials, GetFlag(Asset.BlendMode));
-            Material.ShaderIndices.Add(
-                bDrawn || Handle == DefaultMaterial ? UseSurfaceShader(Pass.Desc, Asset, ShadingModelPath) : IndexNone);
+            UseSurfaceShader(SurfaceShaders[ShaderIndex]);
         }
-        const bool bTranslucent = Asset.BlendMode == PBlendMode::Translucent;
-        const PMeshPassHandle EnginePass = bTranslucent ? TranslucentPass : OpaquePass;
-        Material.ParameterShaderIndex = Material.ShaderIndices[static_cast<int32>(EnginePass.Index)];
-        Material.AlphaCutoff = Asset.AlphaCutoff;
-        UsedMaterials.Add(Handle);
+    }
+    if (bChanged || Material.TextureRevision != AssetManager.GetTextureRevision())
+    {
         for (const PMaterialValue& Value : Asset.Values)
         {
             if (Value.Texture.Guid.IsValid())
@@ -1129,7 +1139,24 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
                 AssetManager.LoadTexture(Value.Texture.Guid);
             }
         }
+        Material.TextureRevision = AssetManager.GetTextureRevision();
+        Material.bUploaded = false;
     }
+}
+
+void PRenderer::FindSurfaceShaders(PRenderMaterial& Material, const PMaterialAsset& Asset, bool bDefaultMaterial)
+{
+    const PString& ShadingModelPath = ChooseShadingModel(Material, Asset).VirtualPath;
+    Material.ShaderIndices.Clear();
+    for (const PMeshPass& Pass : MeshPasses)
+    {
+        // The default material can replace any other.
+        const bool bDrawn = PEnumFlags::HasAny(Pass.Desc.Materials, GetFlag(Asset.BlendMode)) || bDefaultMaterial;
+        Material.ShaderIndices.Add(bDrawn ? FindSurfaceShader(Pass.Desc, Asset, ShadingModelPath) : IndexNone);
+    }
+    const PMeshPassHandle EnginePass = Asset.BlendMode == PBlendMode::Translucent ? TranslucentPass : OpaquePass;
+    Material.ParameterShaderIndex = Material.ShaderIndices[static_cast<int32>(EnginePass.Index)];
+    Material.AlphaCutoff = Asset.AlphaCutoff;
 }
 
 const PShadingModel* PRenderer::FindShadingModel(const PString& Name) const
@@ -1164,7 +1191,7 @@ const PShadingModel& PRenderer::ChooseShadingModel(PRenderMaterial& Material, co
     return *FindShadingModel(PMaterialData::DefaultShadingModel);
 }
 
-int32 PRenderer::UseSurfaceShader(
+int32 PRenderer::FindSurfaceShader(
     const PMeshPassDesc& Pass, const PMaterialAsset& Asset, const PString& ShadingModelPath)
 {
     const bool bMasked = Asset.BlendMode == PBlendMode::Masked;
@@ -1181,19 +1208,11 @@ int32 PRenderer::UseSurfaceShader(
         Asset.bTwoSided);
     if (const int32* Found = SurfaceShaderIndices.Find(Key))
     {
-        PSurfaceShader& Shader = SurfaceShaders[*Found];
-        Shader.bUsed = true;
-        if (!Shader.bShaderLoaded && Shader.PixelShader.IsValid())
-        {
-            ShaderLibrary.Load(ShaderLibrary.GetShader(Shader.PixelShader).GetDesc());
-            Shader.bShaderLoaded = true;
-        }
         return *Found;
     }
 
     PSurfaceShader Shader;
     Shader.bTwoSided = Asset.bTwoSided;
-    Shader.bUsed = true;
     if (bPixelShader)
     {
         PShaderDesc Desc;
@@ -1227,6 +1246,16 @@ int32 PRenderer::UseSurfaceShader(
     return Index;
 }
 
+void PRenderer::UseSurfaceShader(PSurfaceShader& Shader)
+{
+    Shader.bUsed = true;
+    if (!Shader.bShaderLoaded && Shader.PixelShader.IsValid())
+    {
+        ShaderLibrary.Load(ShaderLibrary.GetShader(Shader.PixelShader).GetDesc());
+        Shader.bShaderLoaded = true;
+    }
+}
+
 void PRenderer::ReleaseUnusedShaders()
 {
     for (PSurfaceShader& Shader : SurfaceShaders)
@@ -1245,11 +1274,15 @@ void PRenderer::UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle)
     const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);
     PSurfaceShader& SurfaceShader = SurfaceShaders[Material.ParameterShaderIndex];
     const PShader& Shader = ShaderLibrary.GetShader(SurfaceShader.PixelShader);
+    if (Material.bUploaded && Material.ParameterVersion == Shader.GetVersion() &&
+        Material.ChangeCount == Asset.ChangeCount && Material.TextureRevision == AssetManager.GetTextureRevision())
+    {
+        return;
+    }
     UpdateParameterHash(SurfaceShader);
     Material.ParameterHash = SurfaceShader.ParameterHash;
     const PShaderReflection& Reflection = Shader.GetReflection();
 
-    // Made again every frame, so that a new value and a new version of the shader need no tracking.
     MaterialBytes.Clear();
     MaterialBytes.SetNum(static_cast<int32>(Reflection.ParameterSize));
     int32 MatchCount = 0;
@@ -1270,10 +1303,15 @@ void PRenderer::UploadMaterial(PCommandList& List, PMaterialAssetHandle Handle)
 
     // The parameters are not known before the first compile, and a new version can have others.
     const bool bCurrent = Shader.HasBytecode() && !Shader.IsCompiling() && !Shader.HasPendingBytecode();
-    if (MatchCount < Asset.Values.Num() && bCurrent)
+    const bool bMismatch = MatchCount < Asset.Values.Num();
+    if (bMismatch && bCurrent)
     {
         ReportMismatches(Material, Asset, Shader);
     }
+
+    // A mismatch waits for the shader that it is reported for.
+    Material.bUploaded = !bMismatch || bCurrent;
+    Material.ParameterVersion = Shader.GetVersion();
 
     if (!(MaterialBytes == Material.Bytes))
     {

@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -Before <directory>
 #>
 param(
     # Separated by commas. "None" runs nothing.
-    [string[]]$Scenes = 'Default,DefaultNoTaa,Boxes1000,Boxes10000,Boxes10000Moving,Lights256,Skinned50,Skinned50Paused',
+    [string[]]$Scenes = 'Default,DefaultNoTaa,Boxes1000,Boxes10000,Boxes10000Moving,Materials1000,Lights256,Skinned50,Skinned50Paused',
 
     # The ones that also run in the editor.
     [string[]]$EditorScenes = 'Default,Boxes1000',

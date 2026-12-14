@@ -3,6 +3,7 @@
 #include "Core/Containers/Array.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Misc/Guid.h"
 #include "Core/Misc/Path.h"
 #include "Core/Result.h"
 #include "Scene/Entity.h"
@@ -35,7 +36,9 @@ public:
     void Update(PEngine& Engine);
 
 private:
+    // Each box has a material. Only "Materials1000" has textures in them.
     void CreateBoxes(PEngine& Engine, int32 RowCount, int32 ColumnCount, int32 MaterialCount);
+    static PArray<PGuid> CreateTextures(PEngine& Engine);
     static void CreateLights(PEngine& Engine);
     static PResult<void> CreateSkinnedModels(PEngine& Engine);
 

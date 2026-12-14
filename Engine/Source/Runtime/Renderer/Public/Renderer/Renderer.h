@@ -252,6 +252,16 @@ private:
         // In the current frame.
         bool bUsed = false;
 
+        // PMaterialAsset::ChangeCount, the RegistrationCount and PAssetManager::GetTextureRevision() when the last
+        // Extract() used it. The members below are made again when one of them changes.
+        uint32 ChangeCount = 0;
+        uint32 RegistrationCount = 0;
+        uint64 TextureRevision = 0;
+
+        // Whether Buffer has the parameters for them and for ParameterVersion, a version of the shader.
+        bool bUploaded = false;
+        uint32 ParameterVersion = 0;
+
         // Into SurfaceShaders, for each mesh pass. IndexNone if the pass does not draw the material.
         PArray<int32> ShaderIndices;
 
@@ -421,8 +431,11 @@ private:
     // Returns an invalid handle for an invalid GUID.
     PMaterialAssetHandle LoadMaterial(const PGuid& Guid);
 
-    // Adds the material to the ones of the frame, and loads its textures.
+    // Adds the material to the ones of the frame, with its shaders and textures.
     void UseMaterial(PMaterialAssetHandle Handle);
+
+    // Fills what PRenderMaterial has of the shaders.
+    void FindSurfaceShaders(PRenderMaterial& Material, const PMaterialAsset& Asset, bool bDefaultMaterial);
 
     // nullptr if the name is not registered.
     const PShadingModel* FindShadingModel(const PString& Name) const;
@@ -430,9 +443,11 @@ private:
     // The one of the material, or the default with a warning.
     const PShadingModel& ChooseShadingModel(PRenderMaterial& Material, const PMaterialAsset& Asset) const;
 
-    // Adds the shader to the ones of the frame, and loads it if the last frame did not use it. The path is virtual.
-    // Returns the index into SurfaceShaders.
-    int32 UseSurfaceShader(const PMeshPassDesc& Pass, const PMaterialAsset& Asset, const PString& ShadingModelPath);
+    // Adds the shader if it is a new one. The path is virtual. Returns the index into SurfaceShaders.
+    int32 FindSurfaceShader(const PMeshPassDesc& Pass, const PMaterialAsset& Asset, const PString& ShadingModelPath);
+
+    // Adds the shader to the ones of the frame, and loads it if the last frame did not use it.
+    void UseSurfaceShader(PSurfaceShader& Shader);
 
     // So that the errors of shaders that no material uses any more are not shown.
     void ReleaseUnusedShaders();
@@ -464,6 +479,9 @@ private:
     PArray<PMeshPass> MeshPasses;
     PMeshPassHandle OpaquePass;
     PMeshPassHandle TranslucentPass;
+
+    // Counts the calls of RegisterMeshPass() and RegisterShadingModel().
+    uint32 RegistrationCount = 0;
 
     // Counts the calls of Draw().
     uint32 DrawNumber = 0;

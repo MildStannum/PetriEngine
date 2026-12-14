@@ -180,6 +180,7 @@ bool PAssetManager::UnloadTexture(const PGuid& Guid)
     // Guid can be the one in the asset.
     GuidToTexture.Remove(Guid);
     Textures.Remove(Handle);
+    ++OwnTextureRevision;
     return true;
 }
 
@@ -428,6 +429,7 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
 {
     PE_ASSERT(!Device.IsInFrame());
     ++OwnRevision;
+    ++OwnTextureRevision;
     for (const PGuid& Guid : Assets)
     {
         FailedTextures.Remove(Guid);
@@ -528,6 +530,11 @@ const PAssetRegistry& PAssetManager::GetRegistry() const
 uint64 PAssetManager::GetRevision() const
 {
     return OwnRevision + Registry.GetRevision();
+}
+
+uint64 PAssetManager::GetTextureRevision() const
+{
+    return OwnTextureRevision + Registry.GetRevision();
 }
 
 void PAssetManager::UploadPending(PCommandList& List)
@@ -836,6 +843,7 @@ PTextureAssetHandle PAssetManager::AddTexture(const PGuid& Guid, PStringView Nam
     const PTextureAssetHandle Handle = Textures.Add(MakeTexture(Guid, Name, Data));
     GuidToTexture.Add(Guid, Handle);
     PendingTextures.Add({Textures.Get(Handle).Texture, std::move(Data)});
+    ++OwnTextureRevision;
     return Handle;
 }
 
