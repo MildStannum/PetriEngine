@@ -83,6 +83,19 @@ PTextureAssetHandle PAssetManager::LoadTexture(const PGuid& Guid)
     return AddTexture(Guid, Info->VirtualPath, std::move(Data.GetValue()));
 }
 
+PTextureHandle PAssetManager::CreateUnregisteredTexture(PStringView Name, PTextureData Data)
+{
+    const PTextureHandle Texture = CreateGpuTexture(Name, Data);
+    PendingTextures.Add({Texture, std::move(Data)});
+    return Texture;
+}
+
+void PAssetManager::DestroyUnregisteredTexture(PTextureHandle Texture)
+{
+    RemovePending(PendingTextures, Texture);
+    Device.DestroyTexture(Texture);
+}
+
 PTextureAssetHandle PAssetManager::CreateTexture(const PAssetInfo& Info, const PTextureData& Data)
 {
     PE_ASSERT(!Device.IsInFrame());
@@ -381,7 +394,7 @@ void PAssetManager::UploadPending(PCommandList& List)
     List.BeginMarker("Asset Upload");
     for (const PPendingTexture& Pending : PendingTextures)
     {
-        const PTextureHandle Texture = Textures.Get(Pending.Handle).Texture;
+        const PTextureHandle Texture = Pending.Handle;
         const PTextureData& Data = Pending.Data;
         for (int32 Mip = 0; Mip < Data.Mips.Num(); ++Mip)
         {
@@ -485,11 +498,11 @@ PResult<void> PAssetManager::ReloadTexture(PTextureAssetHandle Handle, const PAs
     {
         return PError{Data.GetError()};
     }
-    RemovePending(PendingTextures, Handle);
     PTextureAsset& Asset = Textures.Get(Handle);
+    RemovePending(PendingTextures, Asset.Texture);
     Device.DestroyTexture(Asset.Texture);
     Asset = MakeTexture(Info.Guid, Info.VirtualPath, Data.GetValue());
-    PendingTextures.Add({Handle, std::move(Data.GetValue())});
+    PendingTextures.Add({Asset.Texture, std::move(Data.GetValue())});
     return {};
 }
 
@@ -579,14 +592,18 @@ void PAssetManager::ResolveMissing()
         });
 }
 
-PTextureAsset PAssetManager::MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data)
+PTextureHandle PAssetManager::CreateGpuTexture(PStringView Name, const PTextureData& Data)
 {
     PTextureDesc Desc;
     Desc.Width = Data.Width;
     Desc.Height = Data.Height;
     Desc.MipCount = Data.Mips.Num();
     Desc.Format = Data.Format;
+    return Device.CreateTexture(Desc, Name);
+}
 
+PTextureAsset PAssetManager::MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data)
+{
     PTextureAsset Asset;
     Asset.Guid = Guid;
     Asset.Width = Data.Width;
@@ -594,7 +611,7 @@ PTextureAsset PAssetManager::MakeTexture(const PGuid& Guid, PStringView Name, co
     Asset.MipCount = Data.Mips.Num();
     Asset.Format = Data.Format;
     Asset.Content = Data.Content;
-    Asset.Texture = Device.CreateTexture(Desc, Name);
+    Asset.Texture = CreateGpuTexture(Name, Data);
     return Asset;
 }
 
@@ -602,7 +619,7 @@ PTextureAssetHandle PAssetManager::AddTexture(const PGuid& Guid, PStringView Nam
 {
     const PTextureAssetHandle Handle = Textures.Add(MakeTexture(Guid, Name, Data));
     GuidToTexture.Add(Guid, Handle);
-    PendingTextures.Add({Handle, std::move(Data)});
+    PendingTextures.Add({Textures.Get(Handle).Texture, std::move(Data)});
     return Handle;
 }
 

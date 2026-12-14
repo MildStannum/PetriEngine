@@ -5,12 +5,29 @@
 #include "Core/Platform/HResult.h"
 #include "TextureConvert.h"
 
+#include <cstring>
 #include <utility>
 
 namespace
 {
 constexpr const char* FileType = "PTEX";
 constexpr int32 DdsOffset = sizeof(PAssetCacheHeader) + sizeof(uint32);
+}
+
+PTextureData PTextureData::CopyMip(int32 Index) const
+{
+    const PTextureMip& Source = Mips[Index];
+    const int32 BlockSize = PPixelFormatInfo::Get(Format).BlockSize;
+
+    PTextureData Copy;
+    Copy.Width = (Source.Width + BlockSize - 1) / BlockSize * BlockSize;
+    Copy.Height = (Source.Height + BlockSize - 1) / BlockSize * BlockSize;
+    Copy.Format = Format;
+    Copy.Content = Content;
+    Copy.Mips.Add({Copy.Width, Copy.Height, Source.RowPitch, 0, Source.Size});
+    Copy.Bytes.SetNum(static_cast<int32>(Source.Size));
+    std::memcpy(Copy.Bytes.GetData(), Bytes.GetData() + Source.Offset, Source.Size);
+    return Copy;
 }
 
 PArray<uint8> PTextureData::Serialize() const

@@ -46,6 +46,10 @@ struct PTextureData
     PArray<PTextureMip> Mips;
     PArray<uint8> Bytes;
 
+    // A texture with only this mip. GPU textures of BC formats need whole blocks, so their size is rounded up. The
+    // added pixels have no meaning.
+    PTextureData CopyMip(int32 Index) const;
+
     // The file of the cache: the header of cache files, Content, then a DDS file.
     PArray<uint8> Serialize() const;
 

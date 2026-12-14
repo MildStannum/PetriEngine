@@ -88,6 +88,7 @@ PResult<void> PEditorApplication::Initialize(PEngine& Engine)
 
 void PEditorApplication::Shutdown(PEngine& Engine)
 {
+    State->ContentBrowser.Shutdown(Engine);
     State->Viewport.Shutdown(Engine);
     Engine.SetViewportSize(0, 0);
     Project.Shutdown(Engine);

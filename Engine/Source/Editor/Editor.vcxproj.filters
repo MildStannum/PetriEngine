@@ -48,6 +48,9 @@
     <ClCompile Include="Private\SelectionOutline.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\TextureThumbnails.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\TransformGizmo.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -93,6 +96,9 @@
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\SelectionOutline.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\TextureThumbnails.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\TransformGizmo.h">

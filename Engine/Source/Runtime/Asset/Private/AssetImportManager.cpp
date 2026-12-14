@@ -617,7 +617,11 @@ int32 PAssetImportManager::ImportDirectory(const PPath& Directory)
 
 PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) const
 {
-    const PResult<PImportRecord> Record = PImportRecord::Load(GetRecordFile(Asset.SourcePath), Asset.SourcePath);
+    const PResult<PImportRecord> Record = [this, &Asset]()
+    {
+        const std::scoped_lock Lock(RecordMutex);
+        return PImportRecord::Load(GetRecordFile(Asset.SourcePath), Asset.SourcePath);
+    }();
     const PCachedAsset* Cached = Record.IsOk() ? Record.GetValue().Find(Asset.Guid) : nullptr;
     if (!Cached)
     {
@@ -913,7 +917,7 @@ void PAssetImportManager::CommitSource(
         Usage.AddRecord(Source.OldRecord);
         if (Source.bOldRecordChanged)
         {
-            const PResult<void> Saved = Source.OldRecord.Save(GetRecordFile(Source.VirtualPath));
+            const PResult<void> Saved = SaveRecord(Source.OldRecord, Source.VirtualPath);
             if (!Saved.IsOk())
             {
                 PE_LOG(LogAsset, Warning, "{}", Saved.GetError());
@@ -979,7 +983,7 @@ PResult<void> PAssetImportManager::SaveSource(const PPath& Directory, PPreparedS
             }
         }
     }
-    return Source.Record.Save(GetRecordFile(Source.VirtualPath));
+    return SaveRecord(Source.Record, Source.VirtualPath);
 }
 
 bool PAssetImportManager::CanSuggest(const PPath& Directory, const PPath& File) const
@@ -1206,6 +1210,12 @@ void PAssetImportManager::RemoveOldFiles(const PCacheUsage& Usage) const
             }
         }
     }
+}
+
+PResult<void> PAssetImportManager::SaveRecord(const PImportRecord& Record, const PString& SourcePath) const
+{
+    const std::scoped_lock Lock(RecordMutex);
+    return Record.Save(GetRecordFile(SourcePath));
 }
 
 PPath PAssetImportManager::GetRecordFile(const PString& SourcePath) const

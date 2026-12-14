@@ -39,6 +39,7 @@
     <ClCompile Include="Private\OutlinerPanel.cpp" />
     <ClCompile Include="Private\SceneFileMenu.cpp" />
     <ClCompile Include="Private\SelectionOutline.cpp" />
+    <ClCompile Include="Private\TextureThumbnails.cpp" />
     <ClCompile Include="Private\TransformGizmo.cpp" />
     <ClCompile Include="Private\ViewportPanel.cpp" />
     <ClCompile Include="Private\ViewportPicker.cpp" />
@@ -56,6 +57,7 @@
     <ClInclude Include="Private\OutlinerPanel.h" />
     <ClInclude Include="Private\SceneFileMenu.h" />
     <ClInclude Include="Private\SelectionOutline.h" />
+    <ClInclude Include="Private\TextureThumbnails.h" />
     <ClInclude Include="Private\TransformGizmo.h" />
     <ClInclude Include="Private\ViewportPanel.h" />
     <ClInclude Include="Private\ViewportPicker.h" />

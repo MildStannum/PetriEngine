@@ -6,6 +6,7 @@
 #include "Core/CoreTypes.h"
 #include "Core/Misc/Name.h"
 #include "Core/Misc/Path.h"
+#include "TextureThumbnails.h"
 
 #include <imgui.h>
 
@@ -22,6 +23,7 @@ public:
     static constexpr const char* Title = "Content Browser";
 
     void Initialize(PEngine& Engine);
+    void Shutdown(PEngine& Engine);
 
     // Call it every frame, also without Draw(). bOpen tells whether the panel is shown.
     void Update(PEngine& Engine, bool bOpen);
@@ -35,9 +37,14 @@ public:
         bool& bOpen);
 
 private:
+    // A row of the list or a tile.
     struct PRow
     {
+        // nullptr for a folder.
         const PContentItem* Item = nullptr;
+
+        // An index into PContentTree::GetFolders(). Only tiles show folders.
+        int32 Folder = IndexNone;
 
         // An asset below its source file.
         bool bChild = false;
@@ -47,10 +54,23 @@ private:
 
     void DrawToolbar(PEngine& Engine);
     void DrawFolder(int32 FolderIndex);
-    void DrawRows(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PSceneFileMenu& SceneFileMenu);
 
-    // Returns true if the item was double-clicked.
-    bool DrawItem(const PRow& Row);
+    void
+    DrawItems(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PSceneFileMenu& SceneFileMenu);
+
+    // These return the row that was double-clicked, or nullptr.
+    const PRow* DrawList();
+    const PRow* DrawTiles(PEngine& Engine);
+
+    // Return true if the row was double-clicked.
+    bool DrawListRow(const PRow& Row);
+    bool DrawTile(PEngine& Engine, const PRow& Row, float PictureSize, float Padding);
+
+    // What lists and tiles have in common. The row is the last item of ImGui.
+    bool HandleRow(const PRow& Row);
+
+    // Opens the menu of the current folder if the space between the rows was right-clicked.
+    void RequestFolderMenu();
     void DrawMenu();
     void DrawNewFolder();
     void DrawNotices();
@@ -67,6 +87,9 @@ private:
 
     // The tree opens the folders above the current one.
     bool bRevealFolder = false;
+
+    bool bShowTiles = true;
+    PTextureThumbnails Thumbnails;
 
     ImGuiTextFilter Filter;
 

@@ -11,6 +11,8 @@
 #include "Core/Misc/Path.h"
 #include "Core/Result.h"
 
+#include <mutex>
+
 struct PAssetInfo;
 struct PAssetMeta;
 struct PAssetReference;
@@ -76,7 +78,8 @@ public:
     int32 ImportDirectory(const PPath& Directory);
 
     // The cache file of an asset. Fails if the source was not imported or the file is damaged. A damaged file is
-    // deleted, so that the next import makes it again.
+    // deleted, so that the next import makes it again. Thread-safe. During Commit(), it can fail for an asset that is
+    // imported again.
     PResult<PArray<uint8>> ReadCache(const PAssetInfo& Asset) const;
 
 private:
@@ -148,9 +151,13 @@ private:
     void CommitSourceList(const PPreparedImports& Prepared, PImportChanges& Changes);
 
     void RemoveOldFiles(const PCacheUsage& Usage) const;
+    PResult<void> SaveRecord(const PImportRecord& Record, const PString& SourcePath) const;
     PPath GetRecordFile(const PString& SourcePath) const;
 
     PPath CacheDirectory;
+
+    // Windows does not replace a file while it is open, so Commit() and ReadCache() take turns at the records.
+    mutable std::mutex RecordMutex;
     PArray<PUniquePtr<PAssetImporter>> Importers;
 
     // The sources of each directory at its last commit.

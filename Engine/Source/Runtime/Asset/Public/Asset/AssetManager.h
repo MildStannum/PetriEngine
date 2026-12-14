@@ -39,6 +39,11 @@ public:
     // Returns an invalid handle if the registry refuses Info.
     PTextureAssetHandle CreateTexture(const PAssetInfo& Info, const PTextureData& Data);
 
+    // For a texture that is no asset. It is not in the registry, and the caller destroys it. Drawable like the texture
+    // of an asset.
+    PTextureHandle CreateUnregisteredTexture(PStringView Name, PTextureData Data);
+    void DestroyUnregisteredTexture(PTextureHandle Texture);
+
     // Follow the same rules as the texture functions. A mesh without triangles is an error.
     PMeshAssetHandle LoadMesh(const PGuid& Guid);
     PMeshAssetHandle CreateMesh(const PAssetInfo& Info, const PMeshData& Data);
@@ -102,7 +107,7 @@ public:
 private:
     struct PPendingTexture
     {
-        PTextureAssetHandle Handle;
+        PTextureHandle Handle;
         PTextureData Data;
     };
 
@@ -141,6 +146,8 @@ private:
 
     // For the loaded meshes and materials.
     void ResolveMissing();
+
+    PTextureHandle CreateGpuTexture(PStringView Name, const PTextureData& Data);
 
     // Creates the GPU texture.
     PTextureAsset MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data);
