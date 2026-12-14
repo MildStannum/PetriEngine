@@ -18,14 +18,15 @@ public:
     // The buttons that choose what the gizmo does. Also W, E and R while the mouse is over the picture.
     void DrawToolbar(const PEngine& Engine, const ImVec2& PictureMin, bool bPictureHovered);
 
-    // Call it in the window that shows the picture, after DrawToolbar().
+    // Call it in the window that shows the picture, after DrawToolbar(). No drag starts without bCanStart.
     void Draw(
         PEngine& Engine,
         const PEditorSelection& Selection,
         PEditorActions& Actions,
         const ImVec2& PictureMin,
         int32 Width,
-        int32 Height);
+        int32 Height,
+        bool bCanStart);
 
     // Call it instead of Draw() if the picture is not shown.
     void Hide(PEditorActions& Actions);

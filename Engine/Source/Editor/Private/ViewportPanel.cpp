@@ -76,7 +76,8 @@ void PViewportPanel::DrawPicture(PEngine& Engine, PEditorSelection& Selection, P
     const ImVec2 PictureMin = ImGui::GetItemRectMin();
 
     Gizmo.DrawToolbar(Engine, PictureMin, bPictureHovered);
-    Gizmo.Draw(Engine, Selection, Actions, PictureMin, Width, Height);
+    const bool bCanStartDrag = bPictureHovered && !Engine.IsMouseCaptured();
+    Gizmo.Draw(Engine, Selection, Actions, PictureMin, Width, Height, bCanStartDrag);
 
     // A button of the toolbar is an item. The picture is not.
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))

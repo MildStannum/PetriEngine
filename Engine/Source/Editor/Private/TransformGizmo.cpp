@@ -104,18 +104,21 @@ void PTransformGizmo::Draw(
     PEditorActions& Actions,
     const ImVec2& PictureMin,
     int32 Width,
-    int32 Height)
+    int32 Height,
+    bool bCanStart)
 {
     const PScene& Scene = Engine.GetScene();
     const PEntityHandle Entity = Selection.Get(Scene);
-    if (IsDragging() && Entity != DraggedEntity)
+    if (IsDragging() && (Entity != DraggedEntity || !ImGui::IsMousePosValid()))
     {
+        // The mouse has no position after the window lost the focus.
         Hide(Actions);
     }
 
     const PEntityHandle Camera = Engine.GetViewCamera();
-    if (!Entity.IsValid() || Entity == Camera || !Scene.IsAlive(Camera))
+    if (!Entity.IsValid() || !Scene.IsAlive(Camera) || Entity == Camera || Scene.IsDescendantOf(Camera, Entity))
     {
+        // The view would follow the drag.
         Hide(Actions);
         return;
     }
@@ -133,7 +136,8 @@ void PTransformGizmo::Draw(
     const PMatrix Model = FindAxes(UnscaledToWorld) * PMatrix::MakeTranslation(UnscaledToWorld.GetTranslation());
     const PViewConstants View = Engine.MakeViewConstants(Width, Height);
     const bool bInFront = View.WorldToView.TransformPosition(Model.GetTranslation()).Z > View.NearPlane;
-    if (ParentVolume == 0.0f || (!bInFront && !IsDragging()))
+    const bool bHasAxes = ParentVolume != 0.0f && GetAxis(Model, 2) != PVector3::Zero;
+    if (!bHasAxes || (!bInFront && !IsDragging()))
     {
         Hide(Actions);
         return;
@@ -147,12 +151,17 @@ void PTransformGizmo::Draw(
     ImGuizmo::SetDrawlist();
     ImGuizmo::SetRect(PictureMin.x, PictureMin.y, static_cast<float>(Width), static_cast<float>(Height));
 
-    // ImGuizmo does nothing while another window is hovered, so a drag that left the viewport would not end.
+    // ImGuizmo does nothing while another window is hovered. A drag that left the viewport would not end, and ImGuizmo
+    // does not know when it must not start one. No window at all would not stop it.
     ImGuiContext& Context = *ImGui::GetCurrentContext();
     ImGuiWindow* const HoveredWindow = Context.HoveredWindow;
     if (IsDragging())
     {
         Context.HoveredWindow = Context.CurrentWindow;
+    }
+    else if (!bCanStart)
+    {
+        Context.HoveredWindow = Context.Windows.front();
     }
     PMatrix Result = Model;
     const bool bChanged = ImGuizmo::Manipulate(
@@ -220,6 +229,11 @@ void PTransformGizmo::Apply(
     switch (Mode)
     {
         case PMode::Move:
+            // Rounding errors of a press without a move.
+            if (PVector3::IsNearlyEqual(Result.GetTranslation(), Model.GetTranslation()))
+            {
+                return;
+            }
             Transform.Translation = WorldToParent.TransformPosition(Result.GetTranslation());
             break;
         case PMode::Rotate:
