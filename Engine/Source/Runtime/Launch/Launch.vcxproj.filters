@@ -18,6 +18,9 @@
     <ClCompile Include="Private\Engine.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\EngineWidget.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\FreeCamera.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -45,6 +48,9 @@
       <Filter>Public\Launch</Filter>
     </ClInclude>
     <ClInclude Include="Public\Launch\Engine.h">
+      <Filter>Public\Launch</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Launch\EngineWidget.h">
       <Filter>Public\Launch</Filter>
     </ClInclude>
     <ClInclude Include="Public\Launch\FrameNames.h">

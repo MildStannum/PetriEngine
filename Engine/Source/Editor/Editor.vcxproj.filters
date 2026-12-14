@@ -48,6 +48,12 @@
     <ClCompile Include="Private\OutlinerPanel.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\OutputLogPanel.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\RenderPassesPanel.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\SceneFileMenu.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -102,6 +108,12 @@
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\OutlinerPanel.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\OutputLogPanel.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\RenderPassesPanel.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\SceneFileMenu.h">

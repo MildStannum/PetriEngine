@@ -13,6 +13,7 @@
 #include "Core/Math/Math.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Misc/Settings.h"
+#include "Core/Platform/Input.h"
 #include "Core/Platform/PlatformTime.h"
 #include "Core/Platform/Window.h"
 #include "DebugUi.h"
@@ -559,6 +560,7 @@ void PEngine::RunFrames()
             SetMouseCaptured(false);
         }
         Gui->BeginFrame();
+        HandleShortcuts();
 
         const float FrameSeconds = std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds);
         if (bPlaying)
@@ -577,6 +579,16 @@ void PEngine::RunFrames()
         RenderFrame();
         SwapChain->Present();
         PRenderDoc::Tick();
+    }
+}
+
+void PEngine::HandleShortcuts()
+{
+    const PInput& Input = Window->GetInput();
+    if (PRenderDoc::IsAvailable() && Input.WasKeyPressed(PKey::F12) && Input.IsKeyDown(PKey::Alt) &&
+        !Input.IsKeyDown(PKey::Control) && !Input.IsKeyDown(PKey::Shift))
+    {
+        PRenderDoc::CaptureFrame();
     }
 }
 

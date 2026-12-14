@@ -6,7 +6,6 @@
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Guid.h"
 #include "EditorActions.h"
-#include "EditorPlay.h"
 #include "EditorSelection.h"
 #include "EditorWidget.h"
 #include "Gui/Gui.h"
@@ -65,7 +64,7 @@ void PViewportPanel::Shutdown(PEngine& Engine)
     Picker.Shutdown(Engine);
 }
 
-void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PEditorPlay& Play)
+void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions)
 {
     Picker.Update(Engine, Selection);
 
@@ -83,7 +82,7 @@ void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorA
     bPictureHovered = false;
     if (bVisible)
     {
-        DrawPicture(Engine, Selection, Actions, Play);
+        DrawPicture(Engine, Selection, Actions);
     }
     else
     {
@@ -131,8 +130,7 @@ void PViewportPanel::DrawDropTarget(
     }
 }
 
-void PViewportPanel::DrawPicture(
-    PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PEditorPlay& Play)
+void PViewportPanel::DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions)
 {
     // One texel for each pixel.
     const ImVec2 Available = ImGui::GetContentRegionAvail();
@@ -154,8 +152,6 @@ void PViewportPanel::DrawPicture(
     DrawDropTarget(Engine, Selection, Actions, PictureMin, Width, Height);
 
     Gizmo.DrawToolbar(Engine, PictureMin, bPictureHovered);
-    ImGui::SameLine(0.0f, ImGui::GetFontSize());
-    Play.DrawButton(Engine);
     const bool bCanStartDrag = bPictureHovered && !Engine.IsMouseCaptured();
     Gizmo.Draw(Engine, Selection, Actions, PictureMin, Width, Height, bCanStartDrag);
 

@@ -9,13 +9,16 @@
 #include "EditorSelection.h"
 #include "Gui/Gui.h"
 #include "Launch/Engine.h"
+#include "Launch/EngineWidget.h"
 #include "OutlinerPanel.h"
+#include "OutputLogPanel.h"
+#include "RenderPassesPanel.h"
 #include "SceneFileMenu.h"
 #include "ViewportPanel.h"
 
 #include <imgui.h>
 
-// For ImHashStr() and DockBuilder only.
+// For ImHashStr(), BeginViewportSideBar(), the window settings and DockBuilder only.
 #include <imgui_internal.h>
 
 // What the panels share, and the panels.
@@ -31,9 +34,12 @@ struct PEditorState
     PDetailsPanel Details;
     PViewportPanel Viewport;
     PContentBrowserPanel ContentBrowser;
+    POutputLogPanel OutputLog;
     bool bShowOutliner = true;
     bool bShowDetails = true;
     bool bShowContentBrowser = true;
+    bool bShowRenderPasses = true;
+    bool bShowOutputLog = true;
 };
 
 namespace
@@ -62,7 +68,19 @@ void BuildDefaultLayout(ImGuiID DockSpace)
     ImGui::DockBuilderDockWindow(PDetailsPanel::Title, Details);
     ImGui::DockBuilderDockWindow(PViewportPanel::Title, Center);
     ImGui::DockBuilderDockWindow(PContentBrowserPanel::Title, Bottom);
+    ImGui::DockBuilderDockWindow(PRenderPassesPanel::Title, Left);
+    ImGui::DockBuilderDockWindow(POutputLogPanel::Title, Bottom);
     ImGui::DockBuilderFinish(DockSpace);
+}
+
+// If the next window is not in the layout file, which may be older than the window, it becomes a tab next to the other.
+void DockNextWindowWith(const char* Title)
+{
+    const ImGuiWindowSettings* Settings = ImGui::FindWindowSettingsByID(ImHashStr(Title));
+    if (Settings && Settings->DockId != 0)
+    {
+        ImGui::SetNextWindowDockID(Settings->DockId, ImGuiCond_FirstUseEver);
+    }
 }
 }
 
@@ -158,7 +176,9 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     }
 
     // The dock space has to come before the windows in it.
+    State->OutputLog.Update();
     DrawMenuBar(Engine);
+    DrawToolbar(Engine);
     DrawDockSpace();
     State->SceneFileMenu.Update(Engine);
     State->ContentBrowser.Update(Engine, State->bShowContentBrowser);
@@ -180,11 +200,21 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     {
         State->Details.Draw(Engine, ShownSelection, State->Actions, State->bShowDetails);
     }
-    State->Viewport.Draw(Engine, State->Selection, State->Actions, State->Play);
+    State->Viewport.Draw(Engine, State->Selection, State->Actions);
     if (State->bShowContentBrowser)
     {
         State->ContentBrowser.Draw(
             Engine, State->Selection, State->Actions, State->SceneFileMenu, State->bShowContentBrowser);
+    }
+    if (State->bShowRenderPasses)
+    {
+        DockNextWindowWith("Engine");
+        PRenderPassesPanel::Draw(Engine, State->bShowRenderPasses);
+    }
+    if (State->bShowOutputLog)
+    {
+        DockNextWindowWith(PContentBrowserPanel::Title);
+        State->OutputLog.Draw(State->bShowOutputLog);
     }
 
     // One drag or one input is one edit. The widgets do not always tell when it ends, such as one that went away.
@@ -219,11 +249,55 @@ void PEditorApplication::DrawMenuBar(const PEngine& Engine)
         ImGui::MenuItem(POutlinerPanel::Title, nullptr, &State->bShowOutliner);
         ImGui::MenuItem(PDetailsPanel::Title, nullptr, &State->bShowDetails);
         ImGui::MenuItem(PContentBrowserPanel::Title, nullptr, &State->bShowContentBrowser);
+        ImGui::MenuItem(PRenderPassesPanel::Title, nullptr, &State->bShowRenderPasses);
+        ImGui::MenuItem(POutputLogPanel::Title, nullptr, &State->bShowOutputLog);
         ImGui::Separator();
         bResetLayout = ImGui::MenuItem("Reset Layout");
         ImGui::EndMenu();
     }
     ImGui::EndMainMenuBar();
+}
+
+void PEditorApplication::DrawToolbar(const PEngine& Engine)
+{
+    const ImVec2 Padding(ImGui::GetStyle().WindowPadding.x, ImGui::GetStyle().FramePadding.y);
+    const float Height = ImGui::GetFrameHeight() + Padding.y * 2.0f;
+    constexpr ImGuiWindowFlags Flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                                       ImGuiWindowFlags_NoSavedSettings;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Padding);
+    const bool bVisible = ImGui::BeginViewportSideBar(
+        "##Toolbar", ImGui::GetMainViewport(), ImGuiDir_Up, Height, Flags);
+    ImGui::PopStyleVar();
+    if (bVisible)
+    {
+        State->Play.DrawButton(Engine);
+        ImGui::SameLine();
+        PEngineWidget::DrawCaptureButton();
+        DrawErrorButton();
+    }
+    ImGui::End();
+}
+
+void PEditorApplication::DrawErrorButton()
+{
+    const int32 Count = State->OutputLog.GetNewErrorCount();
+    if (Count == 0)
+    {
+        return;
+    }
+    const PString Text = PString::Format("{} {}", Count, Count == 1 ? "error" : "errors");
+    const float Width = ImGui::CalcTextSize(Text.CStr()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - Width);
+    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(190, 45, 45, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(215, 65, 65, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(160, 35, 35, 255));
+    if (ImGui::Button((Text + "###Errors").CStr()))
+    {
+        State->bShowOutputLog = true;
+        State->OutputLog.Focus();
+    }
+    ImGui::PopStyleColor(3);
+    ImGui::SetItemTooltip("New in the output log");
 }
 
 void PEditorApplication::DrawDockSpace()
@@ -235,6 +309,8 @@ void PEditorApplication::DrawDockSpace()
         State->bShowOutliner = true;
         State->bShowDetails = true;
         State->bShowContentBrowser = true;
+        State->bShowRenderPasses = true;
+        State->bShowOutputLog = true;
         bResetLayout = false;
     }
     ImGui::DockSpaceOverViewport(DockSpace);

@@ -8,6 +8,7 @@
 #include "Core/Misc/Settings.h"
 #include "Gui/Gui.h"
 #include "Launch/Engine.h"
+#include "Launch/EngineWidget.h"
 #include "ParameterWidget.h"
 #include "RenderCore/PassFiles.h"
 #include "RenderCore/PipelineCache.h"
@@ -218,85 +219,6 @@ void DrawShader(PShaderHandle Handle, const PShader& Shader, PShaderParameters& 
     ImGui::TreePop();
 }
 
-const char* GetTypeName(PRenderGraphPassType Type)
-{
-    switch (Type)
-    {
-        case PRenderGraphPassType::Raster:
-            return "raster";
-        case PRenderGraphPassType::Fullscreen:
-            return "fullscreen";
-        case PRenderGraphPassType::Compute:
-            return "compute";
-    }
-    return "";
-}
-
-const char* GetStateName(const PRenderGraphPassInfo& Pass)
-{
-    if (Pass.bReplaced)
-    {
-        return "replaced";
-    }
-    if (Pass.bDisabled)
-    {
-        return "disabled";
-    }
-    if (Pass.bSkipped)
-    {
-        return "skipped";
-    }
-    return Pass.bCulled ? "culled" : "";
-}
-
-float GetTotalGpuMilliseconds(const PArray<PRenderGraphPassInfo>& Passes)
-{
-    float Total = 0.0f;
-    PArray<PName> Names;
-    for (const PRenderGraphPassInfo& Pass : Passes)
-    {
-        // Passes with the same name share one time.
-        if (Pass.GpuMilliseconds >= 0.0f && !Names.Contains(Pass.Name))
-        {
-            Total += Pass.GpuMilliseconds;
-            Names.Add(Pass.Name);
-        }
-    }
-    return Total;
-}
-
-// Such as "SceneColor, SceneDepth".
-PString JoinNames(const PArray<PName>& Names)
-{
-    PString Text;
-    for (const PName Name : Names)
-    {
-        Text += PString::Format("{}{}", Text.IsEmpty() ? "" : ", ", Name);
-    }
-    return Text;
-}
-
-// Buttons that open the debug view.
-void DrawWrites(PRenderGraphPool& Pool, const PRenderGraphPassInfo& Pass)
-{
-    for (int32 Index = 0; Index < Pass.Writes.Num(); ++Index)
-    {
-        const PName Name = Pass.Writes[Index];
-        if (Index > 0)
-        {
-            ImGui::SameLine();
-        }
-        if (Name == PFrameResource::BackBuffer || Name == PRenderGraphPool::DebugViewName)
-        {
-            ImGui::TextUnformatted(Name.ToString().CStr());
-        }
-        else if (ImGui::SmallButton(Name.ToString().CStr()))
-        {
-            Pool.SetDebugView({Pass.Name, Name});
-        }
-    }
-}
-
 // Why the debug view has no picture. Empty if it has one or is off.
 PString GetDebugViewMessage(const PRenderGraphPool& Pool)
 {
@@ -325,7 +247,7 @@ PString GetDebugViewMessage(const PRenderGraphPool& Pool)
             Source = &Pass;
         }
     }
-    const PString State = Source ? GetStateName(*Source) : "";
+    const PString State = Source ? PEngineWidget::GetPassStateName(*Source) : "";
     return State.IsEmpty() ? PString("The debug view is not ready.")
                            : PString::Format("'{}' did not run ({}).", View.PassName, State);
 }
@@ -404,9 +326,12 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
         }
         ImGui::EndDisabled();
 
-        DrawCaptureButton();
+        PEngineWidget::DrawCaptureButton();
         DrawShaders(Engine);
-        DrawRenderGraph(Engine);
+        if (ImGui::CollapsingHeader("Render Graph"))
+        {
+            PEngineWidget::DrawRenderPasses(Engine);
+        }
         DrawPassFiles(Engine);
         DrawAssets(Engine);
         DrawScene(Engine);
@@ -424,22 +349,6 @@ void PDebugUi::UpdateFrameTime(double DeltaSeconds)
         FrameSeconds = PeriodSeconds / PeriodFrameCount;
         PeriodSeconds = 0.0;
         PeriodFrameCount = 0;
-    }
-}
-
-void PDebugUi::DrawCaptureButton()
-{
-    const bool bAvailable = PRenderDoc::IsAvailable();
-    ImGui::BeginDisabled(!bAvailable);
-    if (ImGui::Button("Capture Frame"))
-    {
-        PRenderDoc::CaptureFrame();
-    }
-    ImGui::EndDisabled();
-    if (!bAvailable)
-    {
-        ImGui::SetItemTooltip(
-            "%s", PRenderDoc::IsInstalled() ? "Enable \"Load RenderDoc\" and restart" : "RenderDoc is not installed");
     }
 }
 
@@ -492,71 +401,6 @@ void PDebugUi::DrawShaders(PEngine& Engine)
     }
 }
 
-void PDebugUi::DrawRenderGraph(PEngine& Engine)
-{
-    if (!ImGui::CollapsingHeader("Render Graph"))
-    {
-        return;
-    }
-
-    PRenderGraphPool& Pool = Engine.GetRenderGraphPool();
-    ImGui::Text("Passes: %d, Pooled textures: %d", Pool.GetPasses().Num(), Pool.GetTextureCount());
-    constexpr float MiB = 1048576.0f;
-    ImGui::Text(
-        "Memory: %.1f / %.1f MiB in %d %s",
-        static_cast<float>(Pool.GetPeakBytes()) / MiB,
-        static_cast<float>(Pool.GetHeapBytes()) / MiB,
-        Pool.GetHeapCount(),
-        Pool.GetHeapCount() == 1 ? "heap" : "heaps");
-    if (ImGui::BeginTable("Passes", 8, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
-    {
-        ImGui::TableSetupColumn("On");
-        ImGui::TableSetupColumn("Pass");
-        ImGui::TableSetupColumn("Type");
-        ImGui::TableSetupColumn("GPU ms");
-        ImGui::TableSetupColumn("Reads");
-        ImGui::TableSetupColumn("Writes");
-        ImGui::TableSetupColumn("State");
-        ImGui::TableSetupColumn("Origin");
-        ImGui::TableHeadersRow();
-        for (int32 Index = 0; Index < Pool.GetPasses().Num(); ++Index)
-        {
-            const PRenderGraphPassInfo& Pass = Pool.GetPasses()[Index];
-            ImGui::TableNextColumn();
-            ImGui::PushID(Index);
-            bool bEnabled = Pool.IsPassEnabled(Pass.Name);
-            if (Pass.Name != PRenderGraphPool::DebugViewName && ImGui::Checkbox("##Enabled", &bEnabled))
-            {
-                Pool.SetPassEnabled(Pass.Name, bEnabled);
-            }
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(Pass.Name.ToString().CStr());
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(GetTypeName(Pass.Type));
-            ImGui::TableNextColumn();
-            if (Pass.GpuMilliseconds >= 0.0f)
-            {
-                ImGui::Text("%.3f", Pass.GpuMilliseconds);
-            }
-            else
-            {
-                ImGui::TextUnformatted("-");
-            }
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(JoinNames(Pass.Reads).CStr());
-            ImGui::TableNextColumn();
-            DrawWrites(Pool, Pass);
-            ImGui::PopID();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(GetStateName(Pass));
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(Pass.Origin.CStr());
-        }
-        ImGui::EndTable();
-    }
-    ImGui::Text("Total: %.3f ms", GetTotalGpuMilliseconds(Pool.GetPasses()));
-}
-
 void PDebugUi::DrawPassFiles(const PEngine& Engine)
 {
     if (!ImGui::CollapsingHeader("Pass Files"))
@@ -577,7 +421,7 @@ void PDebugUi::DrawPassFiles(const PEngine& Engine)
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(File.Name.ToString().CStr());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(GetTypeName(File.Type));
+            ImGui::TextUnformatted(PEngineWidget::GetPassTypeName(File.Type));
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(File.Hook.ToString().CStr());
             ImGui::TableNextColumn();

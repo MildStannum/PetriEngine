@@ -25,9 +25,7 @@ private:
     static constexpr double AveragePeriod = 0.5;
 
     void UpdateFrameTime(double DeltaSeconds);
-    void DrawCaptureButton();
     void DrawShaders(PEngine& Engine);
-    void DrawRenderGraph(PEngine& Engine);
     void DrawPassFiles(const PEngine& Engine);
     void DrawAssets(PEngine& Engine);
     void DrawScene(PEngine& Engine);

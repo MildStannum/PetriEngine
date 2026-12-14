@@ -29,6 +29,7 @@
   <ItemGroup>
     <ClCompile Include="Private\DebugUi.cpp" />
     <ClCompile Include="Private\Engine.cpp" />
+    <ClCompile Include="Private\EngineWidget.cpp" />
     <ClCompile Include="Private\FreeCamera.cpp" />
     <ClCompile Include="Private\MaterialWindow.cpp" />
     <ClCompile Include="Private\ParameterWidget.cpp" />
@@ -40,6 +41,7 @@
     <ClInclude Include="Private\SettingKeys.h" />
     <ClInclude Include="Public\Launch\Application.h" />
     <ClInclude Include="Public\Launch\Engine.h" />
+    <ClInclude Include="Public\Launch\EngineWidget.h" />
     <ClInclude Include="Public\Launch\FrameNames.h" />
     <ClInclude Include="Public\Launch\FreeCamera.h" />
     <ClInclude Include="Public\Launch\LaunchLog.h" />

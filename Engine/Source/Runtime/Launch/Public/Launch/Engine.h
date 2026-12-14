@@ -163,6 +163,7 @@ public:
 
 private:
     void RunFrames();
+    void HandleShortcuts();
     void NotifyResize();
     void RenderFrame();
 

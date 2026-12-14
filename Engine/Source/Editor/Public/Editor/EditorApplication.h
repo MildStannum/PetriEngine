@@ -26,6 +26,10 @@ public:
 private:
     void StopPlay(PEngine& Engine);
     void DrawMenuBar(const PEngine& Engine);
+    void DrawToolbar(const PEngine& Engine);
+
+    // Opens the output log if it has new errors.
+    void DrawErrorButton();
     void DrawDockSpace();
 
     PApplication& Project;

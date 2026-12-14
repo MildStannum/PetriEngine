@@ -115,6 +115,10 @@ void PRenderDoc::Initialize(bool bLoad, const PPath& CaptureDir)
     Api->SetCaptureFilePathTemplate(FileTemplate.ToString().CStr());
     Api->MaskOverlayBits(eRENDERDOC_Overlay_None, eRENDERDOC_Overlay_None);
 
+    // Without its other default, F12, which would take a second capture with Alt+F12.
+    RENDERDOC_InputButton CaptureKey = eRENDERDOC_Key_PrtScrn;
+    Api->SetCaptureKeys(&CaptureKey, 1);
+
     int32 Major = 0;
     int32 Minor = 0;
     int32 Patch = 0;
