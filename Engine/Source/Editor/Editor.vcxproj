@@ -28,8 +28,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Private\DetailsPanel.cpp" />
+    <ClCompile Include="Private\EditMenu.cpp" />
     <ClCompile Include="Private\EditorActions.cpp" />
     <ClCompile Include="Private\EditorApplication.cpp" />
+    <ClCompile Include="Private\EditorHistory.cpp" />
     <ClCompile Include="Private\EditorSelection.cpp" />
     <ClCompile Include="Private\EditorWidget.cpp" />
     <ClCompile Include="Private\OutlinerPanel.cpp" />
@@ -41,7 +43,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Private\DetailsPanel.h" />
+    <ClInclude Include="Private\EditMenu.h" />
     <ClInclude Include="Private\EditorActions.h" />
+    <ClInclude Include="Private\EditorHistory.h" />
+    <ClInclude Include="Private\EditorLog.h" />
     <ClInclude Include="Private\EditorSelection.h" />
     <ClInclude Include="Private\EditorWidget.h" />
     <ClInclude Include="Private\OutlinerPanel.h" />

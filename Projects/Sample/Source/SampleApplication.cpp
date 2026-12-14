@@ -395,7 +395,12 @@ void PSampleApplication::Shutdown(PEngine& Engine)
 void PSampleApplication::OnSceneChanged(PEngine& Engine)
 {
     FindEntities(Engine.GetScene());
-    DefaultSceneFile = PPath();
+
+    // An undo or a redo in the editor modifies the scene, which is still the default one.
+    if (!Engine.IsSceneModified())
+    {
+        DefaultSceneFile = PPath();
+    }
 }
 
 void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)

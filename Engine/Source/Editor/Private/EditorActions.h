@@ -2,13 +2,13 @@
 
 #include "Core/Containers/StringView.h"
 #include "Core/CoreTypes.h"
+#include "EditorHistory.h"
 #include "Scene/Entity.h"
 
 class PEngine;
 struct PTransform;
 
 // Every change that the editor makes to the scene. Panels do not change the scene in any other way.
-// The scene counts as modified after a change that a scene file would have.
 class PEditorActions
 {
 public:
@@ -45,8 +45,8 @@ public:
     // Value points to a value of the type of the field. FieldIndex is an index of PComponentRegistry::GetFields().
     void SetField(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex, int32 FieldIndex, const void* Value);
 
-    // The changes between them are one edit, such as the drag of a value. They do nothing yet.
-    // EndEdit() does not come if nothing changed or the widget went away during the edit.
-    void BeginEdit();
-    void EndEdit();
+    PEditorHistory& GetHistory();
+
+private:
+    PEditorHistory History;
 };

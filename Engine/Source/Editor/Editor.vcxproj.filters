@@ -15,10 +15,16 @@
     <ClCompile Include="Private\DetailsPanel.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\EditMenu.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\EditorActions.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\EditorApplication.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\EditorHistory.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\EditorSelection.cpp">
@@ -50,7 +56,16 @@
     <ClInclude Include="Private\DetailsPanel.h">
       <Filter>Private</Filter>
     </ClInclude>
+    <ClInclude Include="Private\EditMenu.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Private\EditorActions.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\EditorHistory.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\EditorLog.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\EditorSelection.h">

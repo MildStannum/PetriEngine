@@ -17,14 +17,26 @@ public:
     static constexpr int32 Version = 1;
     static constexpr const char* Extension = ".pscene";
 
-    // The entities of Roots and their descendants, in the order of Roots, without the transient ones.
-    // No root may be a descendant of another.
-    static PJsonValue Write(const PScene& Scene, const PAssetRegistry& Registry, const PArray<PEntityHandle>& Roots);
+    // The entities of Roots and their descendants, in the order of Roots. No root may be a descendant of another.
+    // Skips the transient ones, or writes them with their marks, which Read() sets again.
+    static PJsonValue Write(
+        const PScene& Scene,
+        const PAssetRegistry& Registry,
+        const PArray<PEntityHandle>& Roots,
+        bool bWithTransient = false);
 
     // Adds the entities to the scene, the roots of the file under Parent. Returns the roots it made.
     // Makes no entity if it fails. Skips components and fields that are not registered, with a warning.
     static PResult<PArray<PEntityHandle>>
     Read(PScene& Scene, const PAssetRegistry& Registry, const PJsonValue& Json, PEntityHandle Parent = PEntityHandle());
+
+    // The name, the transform and the components of one entity, also of a transient one.
+    static PJsonValue WriteEntity(const PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity);
+
+    // Gives the entity what WriteEntity() wrote, and removes its other components. The members of a component that are
+    // not registered keep their values.
+    static void
+    ApplyEntity(PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity, const PJsonValue& Json);
 
     static PResult<void>
     Save(const PScene& Scene, const PAssetRegistry& Registry, const PArray<PEntityHandle>& Roots, const PPath& File);

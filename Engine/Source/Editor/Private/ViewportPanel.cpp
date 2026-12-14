@@ -53,13 +53,18 @@ void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorA
     }
     else
     {
-        Gizmo.Hide(Actions);
+        Gizmo.Hide();
         bPressed = false;
     }
 
     // The right button must not move the camera during a drag.
     Engine.SetViewportHovered(bPictureHovered && !Gizmo.IsDragging());
     ImGui::End();
+}
+
+bool PViewportPanel::IsDraggingGizmo() const
+{
+    return Gizmo.IsDragging();
 }
 
 void PViewportPanel::DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions)

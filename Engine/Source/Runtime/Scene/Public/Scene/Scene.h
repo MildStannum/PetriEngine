@@ -41,9 +41,9 @@ public:
     const PArray<PEntityHandle>& GetChildren(PEntityHandle Entity) const;
     const PArray<PEntityHandle>& GetRootEntities() const;
 
-    // Keeps the local transform. The entity becomes the last child of NewParent, or the last root if NewParent is
-    // invalid. NewParent must not be the entity or one of its descendants.
-    void SetParent(PEntityHandle Entity, PEntityHandle NewParent);
+    // Keeps the local transform. An invalid NewParent makes the entity a root. NewParent must not be the entity or one
+    // of its descendants. Index is the place among the other children of NewParent, and IndexNone is the last one.
+    void SetParent(PEntityHandle Entity, PEntityHandle NewParent, int32 Index = IndexNone);
     bool IsDescendantOf(PEntityHandle Entity, PEntityHandle Ancestor) const;
 
     // For entities that code makes in every run, such as a camera. Scene files skip them and their descendants.
@@ -51,6 +51,9 @@ public:
 
     // True if the entity or one of its ancestors is transient.
     bool IsTransient(PEntityHandle Entity) const;
+
+    // What SetTransient() set for this entity.
+    bool IsMarkedTransient(PEntityHandle Entity) const;
 
     // Relative to the parent.
     const PTransform& GetTransform(PEntityHandle Entity) const;

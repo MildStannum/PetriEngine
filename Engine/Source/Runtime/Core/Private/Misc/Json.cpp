@@ -351,6 +351,11 @@ const PArray<PJsonMember>& PJsonValue::GetMembers() const
     return *std::get_if<PArray<PJsonMember>>(&Storage);
 }
 
+bool operator==(const PJsonValue& Left, const PJsonValue& Right)
+{
+    return Left.Storage == Right.Storage;
+}
+
 const PJsonValue* PJsonValue::Find(PStringView Key) const
 {
     if (const PArray<PJsonMember>* Members = std::get_if<PArray<PJsonMember>>(&Storage))

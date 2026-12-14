@@ -71,14 +71,15 @@ const PArray<PEntityHandle>& PScene::GetRootEntities() const
     return RootEntities;
 }
 
-void PScene::SetParent(PEntityHandle Entity, PEntityHandle NewParent)
+void PScene::SetParent(PEntityHandle Entity, PEntityHandle NewParent, int32 Index)
 {
     PE_ASSERT(IsAlive(Entity));
     PE_ASSERT(!NewParent.IsValid() || (NewParent != Entity && !IsDescendantOf(NewParent, Entity)));
     PArray<PEntityHandle>& Siblings = GetSiblings(GetParent(Entity));
     Siblings.RemoveAt(Siblings.IndexOf(Entity));
     Entities.Get(Entity).Parent = NewParent;
-    GetSiblings(NewParent).Add(Entity);
+    PArray<PEntityHandle>& NewSiblings = GetSiblings(NewParent);
+    NewSiblings.Insert(Index == IndexNone ? NewSiblings.Num() : Index, Entity);
     InvalidateWorldMatrix(Entity);
 }
 
@@ -104,6 +105,11 @@ bool PScene::IsTransient(PEntityHandle Entity) const
 {
     const PEntity& Target = Entities.Get(Entity);
     return Target.bTransient || (Target.Parent.IsValid() && IsTransient(Target.Parent));
+}
+
+bool PScene::IsMarkedTransient(PEntityHandle Entity) const
+{
+    return Entities.Get(Entity).bTransient;
 }
 
 const PTransform& PScene::GetTransform(PEntityHandle Entity) const

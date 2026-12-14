@@ -20,6 +20,8 @@ public:
     void Shutdown(PEngine& Engine);
     void Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions);
 
+    bool IsDraggingGizmo() const;
+
 private:
     void DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions);
 

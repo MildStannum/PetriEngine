@@ -67,6 +67,9 @@ public:
     void Set(PStringView Key, PJsonValue Value);
     const PArray<PJsonMember>& GetMembers() const;
 
+    // The order of the members counts.
+    friend bool operator==(const PJsonValue& Left, const PJsonValue& Right);
+
 private:
     const PJsonValue* Find(PStringView Key) const;
 
@@ -78,6 +81,8 @@ struct PJsonMember
 {
     PString Key;
     PJsonValue Value;
+
+    friend bool operator==(const PJsonMember&, const PJsonMember&) = default;
 };
 
 class PJson

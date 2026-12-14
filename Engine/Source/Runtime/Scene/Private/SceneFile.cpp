@@ -225,28 +225,43 @@ PJsonValue WriteComponents(const PScene& Scene, const PAssetRegistry& Registry, 
     return Json;
 }
 
-// With its descendants. Parent is an index into Entities.
-void WriteEntity(
-    const PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity, int32 Parent, PJsonValue& Entities)
+// All but the name.
+void WriteValues(const PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity, PJsonValue& Json)
 {
-    if (Scene.IsTransient(Entity))
-    {
-        return;
-    }
     const PTransform& Transform = Scene.GetTransform(Entity);
-    PJsonValue Json = PJsonValue::MakeObject();
-    Json.Set("Name", PStringView(Scene.GetName(Entity)));
-    Json.Set("Parent", Parent);
     Json.Set("Translation", WriteField(Registry, PFieldType::Vector3, &Transform.Translation));
     Json.Set("Rotation", WriteField(Registry, PFieldType::Quaternion, &Transform.Rotation));
     Json.Set("Scale", WriteField(Registry, PFieldType::Vector3, &Transform.Scale));
     Json.Set("Components", WriteComponents(Scene, Registry, Entity));
+}
+
+// With its descendants. Parent is an index into Entities.
+void WriteTree(
+    const PScene& Scene,
+    const PAssetRegistry& Registry,
+    PEntityHandle Entity,
+    int32 Parent,
+    bool bWithTransient,
+    PJsonValue& Entities)
+{
+    if (!bWithTransient && Scene.IsTransient(Entity))
+    {
+        return;
+    }
+    PJsonValue Json = PJsonValue::MakeObject();
+    Json.Set("Name", PStringView(Scene.GetName(Entity)));
+    Json.Set("Parent", Parent);
+    if (Scene.IsMarkedTransient(Entity))
+    {
+        Json.Set("Transient", true);
+    }
+    WriteValues(Scene, Registry, Entity, Json);
 
     const int32 EntityIndex = Entities.Num();
     Entities.Add(std::move(Json));
     for (const PEntityHandle Child : Scene.GetChildren(Entity))
     {
-        WriteEntity(Scene, Registry, Child, EntityIndex, Entities);
+        WriteTree(Scene, Registry, Child, EntityIndex, bWithTransient, Entities);
     }
 }
 
@@ -262,6 +277,7 @@ const PComponentField* FindField(int32 TypeIndex, PStringView Name)
     return nullptr;
 }
 
+// Keeps the components that are not in the JSON.
 void ReadComponents(PScene& Scene, const PAssetRegistry& Registry, const PJsonValue& Json, PEntityHandle Entity)
 {
     const PString& EntityName = Scene.GetName(Entity);
@@ -288,7 +304,8 @@ void ReadComponents(PScene& Scene, const PAssetRegistry& Registry, const PJsonVa
             continue;
         }
 
-        auto* Data = static_cast<uint8*>(Scene.AddComponent(Entity, TypeIndex));
+        void* Existing = Scene.FindComponent(Entity, TypeIndex);
+        auto* Data = static_cast<uint8*>(Existing ? Existing : Scene.AddComponent(Entity, TypeIndex));
         for (const PJsonMember& Member : Component.Value.GetMembers())
         {
             const PComponentField* Field = FindField(TypeIndex, Member.Key);
@@ -353,12 +370,13 @@ PResult<void> CheckStructure(const PJsonValue& Json)
 }
 }
 
-PJsonValue PSceneFile::Write(const PScene& Scene, const PAssetRegistry& Registry, const PArray<PEntityHandle>& Roots)
+PJsonValue PSceneFile::Write(
+    const PScene& Scene, const PAssetRegistry& Registry, const PArray<PEntityHandle>& Roots, bool bWithTransient)
 {
     PJsonValue Entities = PJsonValue::MakeArray();
     for (const PEntityHandle Root : Roots)
     {
-        WriteEntity(Scene, Registry, Root, IndexNone, Entities);
+        WriteTree(Scene, Registry, Root, IndexNone, bWithTransient, Entities);
     }
 
     PJsonValue Json = PJsonValue::MakeObject();
@@ -388,6 +406,7 @@ PSceneFile::Read(PScene& Scene, const PAssetRegistry& Registry, const PJsonValue
         const PString Name = Entry["Name"].GetString();
         const PEntityHandle Entity = Scene.CreateEntity(
             Name, ParentIndex == IndexNone ? Parent : Entities[ParentIndex]);
+        Scene.SetTransient(Entity, Entry["Transient"].GetBool());
         Scene.SetTransform(Entity, ReadTransform(Registry, Entry, Name));
         ReadComponents(Scene, Registry, Entry["Components"], Entity);
         Entities.Add(Entity);
@@ -397,6 +416,32 @@ PSceneFile::Read(PScene& Scene, const PAssetRegistry& Registry, const PJsonValue
         }
     }
     return Roots;
+}
+
+PJsonValue PSceneFile::WriteEntity(const PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity)
+{
+    PJsonValue Json = PJsonValue::MakeObject();
+    Json.Set("Name", PStringView(Scene.GetName(Entity)));
+    WriteValues(Scene, Registry, Entity, Json);
+    return Json;
+}
+
+void PSceneFile::ApplyEntity(
+    PScene& Scene, const PAssetRegistry& Registry, PEntityHandle Entity, const PJsonValue& Json)
+{
+    const PString Name = Json["Name"].GetString();
+    Scene.SetName(Entity, Name);
+    Scene.SetTransform(Entity, ReadTransform(Registry, Json, Name));
+    const PJsonValue& Components = Json["Components"];
+    for (int32 TypeIndex = 0; TypeIndex < PComponentRegistry::Num(); ++TypeIndex)
+    {
+        if (Scene.FindComponent(Entity, TypeIndex) &&
+            !Components.Contains(PComponentRegistry::GetName(TypeIndex).ToString()))
+        {
+            Scene.RemoveComponent(Entity, TypeIndex);
+        }
+    }
+    ReadComponents(Scene, Registry, Components, Entity);
 }
 
 PResult<void> PSceneFile::Save(

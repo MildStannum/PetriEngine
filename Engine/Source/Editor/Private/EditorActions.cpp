@@ -52,12 +52,11 @@ void AssignField(PFieldType Type, void* Target, const void* Value)
     }
 }
 
-void MarkModified(PEngine& Engine, PEntityHandle Entity)
+// For the names of edits.
+PString GetLabel(PEngine& Engine, PEntityHandle Entity)
 {
-    if (!Engine.GetScene().IsTransient(Entity))
-    {
-        Engine.MarkSceneModified();
-    }
+    const PString& Name = Engine.GetScene().GetName(Entity);
+    return Name.IsEmpty() ? "(unnamed)" : Name;
 }
 }
 
@@ -70,22 +69,19 @@ PEntityHandle PEditorActions::CreateEntity(PEngine& Engine, PEntityHandle Parent
 {
     PE_ASSERT(CanCreateEntity(Engine, Parent));
     const PEntityHandle Entity = Engine.GetScene().CreateEntity("Entity", Parent);
-    MarkModified(Engine, Entity);
+    History.AddCreated(Engine, Entity, PString::Format("Create {}", GetLabel(Engine, Entity)));
     return Entity;
 }
 
 bool PEditorActions::CanDestroyEntity(PEngine& Engine, PEntityHandle Entity) const
 {
-    const PScene& Scene = Engine.GetScene();
-    const PEntityHandle Camera = Engine.GetViewCamera();
-    return !Scene.IsAlive(Camera) || (Camera != Entity && !Scene.IsDescendantOf(Camera, Entity));
+    return PEditorHistory::CanDestroy(Engine, Entity);
 }
 
 void PEditorActions::DestroyEntity(PEngine& Engine, PEntityHandle Entity)
 {
     PE_ASSERT(CanDestroyEntity(Engine, Entity));
-    MarkModified(Engine, Entity);
-    Engine.GetScene().DestroyEntity(Entity);
+    History.Destroy(Engine, Entity, PString::Format("Delete {}", GetLabel(Engine, Entity)));
 }
 
 bool PEditorActions::CanDuplicateEntity(PEngine& Engine, PEntityHandle Entity) const
@@ -101,14 +97,15 @@ PEntityHandle PEditorActions::DuplicateEntity(PEngine& Engine, PEntityHandle Ent
     const PJsonValue Json = PSceneFile::Write(Scene, Registry, {Entity});
     const PResult<PArray<PEntityHandle>> Roots = PSceneFile::Read(Scene, Registry, Json, Scene.GetParent(Entity));
     PE_ASSERT(Roots.IsOk());
-    MarkModified(Engine, Entity);
-    return Roots.GetValue()[0];
+    const PEntityHandle Copy = Roots.GetValue()[0];
+    History.AddCreated(Engine, Copy, PString::Format("Duplicate {}", GetLabel(Engine, Entity)));
+    return Copy;
 }
 
 void PEditorActions::SetName(PEngine& Engine, PEntityHandle Entity, PStringView Name)
 {
+    History.OpenEdit(Engine, Entity, PString::Format("Rename {}", GetLabel(Engine, Entity)));
     Engine.GetScene().SetName(Entity, Name);
-    MarkModified(Engine, Entity);
 }
 
 bool PEditorActions::CanSetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent) const
@@ -125,20 +122,24 @@ bool PEditorActions::CanSetParent(PEngine& Engine, PEntityHandle Entity, PEntity
 void PEditorActions::SetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent)
 {
     PE_ASSERT(CanSetParent(Engine, Entity, NewParent));
-    Engine.GetScene().SetParent(Entity, NewParent);
-    MarkModified(Engine, Entity);
+    History.SetParent(Engine, Entity, NewParent, PString::Format("Change Parent of {}", GetLabel(Engine, Entity)));
 }
 
 void PEditorActions::SetTransform(PEngine& Engine, PEntityHandle Entity, const PTransform& Transform)
 {
+    const PTransform& Old = Engine.GetScene().GetTransform(Entity);
+    const char* Verb = Transform.Translation != Old.Translation ? "Move"
+                       : Transform.Rotation != Old.Rotation     ? "Rotate"
+                                                                : "Scale";
+    History.OpenEdit(Engine, Entity, PString::Format("{} {}", Verb, GetLabel(Engine, Entity)));
     Engine.GetScene().SetTransform(Entity, Transform);
-    MarkModified(Engine, Entity);
 }
 
 void PEditorActions::AddComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex)
 {
+    const PString& Type = PComponentRegistry::GetName(TypeIndex).ToString();
+    History.OpenEdit(Engine, Entity, PString::Format("Add {} to {}", Type, GetLabel(Engine, Entity)));
     Engine.GetScene().AddComponent(Entity, TypeIndex);
-    MarkModified(Engine, Entity);
 }
 
 bool PEditorActions::CanRemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex) const
@@ -151,8 +152,9 @@ bool PEditorActions::CanRemoveComponent(PEngine& Engine, PEntityHandle Entity, i
 void PEditorActions::RemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex)
 {
     PE_ASSERT(CanRemoveComponent(Engine, Entity, TypeIndex));
+    const PString& Type = PComponentRegistry::GetName(TypeIndex).ToString();
+    History.OpenEdit(Engine, Entity, PString::Format("Remove {} from {}", Type, GetLabel(Engine, Entity)));
     Engine.GetScene().RemoveComponent(Entity, TypeIndex);
-    MarkModified(Engine, Entity);
 }
 
 void PEditorActions::SetField(
@@ -161,14 +163,12 @@ void PEditorActions::SetField(
     const PComponentField& Field = PComponentRegistry::GetFields(TypeIndex)[FieldIndex];
     auto* Component = static_cast<uint8*>(Engine.GetScene().FindComponent(Entity, TypeIndex));
     PE_ASSERT(Component);
+    History.OpenEdit(
+        Engine, Entity, PString::Format("Change {} of {}", Field.Name.ToString(), GetLabel(Engine, Entity)));
     AssignField(Field.Type, Component + Field.Offset, Value);
-    MarkModified(Engine, Entity);
 }
 
-void PEditorActions::BeginEdit()
+PEditorHistory& PEditorActions::GetHistory()
 {
-}
-
-void PEditorActions::EndEdit()
-{
+    return History;
 }

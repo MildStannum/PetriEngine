@@ -1,10 +1,10 @@
 #include "SceneFileMenu.h"
 
-#include "Core/Log.h"
 #include "Core/Misc/Path.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Platform/FileDialog.h"
 #include "Core/Platform/Window.h"
+#include "EditorLog.h"
 #include "Launch/Engine.h"
 #include "Scene/SceneFile.h"
 
@@ -12,8 +12,6 @@
 
 namespace
 {
-constexpr PLogCategory LogEditor{"LogEditor"};
-
 constexpr const char* QuestionTitle = "Unsaved Changes";
 constexpr const char* ErrorTitle = "Error";
 

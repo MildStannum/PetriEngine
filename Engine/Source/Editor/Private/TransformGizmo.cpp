@@ -112,14 +112,14 @@ void PTransformGizmo::Draw(
     if (IsDragging() && (Entity != DraggedEntity || !ImGui::IsMousePosValid()))
     {
         // The mouse has no position after the window lost the focus.
-        Hide(Actions);
+        Hide();
     }
 
     const PEntityHandle Camera = Engine.GetViewCamera();
     if (!Entity.IsValid() || !Scene.IsAlive(Camera) || Entity == Camera || Scene.IsDescendantOf(Camera, Entity))
     {
         // The view would follow the drag.
-        Hide(Actions);
+        Hide();
         return;
     }
     const PEntityHandle Parent = Scene.GetParent(Entity);
@@ -139,7 +139,7 @@ void PTransformGizmo::Draw(
     const bool bHasAxes = ParentVolume != 0.0f && GetAxis(Model, 2) != PVector3::Zero;
     if (!bHasAxes || (!bInFront && !IsDragging()))
     {
-        Hide(Actions);
+        Hide();
         return;
     }
 
@@ -178,29 +178,23 @@ void PTransformGizmo::Draw(
     {
         DraggedEntity = Entity;
         StartTransform = Scene.GetTransform(Entity);
-        Actions.BeginEdit();
     }
     if (bChanged && IsDragging())
     {
         Apply(Engine, Actions, Model, Result, ParentToWorld);
     }
-    if (!bUsing && IsDragging())
+    if (!bUsing)
     {
         DraggedEntity = PEntityHandle();
-        Actions.EndEdit();
     }
 }
 
-void PTransformGizmo::Hide(PEditorActions& Actions)
+void PTransformGizmo::Hide()
 {
     // Also ends a drag.
     ImGuizmo::Enable(false);
     bHovered = false;
-    if (IsDragging())
-    {
-        DraggedEntity = PEntityHandle();
-        Actions.EndEdit();
-    }
+    DraggedEntity = PEntityHandle();
 }
 
 bool PTransformGizmo::IsDragging() const

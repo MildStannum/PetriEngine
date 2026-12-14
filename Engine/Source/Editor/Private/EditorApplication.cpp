@@ -1,6 +1,7 @@
 #include "Editor/EditorApplication.h"
 
 #include "DetailsPanel.h"
+#include "EditMenu.h"
 #include "EditorActions.h"
 #include "EditorSelection.h"
 #include "Gui/Gui.h"
@@ -20,6 +21,7 @@ struct PEditorState
     PEditorSelection Selection;
     PEditorActions Actions;
     PSceneFileMenu SceneFileMenu;
+    PEditMenu EditMenu;
     POutlinerPanel Outliner;
     PDetailsPanel Details;
     PViewportPanel Viewport;
@@ -90,6 +92,7 @@ void PEditorApplication::OnResize(PEngine& Engine, int32 Width, int32 Height)
 
 void PEditorApplication::OnSceneChanged(PEngine& Engine)
 {
+    State->Actions.GetHistory().Clear();
     Project.OnSceneChanged(Engine);
 }
 
@@ -104,6 +107,11 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     DrawMenuBar();
     DrawDockSpace();
     State->SceneFileMenu.Update(Engine);
+    PEditorHistory& History = State->Actions.GetHistory();
+    if (State->EditMenu.Update(Engine, History, State->Selection))
+    {
+        Project.OnSceneChanged(Engine);
+    }
     Project.Update(Engine, DeltaSeconds);
 
     // The details follow a frame later, so that a value that is being typed goes to its entity first.
@@ -117,6 +125,12 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
         State->Details.Draw(Engine, ShownSelection, State->Actions, State->bShowDetails);
     }
     State->Viewport.Draw(Engine, State->Selection, State->Actions);
+
+    // One drag or one input is one edit. The widgets do not always tell when it ends, such as one that went away.
+    if (!ImGui::IsAnyItemActive() && !State->Viewport.IsDraggingGizmo())
+    {
+        History.CloseEdit(Engine);
+    }
 }
 
 void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
@@ -131,6 +145,7 @@ void PEditorApplication::DrawMenuBar()
         return;
     }
     State->SceneFileMenu.DrawMenu();
+    State->EditMenu.DrawMenu(State->Actions.GetHistory());
     if (ImGui::BeginMenu("Window"))
     {
         ImGui::MenuItem(POutlinerPanel::Title, nullptr, &State->bShowOutliner);

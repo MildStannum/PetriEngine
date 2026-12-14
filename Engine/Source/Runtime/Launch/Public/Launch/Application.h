@@ -29,8 +29,9 @@ public:
     {
     }
 
-    // Called after PEngine::LoadScene() and NewScene() replaced the entities, also from Initialize(). Find the entities
-    // that the application uses again here.
+    // Called after PEngine::LoadScene() and NewScene() replaced the entities, also from Initialize(), and after the
+    // editor made or destroyed entities to undo or redo an edit. Find the entities that the application uses again
+    // here.
     virtual void OnSceneChanged(PEngine&)
     {
     }

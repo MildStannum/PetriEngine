@@ -150,31 +150,6 @@ bool DrawNumbers(const char* Label, const PFieldDisplay& Display, float* Values,
     return bChanged;
 }
 
-// Call after a widget. Apply changes the scene, and is called if the widget changed its value.
-template <typename FunctionType>
-void ApplyEdit(PEditorActions& Actions, bool bChanged, FunctionType Apply)
-{
-    // Both are true when Tab goes from one part of the widget to the next.
-    const bool bBegins = ImGui::IsItemActivated();
-    const bool bEnds = ImGui::IsItemDeactivatedAfterEdit();
-    if (bBegins && !bEnds)
-    {
-        Actions.BeginEdit();
-    }
-    if (bChanged)
-    {
-        Apply();
-    }
-    if (bEnds)
-    {
-        Actions.EndEdit();
-    }
-    if (bBegins && bEnds)
-    {
-        Actions.BeginEdit();
-    }
-}
-
 // Returns true if another asset, or none, was chosen.
 bool DrawAsset(const char* Label, const PAssetRegistry& Registry, PName Type, PGuid& Guid)
 {
@@ -278,13 +253,10 @@ void PDetailsPanel::Draw(PEngine& Engine, const PEditorSelection& Selection, PEd
 void PDetailsPanel::DrawName(PEngine& Engine, PEditorActions& Actions)
 {
     PString Name = Engine.GetScene().GetName(Entity);
-    ApplyEdit(
-        Actions,
-        PEditorWidget::TextField("Name", Name),
-        [this, &Engine, &Actions, &Name]
-        {
-            Actions.SetName(Engine, Entity, Name);
-        });
+    if (PEditorWidget::TextField("Name", Name))
+    {
+        Actions.SetName(Engine, Entity, Name);
+    }
 }
 
 void PDetailsPanel::DrawTransform(PEngine& Engine, PEditorActions& Actions)
@@ -292,13 +264,10 @@ void PDetailsPanel::DrawTransform(PEngine& Engine, PEditorActions& Actions)
     PTransform Transform = Engine.GetScene().GetTransform(Entity);
     const auto Finish = [this, &Engine, &Actions, &Transform](bool bChanged)
     {
-        ApplyEdit(
-            Actions,
-            bChanged,
-            [this, &Engine, &Actions, &Transform]
-            {
-                Actions.SetTransform(Engine, Entity, Transform);
-            });
+        if (bChanged)
+        {
+            Actions.SetTransform(Engine, Entity, Transform);
+        }
 
         // Drops a value that was not accepted.
         Transform = Engine.GetScene().GetTransform(Entity);
@@ -343,13 +312,10 @@ void PDetailsPanel::DrawField(PEngine& Engine, PEditorActions& Actions, int32 Ty
     // NewValue is a copy, because only the actions change the scene.
     const auto Finish = [this, &Engine, &Actions, TypeIndex, FieldIndex](bool bChanged, const void* NewValue)
     {
-        ApplyEdit(
-            Actions,
-            bChanged,
-            [&]
-            {
-                Actions.SetField(Engine, Entity, TypeIndex, FieldIndex, NewValue);
-            });
+        if (bChanged)
+        {
+            Actions.SetField(Engine, Entity, TypeIndex, FieldIndex, NewValue);
+        }
     };
     const auto DrawFloatField = [Label, &Field, &Finish](auto NewValue, int32 Count)
     {
@@ -413,10 +379,7 @@ void PDetailsPanel::DrawField(PEngine& Engine, PEditorActions& Actions, int32 Ty
         case PFieldType::Asset:
         {
             PGuid Guid = *static_cast<const PGuid*>(Value);
-            if (DrawAsset(Label, Engine.GetAssetRegistry(), Field.AssetType, Guid))
-            {
-                Actions.SetField(Engine, Entity, TypeIndex, FieldIndex, &Guid);
-            }
+            Finish(DrawAsset(Label, Engine.GetAssetRegistry(), Field.AssetType, Guid), &Guid);
             break;
         }
         case PFieldType::MaterialOverrides:

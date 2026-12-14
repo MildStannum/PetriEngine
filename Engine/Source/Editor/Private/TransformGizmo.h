@@ -29,7 +29,7 @@ public:
         bool bCanStart);
 
     // Call it instead of Draw() if the picture is not shown.
-    void Hide(PEditorActions& Actions);
+    void Hide();
 
     bool IsDragging() const;
 
