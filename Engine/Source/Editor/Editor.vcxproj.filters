@@ -63,6 +63,9 @@
     <ClCompile Include="Private\TextureThumbnails.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\TimelinePanel.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\TransformGizmo.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -123,6 +126,9 @@
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\TextureThumbnails.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\TimelinePanel.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\TransformGizmo.h">

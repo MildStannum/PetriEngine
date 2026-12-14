@@ -225,6 +225,17 @@ bool PEngine::IsPlaying() const
 void PEngine::SetPlaying(bool bInPlaying)
 {
     bPlaying = bInPlaying;
+    bPlayPaused = false;
+}
+
+void PEngine::SetPlayPaused(bool bPaused)
+{
+    bPlayPaused = bPlaying && bPaused;
+}
+
+bool PEngine::IsPlayPaused() const
+{
+    return bPlayPaused;
 }
 
 PWindow& PEngine::GetWindow()
@@ -574,8 +585,11 @@ void PEngine::RunFrames()
         const float FrameSeconds = std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds);
         if (bPlaying)
         {
-            Application->UpdatePlay(*this, FrameSeconds);
-            AnimationSystem->Update(*Scene, *AssetManager, FrameSeconds);
+            if (!bPlayPaused)
+            {
+                Application->UpdatePlay(*this, FrameSeconds);
+            }
+            AnimationSystem->Update(*Scene, *AssetManager, bPlayPaused ? 0.0f : FrameSeconds);
         }
 
         // Before the windows of the engine: a dock space has to come before the windows in it.

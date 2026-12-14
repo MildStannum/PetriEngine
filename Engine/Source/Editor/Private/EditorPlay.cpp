@@ -1,6 +1,7 @@
 #include "EditorPlay.h"
 
 #include "Core/Platform/Input.h"
+#include "EditorCamera.h"
 #include "EditorHistory.h"
 #include "EditorSelection.h"
 #include "Launch/Engine.h"
@@ -17,7 +18,7 @@ PEditorPlay::PEditorPlay() = default;
 
 PEditorPlay::~PEditorPlay() = default;
 
-void PEditorPlay::DrawButton(const PEngine& Engine)
+void PEditorPlay::DrawButtons(const PEngine& Engine)
 {
     const bool bPlaying = Engine.IsPlaying();
     if (bPlaying)
@@ -26,12 +27,27 @@ void PEditorPlay::DrawButton(const PEngine& Engine)
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(215, 80, 55, 255));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(160, 45, 30, 255));
     }
-    bRequested |= ImGui::Button(bPlaying ? "Stop###Play" : "Play###Play");
+    if (ImGui::Button(bPlaying ? "Stop###Play" : "Play###Play"))
+    {
+        Request = PPlayRequest::Toggle;
+    }
     if (bPlaying)
     {
         ImGui::PopStyleColor(3);
     }
     ImGui::SetItemTooltip("%s", bPlaying ? "Esc" : "Alt+P");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!bPlaying);
+    if (ImGui::Button(Engine.IsPlayPaused() ? "Resume###Pause" : "Pause###Pause"))
+    {
+        Request = PPlayRequest::TogglePause;
+    }
+    ImGui::EndDisabled();
+}
+
+void PEditorPlay::SetRequest(PPlayRequest InRequest)
+{
+    Request = InRequest;
 }
 
 void PEditorPlay::HandleShortcuts(const PEngine& Engine)
@@ -43,20 +59,25 @@ void PEditorPlay::HandleShortcuts(const PEngine& Engine)
 
     // Not the keys of ImGui, which gets none while the project has the mouse.
     const PInput& Input = Engine.GetInput();
+    bool bToggle = false;
     if (Engine.IsPlaying())
     {
-        bRequested |= Input.WasKeyPressed(PKey::Escape);
+        bToggle = Input.WasKeyPressed(PKey::Escape);
     }
     else if (!Engine.IsMouseCaptured())
     {
-        bRequested |= Input.WasKeyPressed(PKey::P) && Input.IsKeyDown(PKey::Alt) && !Input.IsKeyDown(PKey::Control) &&
-                      !Input.IsKeyDown(PKey::Shift);
+        bToggle = Input.WasKeyPressed(PKey::P) && Input.IsKeyDown(PKey::Alt) && !Input.IsKeyDown(PKey::Control) &&
+                  !Input.IsKeyDown(PKey::Shift);
+    }
+    if (bToggle)
+    {
+        Request = PPlayRequest::Toggle;
     }
 }
 
-bool PEditorPlay::ConsumeRequest()
+PPlayRequest PEditorPlay::ConsumeRequest()
 {
-    return std::exchange(bRequested, false);
+    return std::exchange(Request, PPlayRequest::None);
 }
 
 void PEditorPlay::Start(PEngine& Engine, PEditorHistory& History)
@@ -75,7 +96,7 @@ void PEditorPlay::Stop(PEngine& Engine, PEditorSelection& Selection)
 {
     // A drag that goes on would change the scene that comes back.
     ImGui::ClearActiveID();
-    bRequested = false;
+    Request = PPlayRequest::None;
     Engine.SetMouseCaptured(false);
     Engine.SetPlaying(false);
 
@@ -84,6 +105,21 @@ void PEditorPlay::Stop(PEngine& Engine, PEditorSelection& Selection)
     Engine.RestoreScene(*SavedScene, SavedFile, bSavedModified);
     SavedScene.Reset();
     Selection.Set(Selection.Get(Engine.GetScene()));
+}
+
+void PEditorPlay::SetPaused(PEngine& Engine, PEditorCamera& Camera, bool bPaused)
+{
+    if (bPaused)
+    {
+        Engine.SetMouseCaptured(false);
+
+        // Without a camera of the project, the view is already the one of the editor.
+        if (!Engine.IsViewOverridden())
+        {
+            Camera.Reset(Engine);
+        }
+    }
+    Engine.SetPlayPaused(bPaused);
 }
 
 void PEditorPlay::EndFrame()

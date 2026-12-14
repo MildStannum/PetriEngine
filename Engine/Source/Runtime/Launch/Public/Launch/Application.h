@@ -51,8 +51,9 @@ public:
         return true;
     }
 
-    // Called before Update() in the frames in which PEngine::IsPlaying(), with the same DeltaSeconds. What moves with
-    // the time of the game belongs here. The editor undoes what it did to the scene, but not to the application.
+    // Called before Update() in the frames in which PEngine::IsPlaying() and not IsPlayPaused(), with the same
+    // DeltaSeconds. What moves with the time of the game belongs here. The editor undoes what it did to the scene, but
+    // not to the application.
     virtual void UpdatePlay(PEngine&, float /*DeltaSeconds*/)
     {
     }

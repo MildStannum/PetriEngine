@@ -219,7 +219,9 @@ void PAnimationSystem::UpdatePlayer(
         return;
     }
     const PAnimationAsset& Asset = Assets.GetAnimation(Handle);
-    if (Component.bPlaying)
+
+    // Advance() would take the end of a loop to its start.
+    if (Component.bPlaying && DeltaSeconds != 0.0f)
     {
         Component.Time = Advance(Component, Asset.Data.Duration, DeltaSeconds);
     }

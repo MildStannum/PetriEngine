@@ -14,6 +14,7 @@
 #include "OutputLogPanel.h"
 #include "RenderPassesPanel.h"
 #include "SceneFileMenu.h"
+#include "TimelinePanel.h"
 #include "ViewportPanel.h"
 
 #include <imgui.h>
@@ -35,11 +36,13 @@ struct PEditorState
     PViewportPanel Viewport;
     PContentBrowserPanel ContentBrowser;
     POutputLogPanel OutputLog;
+    PTimelinePanel Timeline;
     bool bShowOutliner = true;
     bool bShowDetails = true;
     bool bShowContentBrowser = true;
     bool bShowRenderPasses = true;
     bool bShowOutputLog = true;
+    bool bShowTimeline = true;
 };
 
 namespace
@@ -70,6 +73,7 @@ void BuildDefaultLayout(ImGuiID DockSpace)
     ImGui::DockBuilderDockWindow(PContentBrowserPanel::Title, Bottom);
     ImGui::DockBuilderDockWindow(PRenderPassesPanel::Title, Left);
     ImGui::DockBuilderDockWindow(POutputLogPanel::Title, Bottom);
+    ImGui::DockBuilderDockWindow(PTimelinePanel::Title, Bottom);
     ImGui::DockBuilderFinish(DockSpace);
 }
 
@@ -159,17 +163,7 @@ void PEditorApplication::UpdatePlay(PEngine& Engine, float DeltaSeconds)
 
 void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
 {
-    if (State->Play.ConsumeRequest())
-    {
-        if (Engine.IsPlaying())
-        {
-            StopPlay(Engine);
-        }
-        else
-        {
-            State->Play.Start(Engine, State->Actions.GetHistory());
-        }
-    }
+    HandlePlayRequest(Engine);
     if (!State->Viewport.IsDraggingGizmo())
     {
         State->Play.HandleShortcuts(Engine);
@@ -216,6 +210,12 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
         DockNextWindowWith(PContentBrowserPanel::Title);
         State->OutputLog.Draw(State->bShowOutputLog);
     }
+    State->Timeline.Update(Engine, State->Selection);
+    if (State->bShowTimeline)
+    {
+        DockNextWindowWith(PContentBrowserPanel::Title);
+        State->Timeline.Draw(Engine, State->Play, State->bShowTimeline);
+    }
 
     // One drag or one input is one edit. The widgets do not always tell when it ends, such as one that went away.
     if (!ImGui::IsAnyItemActive() && !State->Viewport.IsDraggingGizmo())
@@ -228,6 +228,28 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
 void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
     Project.BuildRenderGraph(Engine, Graph);
+}
+
+void PEditorApplication::HandlePlayRequest(PEngine& Engine)
+{
+    const PPlayRequest Request = State->Play.ConsumeRequest();
+    if (Request == PPlayRequest::None)
+    {
+        return;
+    }
+    if (!Engine.IsPlaying())
+    {
+        State->Play.Start(Engine, State->Actions.GetHistory());
+        Engine.SetPlayPaused(Request == PPlayRequest::Preview);
+    }
+    else if (Request == PPlayRequest::TogglePause)
+    {
+        PEditorPlay::SetPaused(Engine, State->Camera, !Engine.IsPlayPaused());
+    }
+    else
+    {
+        StopPlay(Engine);
+    }
 }
 
 void PEditorApplication::StopPlay(PEngine& Engine)
@@ -251,6 +273,7 @@ void PEditorApplication::DrawMenuBar(const PEngine& Engine)
         ImGui::MenuItem(PContentBrowserPanel::Title, nullptr, &State->bShowContentBrowser);
         ImGui::MenuItem(PRenderPassesPanel::Title, nullptr, &State->bShowRenderPasses);
         ImGui::MenuItem(POutputLogPanel::Title, nullptr, &State->bShowOutputLog);
+        ImGui::MenuItem(PTimelinePanel::Title, nullptr, &State->bShowTimeline);
         ImGui::Separator();
         bResetLayout = ImGui::MenuItem("Reset Layout");
         ImGui::EndMenu();
@@ -270,7 +293,7 @@ void PEditorApplication::DrawToolbar(const PEngine& Engine)
     ImGui::PopStyleVar();
     if (bVisible)
     {
-        State->Play.DrawButton(Engine);
+        State->Play.DrawButtons(Engine);
         ImGui::SameLine();
         PEngineWidget::DrawCaptureButton();
         DrawErrorButton();
@@ -311,6 +334,7 @@ void PEditorApplication::DrawDockSpace()
         State->bShowContentBrowser = true;
         State->bShowRenderPasses = true;
         State->bShowOutputLog = true;
+        State->bShowTimeline = true;
         bResetLayout = false;
     }
     ImGui::DockSpaceOverViewport(DockSpace);

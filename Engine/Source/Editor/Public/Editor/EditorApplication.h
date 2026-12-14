@@ -24,6 +24,7 @@ public:
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
+    void HandlePlayRequest(PEngine& Engine);
     void StopPlay(PEngine& Engine);
     void DrawMenuBar(const PEngine& Engine);
     void DrawToolbar(const PEngine& Engine);

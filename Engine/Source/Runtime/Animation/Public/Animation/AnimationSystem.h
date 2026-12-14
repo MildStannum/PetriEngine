@@ -30,8 +30,8 @@ struct PAnimationStats
 class PAnimationSystem
 {
 public:
-    // Advances the time of the components. Do not call it while a frame is recorded, because it loads the clips and
-    // the skeletons.
+    // Advances the time of the components, unless DeltaSeconds is 0. Do not call it while a frame is recorded, because
+    // it loads the clips and the skeletons.
     void Update(PScene& Scene, PAssetManager& Assets, float DeltaSeconds);
 
     // Forgets the entities that were found for the clips. Call it when the scene is replaced.

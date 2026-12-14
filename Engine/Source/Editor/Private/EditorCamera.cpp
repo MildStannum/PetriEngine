@@ -35,7 +35,7 @@ void PEditorCamera::Reset(PEngine& Engine)
 void PEditorCamera::Update(PEngine& Engine, float DeltaSeconds)
 {
     const PCameraComponent* ProjectCamera = FindProjectCamera(Engine);
-    if (Engine.IsPlaying() && ProjectCamera)
+    if (Engine.IsPlaying() && !Engine.IsPlayPaused() && ProjectCamera)
     {
         Engine.ClearViewOverride();
         return;

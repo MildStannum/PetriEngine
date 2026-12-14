@@ -68,7 +68,14 @@ public:
 
     // Whether PApplication::UpdatePlay() is called and animations play. True unless the editor stops the time.
     bool IsPlaying() const;
+
+    // Also ends the pause.
     void SetPlaying(bool bInPlaying);
+
+    // A pause of the play. PApplication::UpdatePlay() is not called and the time of animations stands still, but they
+    // follow changes of PAnimationComponent::Time. Does nothing unless IsPlaying().
+    void SetPlayPaused(bool bPaused);
+    bool IsPlayPaused() const;
 
     PWindow& GetWindow();
     PDevice& GetDevice();
@@ -192,6 +199,7 @@ private:
     PApplication* Application = nullptr;
     bool bExitRequested = false;
     bool bPlaying = true;
+    bool bPlayPaused = false;
 
     PUniquePtr<PWindow> Window;
     PUniquePtr<PDevice> Device;
