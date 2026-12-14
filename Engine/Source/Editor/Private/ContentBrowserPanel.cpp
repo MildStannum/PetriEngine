@@ -58,6 +58,29 @@ ImU32 GetTypeColor(PName Type)
     return ImGui::GetColorU32(ImGuiCol_Text);
 }
 
+bool HasExtension(const PPath& File, PStringView Extension)
+{
+    return PStringView(File.GetExtension()).EqualsIgnoreCase(Extension);
+}
+
+// What dragging and opening the item is about: the item itself, or the only model of a source file.
+const PContentItem& GetMainItem(const PContentItem& Item)
+{
+    const PContentItem* Model = nullptr;
+    for (const PContentItem& Asset : Item.Assets)
+    {
+        if (Asset.Type == PModelData::TypeName)
+        {
+            if (Model)
+            {
+                return Item;
+            }
+            Model = &Asset;
+        }
+    }
+    return Model ? *Model : Item;
+}
+
 // The item is the last one that was drawn.
 bool IsItemMenuRequested()
 {
@@ -136,15 +159,25 @@ void PContentBrowserPanel::AddFiles(PEngine& Engine, const PArray<PPath>& Files)
         Notices.Add(Created.GetError());
         return;
     }
+
+    // The other files come first, so that an import that is running does not find a .gltf file without its buffers.
+    PArray<PPath> SortedFiles;
+    PArray<PPath> GltfFiles;
     for (const PPath& File : Files)
     {
+        (HasExtension(File, ".gltf") ? GltfFiles : SortedFiles).Add(File);
+    }
+    SortedFiles.Append(GltfFiles);
+    for (const PPath& File : SortedFiles)
+    {
         const PString Name = File.GetFileName();
+        const bool bGltfBuffer = !GltfFiles.IsEmpty() && HasExtension(File, ".bin");
         const PPath Target = Directory / PPath(Name);
         if (PFileSystem::IsDirectory(File))
         {
             Notices.Add(PString::Format("{}: Folders cannot be added. Drop the files in it.", Name));
         }
-        else if (!Engine.GetAssetImportManager().CanImport(File))
+        else if (!bGltfBuffer && !Engine.GetAssetImportManager().CanImport(File))
         {
             Notices.Add(PString::Format("{}: Files of this type cannot be imported.", Name));
         }
@@ -276,7 +309,7 @@ void PContentBrowserPanel::DrawRows(
         {
             for (int32 Index = Clipper.DisplayStart; Index < Clipper.DisplayEnd; ++Index)
             {
-                Opened = DrawItem(Rows[Index]) ? Rows[Index].Item : Opened;
+                Opened = DrawItem(Rows[Index]) ? &GetMainItem(*Rows[Index].Item) : Opened;
             }
         }
         if (!bOpenMenu && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && ImGui::IsWindowHovered())
@@ -310,10 +343,14 @@ void PContentBrowserPanel::DrawRows(
 bool PContentBrowserPanel::DrawItem(const PRow& Row)
 {
     const PContentItem& Item = *Row.Item;
+    const PContentItem& MainItem = GetMainItem(Item);
     const bool bSource = !Item.Assets.IsEmpty();
-    ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
-                               ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAllColumns;
+    ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_NoTreePushOnOpen |
+                               ImGuiTreeNodeFlags_SpanAllColumns;
     Flags |= bSource ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_Leaf;
+
+    // A double click on a source file with one model places it instead.
+    Flags |= &MainItem == &Item ? ImGuiTreeNodeFlags_OpenOnDoubleClick : ImGuiTreeNodeFlags_None;
     Flags |= Item.VirtualPath == SelectedItem ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None;
 
     ImGui::TableNextRow();
@@ -363,9 +400,9 @@ bool PContentBrowserPanel::DrawItem(const PRow& Row)
         bOpenMenu = true;
     }
     const bool bOpened = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-    if (Item.Guid.IsValid())
+    if (MainItem.Guid.IsValid())
     {
-        PEditorWidget::DragAsset(Item.Type, Item.Guid, Item.Name);
+        PEditorWidget::DragAsset(MainItem.Type, MainItem.Guid, MainItem.Name);
     }
     if (!ImGui::GetDragDropPayload())
     {
