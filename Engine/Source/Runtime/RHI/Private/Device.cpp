@@ -81,15 +81,14 @@ PString ToString(D3D_SHADER_MODEL Model)
     return PString::Format("{}.{}", Model >> 4, Model & 0xF);
 }
 
-// Returns an empty string if the adapter is usable.
-PString GetRejectReason(IDXGIAdapter4* Adapter, const DXGI_ADAPTER_DESC3& Desc)
+// Returns an empty string if the adapter is usable. Device is the one that was made to find out.
+PString GetRejectReason(IDXGIAdapter4* Adapter, const DXGI_ADAPTER_DESC3& Desc, PComPtr<ID3D12Device>& Device)
 {
     if (Desc.Flags & DXGI_ADAPTER_FLAG3_SOFTWARE)
     {
         return "software adapter";
     }
 
-    PComPtr<ID3D12Device> Device;
     const HRESULT Result = D3D12CreateDevice(Adapter, MinFeatureLevel, IID_PPV_ARGS(Device.GetAddressOf()));
     if (FAILED(Result))
     {
@@ -399,17 +398,6 @@ PDevice::PDevice(const PDeviceDesc& Desc)
     PE_CHECK_HR(
         CreateDXGIFactory2(bDebugLayerEnabled ? DXGI_CREATE_FACTORY_DEBUG : 0, IID_PPV_ARGS(Factory.GetAddressOf())));
     SelectAdapter();
-
-    const HRESULT Result = D3D12CreateDevice(Adapter.Get(), MinFeatureLevel, IID_PPV_ARGS(Device.GetAddressOf()));
-    if (FAILED(Result))
-    {
-        PE_LOG(
-            LogRHI,
-            Fatal,
-            "Failed to create ID3D12Device10 (0x{:08X}). Windows 11 22H2 or later is required.",
-            static_cast<uint32>(Result));
-    }
-
     if (bDebugLayerEnabled)
     {
         RegisterDebugCallback();
@@ -998,9 +986,20 @@ void PDevice::SelectAdapter()
 
         DXGI_ADAPTER_DESC3 Desc = {};
         PE_CHECK_HR(Candidate->GetDesc3(&Desc));
-        const PString Reason = GetRejectReason(Candidate.Get(), Desc);
+        PComPtr<ID3D12Device> Created;
+        const PString Reason = GetRejectReason(Candidate.Get(), Desc, Created);
         if (Reason.IsEmpty())
         {
+            // Another D3D12CreateDevice() would take a second.
+            const HRESULT DeviceResult = Created->QueryInterface(IID_PPV_ARGS(Device.GetAddressOf()));
+            if (FAILED(DeviceResult))
+            {
+                PE_LOG(
+                    LogRHI,
+                    Fatal,
+                    "Failed to create ID3D12Device10 (0x{:08X}). Windows 11 22H2 or later is required.",
+                    static_cast<uint32>(DeviceResult));
+            }
             Adapter = std::move(Candidate);
             return;
         }

@@ -216,6 +216,8 @@ private:
     void EnableDebugLayer();
     void EnableGpuBasedValidation();
     void EnableDred();
+
+    // Creates the device too.
     void SelectAdapter();
     void RegisterDebugCallback();
     void UnregisterDebugCallback();
