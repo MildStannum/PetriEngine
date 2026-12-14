@@ -6,12 +6,14 @@
 #include "Asset/AssetRegistry.h"
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
+#include "Asset/SkeletonData.h"
 #include "Core/Containers/Array.h"
 #include "Core/Misc/Guid.h"
 #include "Core/Result.h"
 #include "Scene/AnimationComponent.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
+#include "Scene/SkeletonComponent.h"
 
 PEntityHandle PModelSpawner::Spawn(
     PScene& Scene,
@@ -77,6 +79,27 @@ PEntityHandle PModelSpawner::Spawn(
                 Info->VirtualPath,
                 Node.Name,
                 MeshPath);
+        }
+
+        if (Node.Skeleton.IsEmpty())
+        {
+            continue;
+        }
+        const PString SkeletonPath = PAssetRegistry::MakeVirtualPath(
+            Info->SourcePath, PSkeletonData::TypeName, Node.Skeleton);
+        if (const PAssetInfo* Skeleton = Registry.FindByPath(SkeletonPath))
+        {
+            Scene.AddComponent<PSkeletonComponent>(Entity, {Skeleton->Guid, {}});
+        }
+        else
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}: The node {} has no skeleton, because {} does not exist",
+                Info->VirtualPath,
+                Node.Name,
+                SkeletonPath);
         }
     }
 

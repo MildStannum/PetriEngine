@@ -19,12 +19,15 @@ struct PModelNode
 
     // The name of a mesh asset of the same source. Empty if the node has no mesh.
     PString Mesh;
+
+    // The name of the skeleton asset of the same source that moves the mesh. Empty if none does.
+    PString Skeleton;
 };
 
-// The node tree of a source file, such as the default scene of a glTF.
+// The node tree of a source file, such as the default scene of a glTF. Bones are not in it, but in the skeletons.
 struct PModelData
 {
-    static constexpr uint32 FormatVersion = 2;
+    static constexpr uint32 FormatVersion = 3;
     static constexpr const char* CacheExtension = ".pmodel";
     inline static const PName TypeName = "Model";
 

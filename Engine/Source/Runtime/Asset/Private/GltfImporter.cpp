@@ -12,6 +12,7 @@
 #include "Asset/AssetLog.h"
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
+#include "Asset/SkeletonData.h"
 #include "Asset/TextureData.h"
 #include "Asset/TextureImporter.h"
 #include "Core/Containers/Map.h"
@@ -198,12 +199,282 @@ PString GetMaterialName(const fastgltf::Asset& Asset, size_t Index)
     return Name.empty() ? PString::Format("Material_{}", Index) : PString(ToView(Name));
 }
 
+fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
+{
+    if (const fastgltf::TRS* Transform = std::get_if<fastgltf::TRS>(&Node.transform))
+    {
+        return *Transform;
+    }
+
+    // fastgltf ignores that a matrix can mirror, so the mirror is taken out first and goes to the scale.
+    fastgltf::math::nmat4x4 Matrix = std::get<fastgltf::math::nmat4x4>(Node.transform);
+    const float Sign = fastgltf::math::determinant(Matrix) < 0.0f ? -1.0f : 1.0f;
+    Matrix.col(0) *= Sign;
+    fastgltf::TRS Transform;
+    fastgltf::math::decomposeTransformMatrix(Matrix, Transform.scale, Transform.rotation, Transform.translation);
+
+    // fastgltf finds the wrong axis for some turns of 180 degrees. It leaves the rotation out if a scale is zero.
+    if (Transform.scale.x() > 0.0f && Transform.scale.y() > 0.0f && Transform.scale.z() > 0.0f)
+    {
+        PMatrix Axes;
+        for (int32 Row = 0; Row < 3; ++Row)
+        {
+            for (int32 Column = 0; Column < 3; ++Column)
+            {
+                Axes.M[Row][Column] = Matrix.col(Row)[Column] / Transform.scale[Row];
+            }
+        }
+        const PQuaternion Rotation = Axes.GetRotation();
+        Transform.rotation = fastgltf::math::fquat(Rotation.X, Rotation.Y, Rotation.Z, Rotation.W);
+    }
+    Transform.scale.x() *= Sign;
+    return Transform;
+}
+
+PVector3 ToEngineTranslation(float X, float Y, float Z)
+{
+    return ToEngineAxes(X, Y, Z) * CentimetersPerMeter;
+}
+
+PQuaternion ToEngineRotation(float X, float Y, float Z, float W)
+{
+    // The axis changes like a direction. The angle changes its sign, because the mirror turns rotations around.
+    const PVector3 Axis = -ToEngineAxes(X, Y, Z);
+    return {Axis.X, Axis.Y, Axis.Z, W};
+}
+
+PVector3 ToEngineScale(float X, float Y, float Z)
+{
+    return {Z, X, Y};
+}
+
+PTransform ToEngineTransform(const fastgltf::TRS& Source)
+{
+    const auto& Translation = Source.translation;
+    const auto& Rotation = Source.rotation;
+    const auto& Scale = Source.scale;
+    PTransform Transform;
+    Transform.Translation = ToEngineTranslation(Translation.x(), Translation.y(), Translation.z());
+    Transform.Rotation = ToEngineRotation(Rotation.x(), Rotation.y(), Rotation.z(), Rotation.w()).GetNormalized();
+    Transform.Scale = ToEngineScale(Scale.x(), Scale.y(), Scale.z());
+    return Transform;
+}
+
+// Each name appears once.
+template <typename T>
+PArray<PString> MakeNames(const T& Items, const char* DefaultName)
+{
+    PArray<PString> Names;
+    PMap<PString, int32> Used;
+    for (size_t Index = 0; Index < Items.size(); ++Index)
+    {
+        const auto& SourceName = Items[Index].name;
+        PString Name = SourceName.empty() ? PString::Format("{}_{}", DefaultName, Index) : PString(ToView(SourceName));
+        while (Used.Contains(Name))
+        {
+            Name += PString::Format("_{}", Index);
+        }
+        Used.Add(Name, static_cast<int32>(Index));
+        Names.Add(std::move(Name));
+    }
+    return Names;
+}
+
+struct PSceneNode
+{
+    // Index of the node in the glTF.
+    size_t Source = 0;
+
+    // Index into PSceneTree::Nodes, smaller than the index of this node. -1 for a root.
+    int32 Parent = -1;
+    PString Name;
+};
+
+// The nodes of the default scene, or of the first scene if there is no default.
+struct PSceneTree
+{
+    PArray<PSceneNode> Nodes;
+
+    // For each node of the glTF, the index into Nodes or IndexNone.
+    PArray<int32> Indices;
+
+    int32 Find(size_t Source) const
+    {
+        return Source < static_cast<size_t>(Indices.Num()) ? Indices[static_cast<int32>(Source)] : IndexNone;
+    }
+};
+
+PResult<PSceneTree> MakeSceneTree(const fastgltf::Asset& Asset)
+{
+    PSceneTree Tree;
+    AppendCopies<int32>(Tree.Indices, static_cast<int32>(Asset.nodes.size()), IndexNone);
+    if (Asset.scenes.empty())
+    {
+        return Tree;
+    }
+    const size_t SceneIndex = Asset.defaultScene.value_or(0);
+    if (SceneIndex >= Asset.scenes.size())
+    {
+        return PError{PString::Format("The default scene {} is out of {} scenes", SceneIndex, Asset.scenes.size())};
+    }
+
+    const auto AddNodes = [&Asset, &Tree](const auto& Indices, int32 Parent)
+    {
+        for (const size_t Index : Indices)
+        {
+            const fastgltf::Node& Source = Asset.nodes[Index];
+            const PString Name = Source.name.empty() ? PString::Format("Node_{}", Index) : PString(ToView(Source.name));
+            Tree.Indices[static_cast<int32>(Index)] = Tree.Nodes.Num();
+            Tree.Nodes.Add({Index, Parent, Name});
+        }
+    };
+
+    AddNodes(Asset.scenes[SceneIndex].nodeIndices, -1);
+    for (int32 Index = 0; Index < Tree.Nodes.Num(); ++Index)
+    {
+        // Also ends loops.
+        if (static_cast<size_t>(Tree.Nodes.Num()) > Asset.nodes.size())
+        {
+            return PError{"A node has more than one parent"};
+        }
+        const size_t Source = Tree.Nodes[Index].Source;
+        const auto& Children = Asset.nodes[Source].children;
+        for (const size_t Child : Children)
+        {
+            if (Child >= Asset.nodes.size())
+            {
+                return PError{PString::Format("Node {}: The child {} does not exist", Source, Child)};
+            }
+        }
+        AddNodes(Children, Index);
+    }
+    return Tree;
+}
+
+// Numbers the picked nodes and the nodes above them in the order of the tree. Gives the others IndexNone.
+PArray<int32> NumberWithAncestors(const PSceneTree& Tree, const PArray<int32>& Picked)
+{
+    PArray<int32> Numbers;
+    AppendCopies<int32>(Numbers, Tree.Nodes.Num(), IndexNone);
+    for (const int32 First : Picked)
+    {
+        for (int32 Node = First; Node >= 0 && Numbers[Node] == IndexNone; Node = Tree.Nodes[Node].Parent)
+        {
+            Numbers[Node] = 0;
+        }
+    }
+    int32 Count = 0;
+    for (int32& Number : Numbers)
+    {
+        if (Number != IndexNone)
+        {
+            Number = Count++;
+        }
+    }
+    return Numbers;
+}
+
+// The same turn and scale as for the vertices, on both sides. Also from column vectors to row vectors.
+PMatrix ToEngineMatrix(const fastgltf::math::fmat4x4& Source)
+{
+    const auto GetDirection = [&Source](size_t Column)
+    {
+        return ToEngineAxes(Source.col(Column)[0], Source.col(Column)[1], Source.col(Column)[2]);
+    };
+    const PVector3 Rows[] = {GetDirection(2), -GetDirection(0), GetDirection(1), GetDirection(3) * CentimetersPerMeter};
+    PMatrix Matrix;
+    for (int32 Row = 0; Row < 4; ++Row)
+    {
+        Matrix.M[Row][0] = Rows[Row].X;
+        Matrix.M[Row][1] = Rows[Row].Y;
+        Matrix.M[Row][2] = Rows[Row].Z;
+    }
+    return Matrix;
+}
+
+struct PGltfSkin
+{
+    // The name of the asset.
+    PString Name;
+
+    // Has no bones if the skin cannot be used.
+    PSkeletonData Skeleton;
+
+    // The bone of each joint.
+    PArray<uint16> JointBones;
+    PArray<PMatrix> ReferenceSkinMatrices;
+};
+
+// The skins that cannot be used have no bones.
+PGltfSkin
+MakeSkin(const fastgltf::Asset& Asset, const fastgltf::Skin& Source, const PSceneTree& Tree, const PString& LogName)
+{
+    PGltfSkin Skin;
+    PArray<int32> Joints;
+    for (const size_t Joint : Source.joints)
+    {
+        const int32 Node = Tree.Find(Joint);
+        if (Node == IndexNone)
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped, because the joint {} is not in the scene", LogName, Joint);
+            return Skin;
+        }
+        Joints.Add(Node);
+    }
+
+    PArray<PMatrix> InverseBinds;
+    if (Source.inverseBindMatrices.has_value())
+    {
+        const fastgltf::Accessor& Accessor = Asset.accessors[*Source.inverseBindMatrices];
+        if (Accessor.type != fastgltf::AccessorType::Mat4 || Accessor.count < Source.joints.size())
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped, because it has no matrix for each joint", LogName);
+            return Skin;
+        }
+        AppendValues<fastgltf::math::fmat4x4>(Asset, Accessor, InverseBinds, ToEngineMatrix);
+    }
+
+    const PArray<int32> Numbers = NumberWithAncestors(Tree, Joints);
+    for (int32 Index = 0; Index < Tree.Nodes.Num(); ++Index)
+    {
+        if (Numbers[Index] != IndexNone)
+        {
+            const PSceneNode& Node = Tree.Nodes[Index];
+            PSkeletonBone Bone;
+            Bone.Name = Node.Name;
+            Bone.Parent = Node.Parent >= 0 ? Numbers[Node.Parent] : -1;
+            Bone.Reference = ToEngineTransform(GetLocalTransform(Asset.nodes[Node.Source]));
+            Skin.Skeleton.Bones.Add(std::move(Bone));
+        }
+    }
+    for (int32 Joint = 0; Joint < Joints.Num(); ++Joint)
+    {
+        const int32 Bone = Numbers[Joints[Joint]];
+        Skin.JointBones.Add(static_cast<uint16>(Bone));
+        if (!InverseBinds.IsEmpty())
+        {
+            Skin.Skeleton.Bones[Bone].InverseBind = InverseBinds[Joint];
+        }
+    }
+
+    PArray<PTransform> Locals;
+    Skin.Skeleton.GetReferencePose(Locals);
+    Skin.Skeleton.MakeSkinMatrices(Locals, Skin.ReferenceSkinMatrices);
+    return Skin;
+}
+
 class PMeshBuilder
 {
 public:
-    PMeshBuilder(const fastgltf::Asset& InAsset, const fastgltf::Mesh& InSource, const PString& InLogName)
+    // InSkin is nullptr for a mesh without one.
+    PMeshBuilder(
+        const fastgltf::Asset& InAsset,
+        const fastgltf::Mesh& InSource,
+        const PGltfSkin* InSkin,
+        const PString& InLogName)
         : Asset(InAsset),
           Source(InSource),
+          Skin(InSkin),
           LogName(InLogName)
     {
     }
@@ -239,6 +510,10 @@ public:
         {
             PE_LOG(LogAsset, Warning, "{}: Computed smooth normals, because the source has none", LogName);
         }
+        if (bHasMoreBones)
+        {
+            PE_LOG(LogAsset, Warning, "{}: Uses only the first four bones of each vertex", LogName);
+        }
         ComputeBounds();
         return std::move(Mesh);
     }
@@ -272,6 +547,14 @@ private:
             return Added;
         }
         AddVertices(Primitive, Positions);
+        if (Skin)
+        {
+            const PResult<void> SkinAdded = AddSkinVertices(Primitive);
+            if (!SkinAdded.IsOk())
+            {
+                return SkinAdded;
+            }
+        }
         if (!FindAttribute(Asset, Primitive, "NORMAL"))
         {
             ComputeNormals(FirstVertex, FirstIndex);
@@ -434,6 +717,61 @@ private:
         }
     }
 
+    // fastgltf::validate() refuses a mesh with a skin that has no joints or weights.
+    PResult<void> AddSkinVertices(const fastgltf::Primitive& Primitive)
+    {
+        using namespace fastgltf::math;
+
+        const int32 FirstVertex = Mesh.SkinVertices.Num();
+        AppendValues<u16vec4>(
+            Asset,
+            *FindAttribute(Asset, Primitive, "JOINTS_0"),
+            Mesh.SkinVertices,
+            [](const u16vec4& Value)
+            {
+                return PMeshSkinVertex{{Value.x(), Value.y(), Value.z(), Value.w()}, {}};
+            });
+        PArray<PVector4> Weights;
+        AppendValues<fvec4>(
+            Asset,
+            *FindAttribute(Asset, Primitive, "WEIGHTS_0"),
+            Weights,
+            [](const fvec4& Value)
+            {
+                return PVector4{Value.x(), Value.y(), Value.z(), Value.w()};
+            });
+        bHasMoreBones |= FindAttribute(Asset, Primitive, "JOINTS_1") != nullptr;
+
+        for (int32 Index = 0; Index < Weights.Num(); ++Index)
+        {
+            PMeshSkinVertex& Vertex = Mesh.SkinVertices[FirstVertex + Index];
+            const PVector4& Weight4 = Weights[Index];
+            const float Values[] = {Weight4.X, Weight4.Y, Weight4.Z, Weight4.W};
+            float Sum = 0.0f;
+            for (const float Value : Values)
+            {
+                Sum += std::max(Value, 0.0f);
+            }
+            for (int32 Slot = 0; Slot < 4; ++Slot)
+            {
+                // The joint of a weight of zero can be anything.
+                const bool bUsed = Values[Slot] > 0.0f;
+                const int32 Joint = bUsed ? Vertex.Bones[Slot] : 0;
+                if (Joint >= Skin->JointBones.Num())
+                {
+                    return PError{PString::Format("The joint {} is out of {}", Joint, Skin->JointBones.Num())};
+                }
+                Vertex.Bones[Slot] = Skin->JointBones[Joint];
+                Vertex.Weights[Slot] = bUsed ? Values[Slot] / Sum : 0.0f;
+            }
+            if (Sum <= 0.0f)
+            {
+                Vertex.Weights[0] = 1.0f;
+            }
+        }
+        return {};
+    }
+
     // For the vertices and triangles from these to the end.
     void ComputeNormals(int32 FirstVertex, int32 FirstIndex)
     {
@@ -468,10 +806,11 @@ private:
         {
             return;
         }
-        Mesh.BoundsMin = Mesh.Positions[0];
-        Mesh.BoundsMax = Mesh.Positions[0];
-        for (const PVector3& Position : Mesh.Positions)
+        Mesh.BoundsMin = GetReferencePosition(0);
+        Mesh.BoundsMax = Mesh.BoundsMin;
+        for (int32 Vertex = 0; Vertex < Mesh.Positions.Num(); ++Vertex)
         {
+            const PVector3 Position = GetReferencePosition(Vertex);
             Mesh.BoundsMin.X = std::min(Mesh.BoundsMin.X, Position.X);
             Mesh.BoundsMin.Y = std::min(Mesh.BoundsMin.Y, Position.Y);
             Mesh.BoundsMin.Z = std::min(Mesh.BoundsMin.Z, Position.Z);
@@ -479,6 +818,23 @@ private:
             Mesh.BoundsMax.Y = std::max(Mesh.BoundsMax.Y, Position.Y);
             Mesh.BoundsMax.Z = std::max(Mesh.BoundsMax.Z, Position.Z);
         }
+    }
+
+    PVector3 GetReferencePosition(int32 Vertex) const
+    {
+        const PVector3& Position = Mesh.Positions[Vertex];
+        if (!Skin)
+        {
+            return Position;
+        }
+        const PMeshSkinVertex& SkinVertex = Mesh.SkinVertices[Vertex];
+        PVector3 Sum;
+        for (int32 Slot = 0; Slot < 4; ++Slot)
+        {
+            const PMatrix& Matrix = Skin->ReferenceSkinMatrices[SkinVertex.Bones[Slot]];
+            Sum += Matrix.TransformPosition(Position) * SkinVertex.Weights[Slot];
+        }
+        return Sum;
     }
 
     PString GetSlotName(const fastgltf::Primitive& Primitive) const
@@ -492,33 +848,15 @@ private:
 
     const fastgltf::Asset& Asset;
     const fastgltf::Mesh& Source;
+    const PGltfSkin* Skin = nullptr;
     const PString& LogName;
     PMeshData Mesh;
     bool bHasTangents = false;
     bool bHasTexCoords = false;
     bool bHasColors = false;
     bool bComputedNormals = false;
+    bool bHasMoreBones = false;
 };
-
-// Each name appears once.
-template <typename T>
-PArray<PString> MakeNames(const T& Items, const char* DefaultName)
-{
-    PArray<PString> Names;
-    PMap<PString, int32> Used;
-    for (size_t Index = 0; Index < Items.size(); ++Index)
-    {
-        const auto& SourceName = Items[Index].name;
-        PString Name = SourceName.empty() ? PString::Format("{}_{}", DefaultName, Index) : PString(ToView(SourceName));
-        while (Used.Contains(Name))
-        {
-            Name += PString::Format("_{}", Index);
-        }
-        Used.Add(Name, static_cast<int32>(Index));
-        Names.Add(std::move(Name));
-    }
-    return Names;
-}
 
 // IndexNone if there is no texture. An image that needs an extension only counts if the texture has no other.
 template <typename InfoType>
@@ -997,127 +1335,166 @@ void AddMaterials(
     }
 }
 
-fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
+// Adds the assets to Result. Returns one for each skin.
+PArray<PGltfSkin>
+AddSkeletons(const fastgltf::Asset& Asset, const PSceneTree& Tree, const PPath& SourceFile, PImportResult& Result)
 {
-    if (const fastgltf::TRS* Transform = std::get_if<fastgltf::TRS>(&Node.transform))
+    const PArray<PString> Names = MakeNames(Asset.skins, "Skeleton");
+    PArray<PGltfSkin> Skins;
+    for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
-        return *Transform;
-    }
-
-    // fastgltf ignores that a matrix can mirror, so the mirror is taken out first and goes to the scale.
-    fastgltf::math::nmat4x4 Matrix = std::get<fastgltf::math::nmat4x4>(Node.transform);
-    const float Sign = fastgltf::math::determinant(Matrix) < 0.0f ? -1.0f : 1.0f;
-    Matrix.col(0) *= Sign;
-    fastgltf::TRS Transform;
-    fastgltf::math::decomposeTransformMatrix(Matrix, Transform.scale, Transform.rotation, Transform.translation);
-
-    // fastgltf finds the wrong axis for some turns of 180 degrees. It leaves the rotation out if a scale is zero.
-    if (Transform.scale.x() > 0.0f && Transform.scale.y() > 0.0f && Transform.scale.z() > 0.0f)
-    {
-        PMatrix Axes;
-        for (int32 Row = 0; Row < 3; ++Row)
+        const PString LogName = PString::Format("{}, skin {}", SourceFile, Names[Index]);
+        PGltfSkin Skin = MakeSkin(Asset, Asset.skins[static_cast<size_t>(Index)], Tree, LogName);
+        Skin.Name = Names[Index];
+        if (!Skin.Skeleton.Bones.IsEmpty())
         {
-            for (int32 Column = 0; Column < 3; ++Column)
+            PImportedAsset Imported;
+            Imported.Type = PSkeletonData::TypeName;
+            Imported.Name = Skin.Name;
+            Imported.CacheExtension = PSkeletonData::CacheExtension;
+            Imported.Bytes = Skin.Skeleton.Serialize();
+            Result.Assets.Add(std::move(Imported));
+        }
+        Skins.Add(std::move(Skin));
+    }
+    return Skins;
+}
+
+// The skin of each mesh, or IndexNone. It is the one of the first node that has the mesh and a skin.
+PArray<int32> FindMeshSkins(
+    const fastgltf::Asset& Asset,
+    const PSceneTree& Tree,
+    const PArray<PGltfSkin>& Skins,
+    const PArray<PString>& MeshNames,
+    const PPath& SourceFile)
+{
+    PArray<int32> MeshSkins;
+    AppendCopies<int32>(MeshSkins, MeshNames.Num(), IndexNone);
+    for (const PSceneNode& Node : Tree.Nodes)
+    {
+        const fastgltf::Node& Source = Asset.nodes[Node.Source];
+        if (!Source.meshIndex.has_value() || !Source.skinIndex.has_value())
+        {
+            continue;
+        }
+        const int32 Skin = static_cast<int32>(*Source.skinIndex);
+        if (Skins[Skin].Skeleton.Bones.IsEmpty())
+        {
+            continue;
+        }
+        const int32 Mesh = static_cast<int32>(*Source.meshIndex);
+        if (MeshSkins[Mesh] == IndexNone)
+        {
+            MeshSkins[Mesh] = Skin;
+        }
+        else if (MeshSkins[Mesh] != Skin)
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}, node {}: Uses the skeleton {}, because an earlier node has the mesh {} with it",
+                SourceFile,
+                Node.Name,
+                Skins[MeshSkins[Mesh]].Name,
+                MeshNames[Mesh]);
+        }
+    }
+    return MeshSkins;
+}
+
+// The nodes that are not bones.
+PModelData MakeModel(
+    const fastgltf::Asset& Asset,
+    const PSceneTree& Tree,
+    const PArray<PGltfSkin>& Skins,
+    const PArray<int32>& MeshSkins,
+    const PArray<PString>& MeshNames,
+    const PPath& SourceFile)
+{
+    PArray<int32> Joints;
+    for (size_t Index = 0; Index < Asset.skins.size(); ++Index)
+    {
+        if (!Skins[static_cast<int32>(Index)].Skeleton.Bones.IsEmpty())
+        {
+            for (const size_t Joint : Asset.skins[Index].joints)
             {
-                Axes.M[Row][Column] = Matrix.col(Row)[Column] / Transform.scale[Row];
+                Joints.Add(Tree.Find(Joint));
             }
         }
-        const PQuaternion Rotation = Axes.GetRotation();
-        Transform.rotation = fastgltf::math::fquat(Rotation.X, Rotation.Y, Rotation.Z, Rotation.W);
     }
-    Transform.scale.x() *= Sign;
-    return Transform;
-}
-
-PVector3 ToEngineTranslation(float X, float Y, float Z)
-{
-    return ToEngineAxes(X, Y, Z) * CentimetersPerMeter;
-}
-
-PQuaternion ToEngineRotation(float X, float Y, float Z, float W)
-{
-    // The axis changes like a direction. The angle changes its sign, because the mirror turns rotations around.
-    const PVector3 Axis = -ToEngineAxes(X, Y, Z);
-    return {Axis.X, Axis.Y, Axis.Z, W};
-}
-
-PVector3 ToEngineScale(float X, float Y, float Z)
-{
-    return {Z, X, Y};
-}
-
-PTransform ToEngineTransform(const fastgltf::TRS& Source)
-{
-    const auto& Translation = Source.translation;
-    const auto& Rotation = Source.rotation;
-    const auto& Scale = Source.scale;
-    PTransform Transform;
-    Transform.Translation = ToEngineTranslation(Translation.x(), Translation.y(), Translation.z());
-    Transform.Rotation = ToEngineRotation(Rotation.x(), Rotation.y(), Rotation.z(), Rotation.w()).GetNormalized();
-    Transform.Scale = ToEngineScale(Scale.x(), Scale.y(), Scale.z());
-    return Transform;
-}
-
-// The nodes of the default scene, or of the first scene if there is no default. The asset must have a scene.
-// OutSources gets the node of the glTF for each node of the model.
-PResult<PModelData>
-MakeModel(const fastgltf::Asset& Asset, const PArray<PString>& MeshNames, PArray<size_t>& OutSources)
-{
-    const size_t SceneIndex = Asset.defaultScene.value_or(0);
-    if (SceneIndex >= Asset.scenes.size())
-    {
-        return PError{PString::Format("The default scene {} is out of {} scenes", SceneIndex, Asset.scenes.size())};
-    }
+    const PArray<int32> Bones = NumberWithAncestors(Tree, Joints);
 
     PModelData Model;
-    const auto AddNodes = [&Asset, &MeshNames, &Model, &OutSources](const auto& Indices, int32 Parent)
+    int32 LooseCount = 0;
+    const PString* FirstLoose = nullptr;
+    PArray<int32> NewIndices;
+    AppendCopies<int32>(NewIndices, Tree.Nodes.Num(), IndexNone);
+    for (int32 Index = 0; Index < Tree.Nodes.Num(); ++Index)
     {
-        for (const size_t Index : Indices)
+        const PSceneNode& SceneNode = Tree.Nodes[Index];
+        const fastgltf::Node& Source = Asset.nodes[SceneNode.Source];
+        const int32 Mesh = Source.meshIndex.has_value() ? static_cast<int32>(*Source.meshIndex) : IndexNone;
+        if (Bones[Index] != IndexNone)
         {
-            const fastgltf::Node& Source = Asset.nodes[Index];
-            PModelNode Node;
-            Node.Name = Source.name.empty() ? PString::Format("Node_{}", Index) : PString(ToView(Source.name));
-            Node.Parent = Parent;
-            Node.Transform = ToEngineTransform(GetLocalTransform(Source));
-            if (Source.meshIndex.has_value())
+            if (Mesh != IndexNone)
             {
-                Node.Mesh = MeshNames[static_cast<int32>(*Source.meshIndex)];
+                PE_LOG(
+                    LogAsset,
+                    Warning,
+                    "{}, node {}: Skipped the mesh {}, because the node is a bone",
+                    SourceFile,
+                    SceneNode.Name,
+                    MeshNames[Mesh]);
             }
-            Model.Nodes.Add(std::move(Node));
-            OutSources.Add(Index);
+            continue;
         }
-    };
 
-    AddNodes(Asset.scenes[SceneIndex].nodeIndices, -1);
-    for (int32 Index = 0; Index < OutSources.Num(); ++Index)
-    {
-        // Also ends loops.
-        if (static_cast<size_t>(OutSources.Num()) > Asset.nodes.size())
+        PModelNode Node;
+        Node.Name = SceneNode.Name;
+        Node.Mesh = Mesh != IndexNone ? MeshNames[Mesh] : PString();
+        if (Mesh != IndexNone && Source.skinIndex.has_value() && MeshSkins[Mesh] != IndexNone)
         {
-            return PError{"A node has more than one parent"};
+            // Only the bones move it. The glTF ignores the transform of the node.
+            Node.Skeleton = Skins[MeshSkins[Mesh]].Name;
         }
-        const auto& Children = Asset.nodes[OutSources[Index]].children;
-        for (const size_t Child : Children)
+        else
         {
-            if (Child >= Asset.nodes.size())
+            Node.Transform = ToEngineTransform(GetLocalTransform(Source));
+            int32 Parent = SceneNode.Parent;
+            if (Parent >= 0 && Bones[Parent] != IndexNone)
             {
-                return PError{PString::Format("Node {}: The child {} does not exist", OutSources[Index], Child)};
+                ++LooseCount;
+                FirstLoose = FirstLoose ? FirstLoose : &SceneNode.Name;
             }
+            while (Parent >= 0 && NewIndices[Parent] == IndexNone)
+            {
+                Parent = Tree.Nodes[Parent].Parent;
+            }
+            Node.Parent = Parent >= 0 ? NewIndices[Parent] : -1;
         }
-        AddNodes(Children, Index);
+        NewIndices[Index] = Model.Nodes.Num();
+        Model.Nodes.Add(std::move(Node));
+    }
+    if (FirstLoose)
+    {
+        PE_LOG(
+            LogAsset,
+            Warning,
+            "{}: {} nodes below bones do not follow them. The first one is {}",
+            SourceFile,
+            LooseCount,
+            *FirstLoose);
     }
     return Model;
 }
 
-// Makes the clip of one animation, which can move the nodes of the model.
+// Makes the clip of one animation, which can move the nodes of the scene.
 class PAnimationBuilder
 {
 public:
-    PAnimationBuilder(
-        const fastgltf::Asset& InAsset, const PModelData& InModel, const PArray<size_t>& InSources, PString InLogName)
+    PAnimationBuilder(const fastgltf::Asset& InAsset, const PSceneTree& InTree, PString InLogName)
         : Asset(InAsset),
-          Model(InModel),
-          Sources(InSources),
+          Tree(InTree),
           LogName(std::move(InLogName))
     {
     }
@@ -1134,7 +1511,7 @@ public:
             {
                 continue;
             }
-            Track.Node = Channel.nodeIndex.has_value() ? Sources.IndexOf(*Channel.nodeIndex) : IndexNone;
+            Track.Node = Channel.nodeIndex.has_value() ? Tree.Find(*Channel.nodeIndex) : IndexNone;
             if (Track.Node == IndexNone)
             {
                 ++LostCount;
@@ -1320,30 +1697,26 @@ private:
         std::memcpy(Track.Values.GetData(), Values.GetData(), static_cast<size_t>(Values.Num()) * sizeof(T));
     }
 
-    // Takes the nodes of the tracks and their ancestors from the model, and makes the tracks refer to them.
+    // Takes the nodes of the tracks and their ancestors from the tree, and makes the tracks refer to them.
     void AddNodes()
     {
-        PArray<int32> NewIndices;
-        AppendCopies<int32>(NewIndices, Model.Nodes.Num(), IndexNone);
+        PArray<int32> Moved;
         for (const PAnimationTrack& Track : Clip.Tracks)
         {
-            for (int32 Node = Track.Node; Node >= 0; Node = Model.Nodes[Node].Parent)
-            {
-                NewIndices[Node] = 0;
-            }
+            Moved.Add(Track.Node);
         }
-        for (int32 Index = 0; Index < Model.Nodes.Num(); ++Index)
+        const PArray<int32> Numbers = NumberWithAncestors(Tree, Moved);
+        for (int32 Index = 0; Index < Tree.Nodes.Num(); ++Index)
         {
-            if (NewIndices[Index] != IndexNone)
+            if (Numbers[Index] != IndexNone)
             {
-                const PModelNode& Node = Model.Nodes[Index];
-                NewIndices[Index] = Clip.Nodes.Num();
-                Clip.Nodes.Add({Node.Name, Node.Parent >= 0 ? NewIndices[Node.Parent] : -1});
+                const PSceneNode& Node = Tree.Nodes[Index];
+                Clip.Nodes.Add({Node.Name, Node.Parent >= 0 ? Numbers[Node.Parent] : -1});
             }
         }
         for (PAnimationTrack& Track : Clip.Tracks)
         {
-            Track.Node = NewIndices[Track.Node];
+            Track.Node = Numbers[Track.Node];
         }
     }
 
@@ -1366,13 +1739,10 @@ private:
     }
 
     const fastgltf::Asset& Asset;
-    const PModelData& Model;
-
-    // The node of the glTF for each node of the model.
-    const PArray<size_t>& Sources;
+    const PSceneTree& Tree;
     PString LogName;
 
-    // The tracks refer to the nodes of the model until AddNodes().
+    // The tracks refer to the nodes of the tree until AddNodes().
     PAnimationData Clip;
 };
 
@@ -1381,7 +1751,7 @@ PResult<int32> AddAnimations(
     const fastgltf::Asset& Asset,
     const std::vector<fastgltf::Animation>& Animations,
     const PPath& SourceFile,
-    const PArray<size_t>& Sources,
+    const PSceneTree& Tree,
     PModelData& Model,
     PImportResult& Result)
 {
@@ -1389,7 +1759,7 @@ PResult<int32> AddAnimations(
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const PString LogName = PString::Format("{}, animation {}", SourceFile, Names[Index]);
-        PAnimationBuilder Builder(Asset, Model, Sources, LogName);
+        PAnimationBuilder Builder(Asset, Tree, LogName);
         const PResult<PAnimationData> Clip = Builder.Build(Animations[static_cast<size_t>(Index)]);
         if (!Clip.IsOk())
         {
@@ -1440,8 +1810,9 @@ PName PGltfImporter::GetName() const
 
 int32 PGltfImporter::GetVersion() const
 {
-    constexpr uint32 Formats = (PAnimationData::FormatVersion << 16) | (PModelData::FormatVersion << 8) |
-                               PMeshData::FormatVersion;
+    // Six bits for each format.
+    constexpr uint32 Formats = (PSkeletonData::FormatVersion << 18) | (PAnimationData::FormatVersion << 12) |
+                               (PModelData::FormatVersion << 6) | PMeshData::FormatVersion;
     return (Version << 24) | static_cast<int32>(Formats);
 }
 
@@ -1492,7 +1863,8 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Getter.get(),
         std::filesystem::path(),
         fastgltf::Options::None,
-        fastgltf::Category::Scenes | fastgltf::Category::Meshes | fastgltf::Category::Animations);
+        fastgltf::Category::Scenes | fastgltf::Category::Meshes | fastgltf::Category::Skins |
+            fastgltf::Category::Animations);
     const fastgltf::Error LoadError = Loaded.error();
     if (LoadError == fastgltf::Error::MissingExtensions || LoadError == fastgltf::Error::UnknownRequiredExtension)
     {
@@ -1524,11 +1896,20 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
 
     PImportResult Result;
     Result.Dependencies = std::move(Buffers.Files);
+    const PResult<PSceneTree> MadeTree = MakeSceneTree(Asset);
+    if (!MadeTree.IsOk())
+    {
+        return PError{MadeTree.GetError()};
+    }
+    const PSceneTree& Tree = MadeTree.GetValue();
     const PArray<PString> Names = MakeNames(Asset.meshes, "Mesh");
+    const PArray<PGltfSkin> Skins = AddSkeletons(Asset, Tree, SourceFile, Result);
+    const PArray<int32> MeshSkins = FindMeshSkins(Asset, Tree, Skins, Names, SourceFile);
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const PString LogName = PString::Format("{}, mesh {}", SourceFile, Names[Index]);
-        PResult<PMeshData> Mesh = PMeshBuilder(Asset, Asset.meshes[static_cast<size_t>(Index)], LogName).Build();
+        const PGltfSkin* Skin = MeshSkins[Index] != IndexNone ? &Skins[MeshSkins[Index]] : nullptr;
+        PResult<PMeshData> Mesh = PMeshBuilder(Asset, Asset.meshes[static_cast<size_t>(Index)], Skin, LogName).Build();
         if (!Mesh.IsOk())
         {
             return PError{Mesh.GetError()};
@@ -1554,18 +1935,8 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Result.Assets.Add(std::move(Imported));
     }
 
-    PModelData Model;
-    PArray<size_t> Sources;
-    if (!Asset.scenes.empty())
-    {
-        PResult<PModelData> Made = MakeModel(Asset, Names, Sources);
-        if (!Made.IsOk())
-        {
-            return PError{Made.GetError()};
-        }
-        Model = std::move(Made.GetValue());
-    }
-    const PResult<int32> AnimationCount = AddAnimations(Asset, Animations, SourceFile, Sources, Model, Result);
+    PModelData Model = MakeModel(Asset, Tree, Skins, MeshSkins, Names, SourceFile);
+    const PResult<int32> AnimationCount = AddAnimations(Asset, Animations, SourceFile, Tree, Model, Result);
     if (!AnimationCount.IsOk())
     {
         return PError{AnimationCount.GetError()};

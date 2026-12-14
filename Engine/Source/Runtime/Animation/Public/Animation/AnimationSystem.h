@@ -1,7 +1,9 @@
 #pragma once
 
+#include "Asset/SkeletonAsset.h"
 #include "Core/Containers/Array.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Transform.h"
 #include "Core/Misc/Guid.h"
 #include "Scene/Entity.h"
 
@@ -19,15 +21,17 @@ struct PAnimationStats
     // Of their clips.
     int32 TrackCount = 0;
 
-    // The nodes of their clips that have no entity.
+    // The nodes of their clips that have no entity and no bone.
     int32 MissingNodeCount = 0;
 };
 
-// Moves the entities below each PAnimationComponent as its clip tells.
+// Moves the entities below each PAnimationComponent as its clip tells, and the bones of the PSkeletonComponent of its
+// children.
 class PAnimationSystem
 {
 public:
-    // Advances the time of the components. Do not call it while a frame is recorded, because it loads the clips.
+    // Advances the time of the components. Do not call it while a frame is recorded, because it loads the clips and
+    // the skeletons.
     void Update(PScene& Scene, PAssetManager& Assets, float DeltaSeconds);
 
     // Forgets the entities that were found for the clips. Call it when the scene is replaced.
@@ -36,7 +40,20 @@ public:
     const PAnimationStats& GetStats() const;
 
 private:
-    // The entities that the clip of one component moves.
+    struct PSkeletonBinding
+    {
+        PEntityHandle Entity;
+        PSkeletonAssetHandle Skeleton;
+        uint32 Revision = 0;
+
+        // One for each node of the clip. IndexNone for the ones that were not found.
+        PArray<int32> Bones;
+
+        // The pose, relative to the parents.
+        PArray<PTransform> Locals;
+    };
+
+    // What the clip of one component moves.
     struct PBinding
     {
         PEntityHandle Owner;
@@ -47,9 +64,10 @@ private:
 
         // One for each node of the clip. Invalid for the ones that were not found.
         PArray<PEntityHandle> Targets;
+        PArray<PSkeletonBinding> Skeletons;
         int32 MissingCount = 0;
 
-        // The entities have the pose of this time.
+        // The entities and the bones have the pose of this time.
         float PoseTime = 0.0f;
         bool bPosed = false;
     };
@@ -59,11 +77,18 @@ private:
 
     // Makes it the one at PlayerCount.
     PBinding& FindOrAddBinding(PEntityHandle Owner);
-    static bool IsBound(const PBinding& Binding, const PScene& Scene, const PGuid& Clip, uint32 Revision);
-    static void Bind(PBinding& Binding, const PScene& Scene, const PAnimationData& Data);
-    static void Pose(const PBinding& Binding, PScene& Scene, const PAnimationData& Data, float Time);
+
+    // Looks for the skeletons of the children of Owner, which is in SkeletonsFound then.
+    void FindSkeletons(const PScene& Scene, PAssetManager& Assets, PEntityHandle Owner);
+    bool IsBound(const PBinding& Binding, const PScene& Scene, const PGuid& Clip, uint32 Revision) const;
+    void Bind(PBinding& Binding, const PScene& Scene, const PAssetManager& Assets, const PAnimationData& Data) const;
+    static void
+    Pose(PBinding& Binding, PScene& Scene, const PAssetManager& Assets, const PAnimationData& Data, float Time);
 
     // In the order of the components.
     PArray<PBinding> Bindings;
+
+    // Without Bones and Locals. A member to keep its memory.
+    PArray<PSkeletonBinding> SkeletonsFound;
     PAnimationStats Stats;
 };

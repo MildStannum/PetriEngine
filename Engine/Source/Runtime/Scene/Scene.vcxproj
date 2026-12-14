@@ -45,6 +45,7 @@
     <ClInclude Include="Public\Scene\SceneComponents.h" />
     <ClInclude Include="Public\Scene\SceneFile.h" />
     <ClInclude Include="Public\Scene\SceneLog.h" />
+    <ClInclude Include="Public\Scene\SkeletonComponent.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(PetriEngineDir)Engine\Source\Runtime\Core\Core.vcxproj">

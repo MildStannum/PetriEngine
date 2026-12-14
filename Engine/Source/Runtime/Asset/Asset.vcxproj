@@ -43,6 +43,7 @@
     <ClCompile Include="Private\MeshData.cpp" />
     <ClCompile Include="Private\MeshTangents.cpp" />
     <ClCompile Include="Private\ModelData.cpp" />
+    <ClCompile Include="Private\SkeletonData.cpp" />
     <ClCompile Include="Private\TextureCompiler.cpp" />
     <ClCompile Include="Private\TextureConvert.cpp" />
     <ClCompile Include="Private\TextureData.cpp" />
@@ -71,6 +72,8 @@
     <ClInclude Include="Public\Asset\MeshAsset.h" />
     <ClInclude Include="Public\Asset\MeshData.h" />
     <ClInclude Include="Public\Asset\ModelData.h" />
+    <ClInclude Include="Public\Asset\SkeletonAsset.h" />
+    <ClInclude Include="Public\Asset\SkeletonData.h" />
     <ClInclude Include="Public\Asset\TextureAsset.h" />
     <ClInclude Include="Public\Asset\TextureData.h" />
     <ClInclude Include="Public\Asset\TextureImporter.h" />

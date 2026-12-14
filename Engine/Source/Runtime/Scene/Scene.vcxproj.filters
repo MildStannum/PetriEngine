@@ -65,5 +65,8 @@
     <ClInclude Include="Public\Scene\SceneLog.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Scene\SkeletonComponent.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

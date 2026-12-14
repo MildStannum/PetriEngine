@@ -37,6 +37,7 @@ PArray<uint8> PMeshData::Serialize() const
     Writer.WriteArray(Tangents);
     Writer.WriteArray(TexCoords);
     Writer.WriteArray(Colors);
+    Writer.WriteArray(SkinVertices);
     Writer.WriteArray(Indices);
     Writer.WriteValue(static_cast<uint32>(Sections.Num()));
     for (const PMeshSection& Section : Sections)
@@ -60,8 +61,9 @@ PResult<PMeshData> PMeshData::Deserialize(const PArray<uint8>& Bytes)
     PBinaryReader Reader = PAssetCacheFile::ReadBody(Bytes);
     PMeshData Mesh;
     if (!Reader.ReadArray(Mesh.Positions) || !Reader.ReadArray(Mesh.Normals) || !Reader.ReadArray(Mesh.Tangents) ||
-        !Reader.ReadArray(Mesh.TexCoords) || !Reader.ReadArray(Mesh.Colors) || !Reader.ReadArray(Mesh.Indices) ||
-        !ReadSections(Reader, Mesh.Sections) || !Reader.ReadValue(Mesh.BoundsMin) || !Reader.ReadValue(Mesh.BoundsMax))
+        !Reader.ReadArray(Mesh.TexCoords) || !Reader.ReadArray(Mesh.Colors) || !Reader.ReadArray(Mesh.SkinVertices) ||
+        !Reader.ReadArray(Mesh.Indices) || !ReadSections(Reader, Mesh.Sections) || !Reader.ReadValue(Mesh.BoundsMin) ||
+        !Reader.ReadValue(Mesh.BoundsMax))
     {
         return PError{"The mesh file is damaged"};
     }

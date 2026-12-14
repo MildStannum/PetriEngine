@@ -29,6 +29,17 @@ void RemovePending(PArray<PendingType>& Items, HandleType Handle)
         }
     }
 }
+
+PSkeletonAsset MakeSkeleton(const PGuid& Guid, PSkeletonData Data)
+{
+    PSkeletonAsset Asset;
+    Asset.Guid = Guid;
+    Asset.Data = std::move(Data);
+    PArray<PTransform> Locals;
+    Asset.Data.GetReferencePose(Locals);
+    Asset.Data.MakeSkinMatrices(Locals, Asset.ReferenceSkinMatrices);
+    return Asset;
+}
 }
 
 PAssetManager::PAssetManager(PDevice& InDevice, PAssetRegistry& InRegistry, const PAssetImportManager& InImportManager)
@@ -243,6 +254,39 @@ PAnimationAssetHandle PAssetManager::LoadAnimation(const PGuid& Guid)
     return Handle;
 }
 
+PSkeletonAssetHandle PAssetManager::LoadSkeleton(const PGuid& Guid)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    const PSkeletonAssetHandle Loaded = FindSkeleton(Guid);
+    if (Loaded.IsValid())
+    {
+        return Loaded;
+    }
+
+    if (HasFailed(FailedSkeletons, Guid))
+    {
+        return {};
+    }
+
+    const PAssetInfo* Info = FindInfo(Guid, PSkeletonData::TypeName);
+    if (!Info)
+    {
+        FailedSkeletons.Add(Guid, Registry.Find(Guid) != nullptr);
+        return {};
+    }
+    PResult<PSkeletonData> Data = ReadSkeleton(*Info);
+    if (!Data.IsOk())
+    {
+        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        FailedSkeletons.Add(Guid, true);
+        return {};
+    }
+    FailedSkeletons.Remove(Guid);
+    const PSkeletonAssetHandle Handle = Skeletons.Add(MakeSkeleton(Guid, std::move(Data.GetValue())));
+    GuidToSkeleton.Add(Guid, Handle);
+    return Handle;
+}
+
 void PAssetManager::SetMaterialValue(
     PMaterialAssetHandle Handle, PStringView Name, const double* Components, int32 Count)
 {
@@ -359,11 +403,13 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
         FailedMeshes.Remove(Guid);
         FailedMaterials.Remove(Guid);
         FailedAnimations.Remove(Guid);
+        FailedSkeletons.Remove(Guid);
         const PTextureAssetHandle Texture = FindTexture(Guid);
         const PMeshAssetHandle Mesh = FindMesh(Guid);
         const PMaterialAssetHandle Material = FindMaterial(Guid);
         const PAnimationAssetHandle Animation = FindAnimation(Guid);
-        if (!Texture.IsValid() && !Mesh.IsValid() && !Material.IsValid() && !Animation.IsValid())
+        const PSkeletonAssetHandle Skeleton = FindSkeleton(Guid);
+        if (!Texture.IsValid() && !Mesh.IsValid() && !Material.IsValid() && !Animation.IsValid() && !Skeleton.IsValid())
         {
             continue;
         }
@@ -373,10 +419,11 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
             PE_LOG(LogAsset, Warning, "The loaded asset {} is no longer in its source", Guid.ToString());
             continue;
         }
-        const PResult<void> Result = Texture.IsValid()    ? ReloadTexture(Texture, *Info)
-                                     : Mesh.IsValid()     ? ReloadMesh(Mesh, *Info)
-                                     : Material.IsValid() ? ReloadMaterial(Material, *Info)
-                                                          : ReloadAnimation(Animation, *Info);
+        const PResult<void> Result = Texture.IsValid()     ? ReloadTexture(Texture, *Info)
+                                     : Mesh.IsValid()      ? ReloadMesh(Mesh, *Info)
+                                     : Material.IsValid()  ? ReloadMaterial(Material, *Info)
+                                     : Animation.IsValid() ? ReloadAnimation(Animation, *Info)
+                                                           : ReloadSkeleton(Skeleton, *Info);
         if (!Result.IsOk())
         {
             PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Result.GetError());
@@ -429,6 +476,17 @@ PAnimationAssetHandle PAssetManager::FindAnimation(const PGuid& Guid) const
 const PAnimationAsset& PAssetManager::GetAnimation(PAnimationAssetHandle Handle) const
 {
     return Animations.Get(Handle);
+}
+
+PSkeletonAssetHandle PAssetManager::FindSkeleton(const PGuid& Guid) const
+{
+    const PSkeletonAssetHandle* Handle = GuidToSkeleton.Find(Guid);
+    return Handle ? *Handle : PSkeletonAssetHandle();
+}
+
+const PSkeletonAsset& PAssetManager::GetSkeleton(PSkeletonAssetHandle Handle) const
+{
+    return Skeletons.Get(Handle);
 }
 
 void PAssetManager::UploadPending(PCommandList& List)
@@ -548,6 +606,16 @@ PResult<PAnimationData> PAssetManager::ReadAnimation(const PAssetInfo& Info) con
     return PAnimationData::Deserialize(Bytes.GetValue());
 }
 
+PResult<PSkeletonData> PAssetManager::ReadSkeleton(const PAssetInfo& Info) const
+{
+    const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
+    if (!Bytes.IsOk())
+    {
+        return PError{Bytes.GetError()};
+    }
+    return PSkeletonData::Deserialize(Bytes.GetValue());
+}
+
 PResult<void> PAssetManager::ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info)
 {
     PResult<PTextureData> Data = ReadTexture(Info);
@@ -614,6 +682,20 @@ PResult<void> PAssetManager::ReloadAnimation(PAnimationAssetHandle Handle, const
     PAnimationAsset& Asset = Animations.Get(Handle);
     Asset.Data = std::move(Data.GetValue());
     ++Asset.Revision;
+    return {};
+}
+
+PResult<void> PAssetManager::ReloadSkeleton(PSkeletonAssetHandle Handle, const PAssetInfo& Info)
+{
+    PResult<PSkeletonData> Data = ReadSkeleton(Info);
+    if (!Data.IsOk())
+    {
+        return PError{Data.GetError()};
+    }
+    PSkeletonAsset& Asset = Skeletons.Get(Handle);
+    const uint32 Revision = Asset.Revision + 1;
+    Asset = MakeSkeleton(Info.Guid, std::move(Data.GetValue()));
+    Asset.Revision = Revision;
     return {};
 }
 

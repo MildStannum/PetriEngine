@@ -5,6 +5,8 @@
 #include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
 #include "Asset/MeshData.h"
+#include "Asset/SkeletonAsset.h"
+#include "Asset/SkeletonData.h"
 #include "Asset/TextureAsset.h"
 #include "Asset/TextureData.h"
 #include "Core/Containers/Array.h"
@@ -58,6 +60,7 @@ public:
 
     // Follows the same rules as LoadTexture().
     PAnimationAssetHandle LoadAnimation(const PGuid& Guid);
+    PSkeletonAssetHandle LoadSkeleton(const PGuid& Guid);
 
     // Replaces or adds a value. Count is 1 or the number of components of the parameter.
     // Do not call it while a frame is recorded.
@@ -111,6 +114,11 @@ public:
     // The result is valid until the next animation is loaded.
     const PAnimationAsset& GetAnimation(PAnimationAssetHandle Handle) const;
 
+    PSkeletonAssetHandle FindSkeleton(const PGuid& Guid) const;
+
+    // The result is valid until the next skeleton is loaded.
+    const PSkeletonAsset& GetSkeleton(PSkeletonAssetHandle Handle) const;
+
     // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
     void UploadPending(PCommandList& List);
 
@@ -144,11 +152,13 @@ private:
     PResult<PMaterialData> ReadMaterial(const PAssetInfo& Info) const;
     void ResolveTextures(PMaterialData& Data, const PAssetInfo& Owner) const;
     PResult<PAnimationData> ReadAnimation(const PAssetInfo& Info) const;
+    PResult<PSkeletonData> ReadSkeleton(const PAssetInfo& Info) const;
 
     PResult<void> ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info);
     PResult<void> ReloadMesh(PMeshAssetHandle Handle, const PAssetInfo& Info);
     PResult<void> ReloadMaterial(PMaterialAssetHandle Handle, const PAssetInfo& Info);
     PResult<void> ReloadAnimation(PAnimationAssetHandle Handle, const PAssetInfo& Info);
+    PResult<void> ReloadSkeleton(PSkeletonAssetHandle Handle, const PAssetInfo& Info);
 
     // Replaces the GUID if only the path is registered. Returns false if neither is.
     bool Resolve(PAssetReference& Reference) const;
@@ -189,4 +199,7 @@ private:
     PHandlePool<PAnimationAsset> Animations;
     PMap<PGuid, PAnimationAssetHandle> GuidToAnimation;
     PFailedAssets FailedAnimations;
+    PHandlePool<PSkeletonAsset> Skeletons;
+    PMap<PGuid, PSkeletonAssetHandle> GuidToSkeleton;
+    PFailedAssets FailedSkeletons;
 };

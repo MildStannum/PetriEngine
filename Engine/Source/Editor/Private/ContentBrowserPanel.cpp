@@ -6,6 +6,7 @@
 #include "Asset/MaterialData.h"
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
+#include "Asset/SkeletonData.h"
 #include "Asset/TextureData.h"
 #include "Core/Math/Math.h"
 #include "Core/Math/Vector.h"
@@ -49,6 +50,7 @@ const PArray<PTypeColor>& GetTypeColors()
         {PMaterialData::TypeName, IM_COL32(130, 215, 100, 255)},
         {PTextureData::TypeName, IM_COL32(240, 120, 110, 255)},
         {PAnimationData::TypeName, IM_COL32(190, 140, 250, 255)},
+        {PSkeletonData::TypeName, IM_COL32(245, 150, 205, 255)},
         {PContentItem::SceneType, IM_COL32(245, 190, 90, 255)},
     };
     return Colors;

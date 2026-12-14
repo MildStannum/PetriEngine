@@ -132,6 +132,10 @@ private:
         {
             Mesh.Colors.Add(Mesh.Colors[Vertex]);
         }
+        if (!Mesh.SkinVertices.IsEmpty())
+        {
+            Mesh.SkinVertices.Add(Mesh.SkinVertices[Vertex]);
+        }
         return Mesh.Positions.Add(Mesh.Positions[Vertex]);
     }
 

@@ -19,10 +19,19 @@ struct PMeshSection
     uint32 IndexCount = 0;
 };
 
+// The bones that move a vertex.
+struct PMeshSkinVertex
+{
+    uint16 Bones[4] = {};
+
+    // Their sum is 1.
+    float Weights[4] = {};
+};
+
 // A mesh in the units and axes of the engine. What an importer makes and the cache keeps.
 struct PMeshData
 {
-    static constexpr uint32 FormatVersion = 3;
+    static constexpr uint32 FormatVersion = 4;
     static constexpr const char* CacheExtension = ".pmesh";
     inline static const PName TypeName = "Mesh";
 
@@ -38,11 +47,16 @@ struct PMeshData
     // Empty, or one for each vertex.
     PArray<PLinearColor> Colors;
 
+    // Empty, or one for each vertex. The bones are those of the skeleton that the mesh was imported with.
+    PArray<PMeshSkinVertex> SkinVertices;
+
     // Triangle list. Clockwise triangles are front faces.
     PArray<uint32> Indices;
 
     // Only the triangles of a section are drawn.
     PArray<PMeshSection> Sections;
+
+    // Of a mesh with bones, for the reference pose of its skeleton.
     PVector3 BoundsMin;
     PVector3 BoundsMax;
 

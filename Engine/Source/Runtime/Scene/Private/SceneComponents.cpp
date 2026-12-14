@@ -2,11 +2,13 @@
 
 #include "Asset/AnimationData.h"
 #include "Asset/MeshData.h"
+#include "Asset/SkeletonData.h"
 #include "Scene/AnimationComponent.h"
 #include "Scene/Camera.h"
 #include "Scene/ComponentRegistry.h"
 #include "Scene/Light.h"
 #include "Scene/MeshComponent.h"
+#include "Scene/SkeletonComponent.h"
 
 namespace
 {
@@ -44,6 +46,8 @@ void PSceneComponents::Register()
     PComponentRegistry::Register<PMeshComponent>("Mesh")
         .AssetField("Mesh", &PMeshComponent::Mesh, PMeshData::TypeName)
         .Field("Materials", &PMeshComponent::Materials);
+    PComponentRegistry::Register<PSkeletonComponent>("Skeleton")
+        .AssetField("Skeleton", &PSkeletonComponent::Skeleton, PSkeletonData::TypeName);
     PComponentRegistry::Register<PAnimationComponent>("Animation")
         .AssetField("Clip", &PAnimationComponent::Clip, PAnimationData::TypeName)
         .Field("Time", &PAnimationComponent::Time, MakeUnit("s"))
