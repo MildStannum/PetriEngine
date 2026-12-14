@@ -44,6 +44,8 @@ struct PTextureData
 
     // From the largest to 1x1.
     PArray<PTextureMip> Mips;
+
+    // Can have other data around the mips.
     PArray<uint8> Bytes;
 
     // A texture with only this mip. GPU textures of BC formats need whole blocks, so their size is rounded up. The
@@ -53,6 +55,7 @@ struct PTextureData
     // The file of the cache: the header of cache files, Content, then a DDS file.
     PArray<uint8> Serialize() const;
 
-    // Does not look at the checksum. PAssetImportManager::ReadCache() does.
-    static PResult<PTextureData> Deserialize(const PArray<uint8>& FileBytes);
+    // Keeps FileBytes instead of copying the pixels. Does not look at the checksum. PAssetImportManager::ReadCache()
+    // does.
+    static PResult<PTextureData> Deserialize(PArray<uint8> FileBytes);
 };

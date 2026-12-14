@@ -5,9 +5,32 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <memory>
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+// Leaves new items of trivial types without a value when std::vector gives none.
+template <typename T>
+class PArrayAllocator : public std::allocator<T>
+{
+public:
+    PArrayAllocator() = default;
+
+    template <typename OtherType>
+    PArrayAllocator(const PArrayAllocator<OtherType>& Other) : std::allocator<T>(Other)
+    {
+    }
+
+    template <typename ItemType>
+    void construct(ItemType* Item) // NOLINT(readability-identifier-naming)
+    {
+        if constexpr (!std::is_trivially_default_constructible_v<ItemType>)
+        {
+            std::construct_at(Item);
+        }
+    }
+};
 
 template <typename T>
 class PArray
@@ -80,7 +103,14 @@ public:
     template <typename... ArgTypes>
     T& Emplace(ArgTypes&&... Args)
     {
-        return Storage.emplace_back(std::forward<ArgTypes>(Args)...);
+        if constexpr (sizeof...(ArgTypes) == 0)
+        {
+            return Storage.emplace_back(T());
+        }
+        else
+        {
+            return Storage.emplace_back(std::forward<ArgTypes>(Args)...);
+        }
     }
 
     void Append(const PArray& Other)
@@ -129,6 +159,21 @@ public:
 
     void SetNum(int32 Count)
     {
+        PE_ASSERT(Count >= 0);
+        if constexpr (std::is_trivially_default_constructible_v<T>)
+        {
+            Storage.resize(Count, T());
+        }
+        else
+        {
+            Storage.resize(Count);
+        }
+    }
+
+    // For items that are written before they are read. New items have no value.
+    void SetNumUninitialized(int32 Count)
+    {
+        static_assert(std::is_trivially_default_constructible_v<T>);
         PE_ASSERT(Count >= 0);
         Storage.resize(Count);
     }
@@ -213,5 +258,5 @@ private:
         return Index >= 0 && Index < Num();
     }
 
-    std::vector<T> Storage;
+    std::vector<T, PArrayAllocator<T>> Storage;
 };

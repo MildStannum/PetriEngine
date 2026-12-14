@@ -120,10 +120,10 @@ void PTextureThumbnails::StartRead(PEngine& Engine, const PGuid& Guid, PEntry& E
         [this, &ImportManager, Info = *Engine.GetAssetRegistry().Find(Guid)]()
         {
             PReadResult Result = {Info.Guid, PError{}};
-            const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
+            PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
             if (Bytes.IsOk())
             {
-                Result.Data = PTextureData::Deserialize(Bytes.GetValue());
+                Result.Data = PTextureData::Deserialize(std::move(Bytes.GetValue()));
             }
             else
             {

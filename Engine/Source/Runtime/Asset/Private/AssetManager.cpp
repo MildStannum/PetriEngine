@@ -559,12 +559,12 @@ const PAssetInfo* PAssetManager::FindInfo(const PGuid& Guid, PName Type) const
 
 PResult<PTextureData> PAssetManager::ReadTexture(const PAssetInfo& Info) const
 {
-    const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
+    PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
     if (!Bytes.IsOk())
     {
         return PError{Bytes.GetError()};
     }
-    return PTextureData::Deserialize(Bytes.GetValue());
+    return PTextureData::Deserialize(std::move(Bytes.GetValue()));
 }
 
 PResult<PMeshData> PAssetManager::ReadMesh(const PAssetInfo& Info) const

@@ -2,7 +2,8 @@
 
 #include "Core/CoreTypes.h"
 
-// 64-bit hashes for the keys of hash maps. Not for files, the values may change between versions.
+// 64-bit hashes for the keys of hash maps and to notice damaged files. Not safe against attacks. The caches on disk
+// keep them, so when the values change, raise the version of the import records and PShaderCache::FormatVersion.
 class PHash
 {
 public:

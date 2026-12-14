@@ -16,7 +16,9 @@
 namespace
 {
 constexpr const char* RecordFileType = "PIMP";
-constexpr uint32 RecordVersion = 4;
+
+// The only way to a cache file is its record, so this also covers the hashes in the cache files.
+constexpr uint32 RecordVersion = 5;
 constexpr int32 GuidTextLength = 36;
 
 struct PImportedFile

@@ -68,7 +68,7 @@ PResult<PArray<uint8>> PFileSystem::ReadBytes(const PPath& Path)
     }
 
     PArray<uint8> Bytes;
-    Bytes.SetNum(static_cast<int32>(Size.QuadPart));
+    Bytes.SetNumUninitialized(static_cast<int32>(Size.QuadPart));
     DWORD ReadSize = 0;
     if (!ReadFile(File.Get(), Bytes.GetData(), static_cast<DWORD>(Bytes.Num()), &ReadSize, nullptr))
     {
