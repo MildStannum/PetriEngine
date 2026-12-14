@@ -73,6 +73,10 @@ private:
     uint32 NextRowId = 0;
     int32 NewErrorCount = 0;
 
+    // Draw() showed the window since the last Update(), and before it.
+    bool bSeen = false;
+    bool bWasSeen = false;
+
     // All that were seen, for the menu.
     PArray<PName> Categories;
 
@@ -97,5 +101,8 @@ private:
 
     // The ids of rows.
     ImGuiSelectionBasicStorage Selection;
+
+    // The row where a range starts is still there.
+    bool bHasRangeSource = false;
     bool bFocusRequested = false;
 };

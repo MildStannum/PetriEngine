@@ -41,6 +41,7 @@ int32 CountLines(const PString& Text)
 
 void POutputLogPanel::Update()
 {
+    bWasSeen = std::exchange(bSeen, false);
     NewMessages.Clear();
     PLog::GetHistory(NextNumber, NewMessages);
     if (NewMessages.IsEmpty())
@@ -78,13 +79,18 @@ void POutputLogPanel::Draw(bool& bOpen)
     {
         ImGui::SetNextWindowFocus();
     }
-    const ImVec2 WorkPos = ImGui::GetMainViewport()->WorkPos;
+
+    // A position would also undock the window, which may be about to dock for the first time.
     const ImVec2 WorkSize = ImGui::GetMainViewport()->WorkSize;
-    ImGui::SetNextWindowPos(ImVec2(WorkPos.x, WorkPos.y + WorkSize.y * 0.7f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(WorkSize.x * 0.7f, WorkSize.y * 0.3f), ImGuiCond_FirstUseEver);
     if (ImGui::Begin(Title, &bOpen))
     {
-        NewErrorCount = 0;
+        // A new window is open in its first frame, even if its tab is behind another.
+        if (!ImGui::IsWindowAppearing())
+        {
+            NewErrorCount = 0;
+            bSeen = true;
+        }
         UpdateRows();
         DrawToolbar();
         UpdateRows();
@@ -100,7 +106,7 @@ void POutputLogPanel::Focus()
 
 int32 POutputLogPanel::GetNewErrorCount() const
 {
-    return NewErrorCount;
+    return bWasSeen ? 0 : NewErrorCount;
 }
 
 int32 POutputLogPanel::GetLevelIndex(PLogLevel Level)
@@ -245,17 +251,20 @@ void POutputLogPanel::DrawRows()
     {
         // Follows the new rows at the end. Elsewhere, the rows that are seen stay in place.
         const bool bFollow = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+        float Shift = 0.0f;
         if (RemovedRowCount > 0 && !bFollow)
         {
+            // The scroll changes in the next frame, so the rows are lower in this one.
             const float RemovedHeight = static_cast<float>(RemovedRowCount) * ImGui::GetTextLineHeightWithSpacing();
-            ImGui::SetScrollY(PMath::Max(ImGui::GetScrollY() - RemovedHeight, 0.0f));
+            Shift = PMath::Min(RemovedHeight, ImGui::GetScrollY());
+            ImGui::SetScrollY(ImGui::GetScrollY() - Shift);
         }
         RemovedRowCount = 0;
 
         // Keeps the scroll bar while the wide rows are not drawn.
         const ImVec2 Start = ImGui::GetCursorPos();
-        ImGui::Dummy(ImVec2(RowWidth, 0.0f));
-        ImGui::SetCursorPos(Start);
+        ImGui::Dummy(ImVec2(RowWidth, Shift));
+        ImGui::SetCursorPos(ImVec2(Start.x, Start.y + Shift));
 
         const float Spacing = ImGui::GetFontSize();
         float CategoryWidth = 0.0f;
@@ -265,23 +274,25 @@ void POutputLogPanel::DrawRows()
         }
         const float TextX = ImGui::CalcTextSize("00000.000").x + CategoryWidth + Spacing * 2.0f;
 
-        ImGuiMultiSelectIO* Io = ImGui::BeginMultiSelect(
-            ImGuiMultiSelectFlags_ClearOnClickVoid | ImGuiMultiSelectFlags_BoxSelect1d, Selection.Size, Rows.Num());
+        ImGuiMultiSelectFlags Flags = ImGuiMultiSelectFlags_ClearOnClickVoid | ImGuiMultiSelectFlags_BoxSelect1d;
+        if (!bHasRangeSource)
+        {
+            // The keyboard can still be on a row that went away, and ImGui asserts if a range starts nowhere.
+            Flags |= ImGuiMultiSelectFlags_NoRangeSelect;
+        }
+        ImGuiMultiSelectIO* Io = ImGui::BeginMultiSelect(Flags, Selection.Size, Rows.Num());
         ApplySelection(*Io);
         ImGuiListClipper Clipper;
         Clipper.Begin(Rows.Num());
-        if (Io->RangeSrcItem >= 0)
+        const int32 Source = FindRow(Io->RangeSrcItem);
+        bHasRangeSource = Source != IndexNone;
+        if (bHasRangeSource)
         {
-            // A range starts there.
-            const int32 Source = FindRow(Io->RangeSrcItem);
-            if (Source != IndexNone)
-            {
-                Clipper.IncludeItemByIndex(Source);
-            }
-            else
-            {
-                Io->RangeSrcReset = true;
-            }
+            Clipper.IncludeItemByIndex(Source);
+        }
+        else if (Io->RangeSrcItem >= 0)
+        {
+            Io->RangeSrcReset = true;
         }
         while (Clipper.Step())
         {
@@ -304,14 +315,15 @@ void POutputLogPanel::DrawRows()
             }
             ImGui::EndPopup();
         }
+        if (bFollow)
+        {
+            // Before EndMultiSelect(), which scrolls the other way while a box is dragged up.
+            ImGui::SetScrollHereY(1.0f);
+        }
         ApplySelection(*ImGui::EndMultiSelect());
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C))
         {
             Copy(false);
-        }
-        if (bFollow)
-        {
-            ImGui::SetScrollHereY(1.0f);
         }
     }
     ImGui::EndChild();
