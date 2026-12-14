@@ -168,8 +168,11 @@ void PTextureThumbnails::FinishRead(PEngine& Engine, PReadResult& Result)
         PE_LOG(LogEditor, Warning, "No thumbnail: {}", Result.Data.GetError());
         return;
     }
+
+    // Alpha is not always opacity, and can be 0 everywhere.
+    constexpr bool bIgnoreAlpha = true;
     Entry.Thumbnail.Texture = Engine.GetAssetManager().CreateUnregisteredTexture(
-        "Thumbnail", std::move(Result.Data.GetValue()));
+        "Thumbnail", std::move(Result.Data.GetValue()), bIgnoreAlpha);
     Entry.Thumbnail.Width = Result.Width;
     Entry.Thumbnail.Height = Result.Height;
     ++TextureCount;

@@ -44,6 +44,9 @@ private:
     float StripesOffset = 0.0f;
     PGraphicsPipelineKey TriangleKey;
     PFreeCamera FreeCamera;
+
+    // FreeCamera looks where the entity did when the play started.
+    bool bFollowsCamera = false;
     PEntityHandle Camera;
 
     // Invalid if the scene has no triangle.

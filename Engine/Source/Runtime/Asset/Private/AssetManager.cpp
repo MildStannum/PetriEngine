@@ -83,9 +83,9 @@ PTextureAssetHandle PAssetManager::LoadTexture(const PGuid& Guid)
     return AddTexture(Guid, Info->VirtualPath, std::move(Data.GetValue()));
 }
 
-PTextureHandle PAssetManager::CreateUnregisteredTexture(PStringView Name, PTextureData Data)
+PTextureHandle PAssetManager::CreateUnregisteredTexture(PStringView Name, PTextureData Data, bool bIgnoreAlpha)
 {
-    const PTextureHandle Texture = CreateGpuTexture(Name, Data);
+    const PTextureHandle Texture = CreateGpuTexture(Name, Data, bIgnoreAlpha);
     PendingTextures.Add({Texture, std::move(Data)});
     return Texture;
 }
@@ -592,13 +592,14 @@ void PAssetManager::ResolveMissing()
         });
 }
 
-PTextureHandle PAssetManager::CreateGpuTexture(PStringView Name, const PTextureData& Data)
+PTextureHandle PAssetManager::CreateGpuTexture(PStringView Name, const PTextureData& Data, bool bIgnoreAlpha)
 {
     PTextureDesc Desc;
     Desc.Width = Data.Width;
     Desc.Height = Data.Height;
     Desc.MipCount = Data.Mips.Num();
     Desc.Format = Data.Format;
+    Desc.bIgnoreAlpha = bIgnoreAlpha;
     return Device.CreateTexture(Desc, Name);
 }
 

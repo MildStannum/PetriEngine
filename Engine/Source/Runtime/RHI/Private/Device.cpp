@@ -1119,6 +1119,9 @@ PTextureHandle PDevice::AddTexture(PComPtr<ID3D12Resource> Resource, const PText
         if (Desc.bReadStoredValues)
         {
             ViewDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        }
+        if (Desc.bReadStoredValues || Desc.bIgnoreAlpha)
+        {
             ViewDesc.Shader4ComponentMapping = D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(
                 D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_0,
                 D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_1,

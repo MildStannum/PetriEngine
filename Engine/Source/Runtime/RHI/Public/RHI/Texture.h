@@ -53,6 +53,9 @@ struct PTextureDesc
     // as they are. Only for R8G8B8A8UnormSrgb.
     bool bReadStoredValues = false;
 
+    // Shaders read 1 as alpha.
+    bool bIgnoreAlpha = false;
+
     // Clearing to these values is fast. The debug layer warns about other values.
     PLinearColor ClearColor = {0.0f, 0.0f, 0.0f, 1.0f};
     float ClearDepth = 0.0f;

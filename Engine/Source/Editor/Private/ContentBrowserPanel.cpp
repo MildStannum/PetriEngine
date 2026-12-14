@@ -205,9 +205,9 @@ void PContentBrowserPanel::AddFiles(PEngine& Engine, const PArray<PPath>& Files)
         {
             Notices.Add(PString::Format("{}: Files of this type cannot be imported.", Name));
         }
-        else if (bBufferMissing && HasExtension(File, ".gltf"))
+        else if (bBufferMissing)
         {
-            // It would use another file with the same name.
+            // A .gltf file would use another buffer with the same name, and textures without it get default settings.
             Notices.Add(PString::Format("{}: A .bin file that was dropped with it was not added.", Name));
         }
         else if (PFileSystem::Exists(Target))
@@ -596,7 +596,7 @@ bool PContentBrowserPanel::HandleRow(const PRow& Row)
         ImGui::TextUnformatted(VirtualPath.CStr());
         ImGui::EndTooltip();
     }
-    return ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    return ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen();
 }
 
 void PContentBrowserPanel::RequestFolderMenu()

@@ -41,7 +41,7 @@ public:
 
     // For a texture that is no asset. It is not in the registry, and the caller destroys it. Drawable like the texture
     // of an asset.
-    PTextureHandle CreateUnregisteredTexture(PStringView Name, PTextureData Data);
+    PTextureHandle CreateUnregisteredTexture(PStringView Name, PTextureData Data, bool bIgnoreAlpha = false);
     void DestroyUnregisteredTexture(PTextureHandle Texture);
 
     // Follow the same rules as the texture functions. A mesh without triangles is an error.
@@ -147,7 +147,7 @@ private:
     // For the loaded meshes and materials.
     void ResolveMissing();
 
-    PTextureHandle CreateGpuTexture(PStringView Name, const PTextureData& Data);
+    PTextureHandle CreateGpuTexture(PStringView Name, const PTextureData& Data, bool bIgnoreAlpha = false);
 
     // Creates the GPU texture.
     PTextureAsset MakeTexture(const PGuid& Guid, PStringView Name, const PTextureData& Data);

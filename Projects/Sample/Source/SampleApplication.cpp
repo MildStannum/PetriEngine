@@ -28,6 +28,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace
 {
@@ -407,12 +408,21 @@ void PSampleApplication::UpdatePlay(PEngine& Engine, float DeltaSeconds)
     const double Offset = StripesOffset;
     Engine.GetAssetManager().SetMaterialValue(MovingStripes, "Offset", &Offset, 1);
 
+    const PScene& Scene = Engine.GetScene();
+    if (!std::exchange(bFollowsCamera, true) && Scene.IsAlive(Camera))
+    {
+        FreeCamera.SetForward(Scene.GetTransform(Camera).Rotation.GetForward());
+    }
     FreeCamera.Update(Engine, Camera, DeltaSeconds);
     MoveBoxes(Engine.GetScene(), DeltaSeconds);
 }
 
 void PSampleApplication::Update(PEngine& Engine, float)
 {
+    if (!Engine.IsPlaying())
+    {
+        bFollowsCamera = false;
+    }
     ShowUi(Engine);
     Rendering.Update(Engine);
 }
