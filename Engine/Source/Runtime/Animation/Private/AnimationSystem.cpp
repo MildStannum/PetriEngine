@@ -337,6 +337,24 @@ bool PAnimationSystem::IsBound(const PBinding& Binding, const PScene& Scene, con
 void PAnimationSystem::Bind(
     PBinding& Binding, const PScene& Scene, const PAssetManager& Assets, const PAnimationData& Data) const
 {
+    const auto IsRootBone = [this, &Scene, &Assets](PEntityHandle Parent, const PString& Name)
+    {
+        for (const PSkeletonBinding& Skeleton : SkeletonsFound)
+        {
+            if (Scene.GetParent(Skeleton.Entity) != Parent)
+            {
+                continue;
+            }
+            for (const PSkeletonBone& Bone : Assets.GetSkeleton(Skeleton.Skeleton).Data.Bones)
+            {
+                if (Bone.Parent < 0 && Bone.Name == Name)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
     Binding.Targets.Clear();
     Binding.MorphTargets.Clear();
     Binding.MissingCount = 0;
@@ -345,7 +363,10 @@ void PAnimationSystem::Bind(
     for (const PAnimationNode& Node : Data.Nodes)
     {
         const PEntityHandle Parent = Node.Parent >= 0 ? Binding.Targets[Node.Parent] : Binding.Owner;
-        Binding.Targets.Add(Parent.IsValid() ? FindChild(Scene, Parent, Node.Name) : PEntityHandle());
+
+        // An entity next to the bones can have the name of one.
+        const bool bEntity = Parent.IsValid() && !IsRootBone(Parent, Node.Name);
+        Binding.Targets.Add(bEntity ? FindChild(Scene, Parent, Node.Name) : PEntityHandle());
     }
     Binding.Skeletons = SkeletonsFound;
     for (PSkeletonBinding& Skeleton : Binding.Skeletons)
