@@ -54,7 +54,7 @@ public:
     // Call it in every frame that shows the thumbnail. Without a picture, it may have one in a later frame.
     PThumbnail Get(PEngine& Engine, const PGuid& Guid);
 
-    // Call these every frame after Get(), in this order. Assets must not change between them.
+    // Call these every frame after Get(), in this order. Assets must not be unloaded between them.
     void Extract(PEngine& Engine);
     void Upload(PCommandList& List);
     void AddPasses(PRenderGraph& Graph);
@@ -128,7 +128,9 @@ private:
     // Unloads the LoadedAssets that are not in UsedAssets. Call it after the next picture loaded its own, so that what
     // both need stays.
     void UnloadUnused(PEngine& Engine);
-    void RemoveOldest(PEngine& Engine);
+
+    // Returns false if all of them are probably still shown.
+    bool RemoveOldest(PEngine& Engine);
 
     PPipelineCache* PipelineCache = nullptr;
     PUniquePtr<PScene> Scene;

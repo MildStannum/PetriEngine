@@ -169,7 +169,7 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     Project.Update(Engine, DeltaSeconds);
     DrawPanels(Engine);
 
-    // After everything that can change or unload assets.
+    // After everything that can unload assets.
     PE_CPU_SCOPE("Editor");
     State->ContentBrowser.GetRenderedThumbnails().Extract(Engine);
 }

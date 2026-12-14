@@ -800,7 +800,9 @@ void PAssetManager::ResolveMissing()
         {
             for (PMaterialValue& Value : Asset.Values)
             {
+                const PGuid OldTexture = Value.Texture.Guid;
                 Resolve(Value.Texture);
+                Asset.ChangeCount += Value.Texture.Guid != OldTexture ? 1 : 0;
             }
         });
 }

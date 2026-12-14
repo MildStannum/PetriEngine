@@ -562,9 +562,11 @@ void PRenderedThumbnails::Finish(PEngine& Engine)
         Engine.GetDevice().DestroyTexture(Entry.Texture);
         --TextureCount;
     }
-    else if (TextureCount >= MaxCount)
+    else
     {
-        RemoveOldest(Engine);
+        while (TextureCount >= MaxCount && RemoveOldest(Engine))
+        {
+        }
     }
     Entry.Texture = std::exchange(Target, {});
     bDrawn = false;
@@ -602,7 +604,7 @@ void PRenderedThumbnails::UnloadUnused(PEngine& Engine)
     LoadedAssets = std::move(Kept);
 }
 
-void PRenderedThumbnails::RemoveOldest(PEngine& Engine)
+bool PRenderedThumbnails::RemoveOldest(PEngine& Engine)
 {
     PGuid Oldest;
 
@@ -616,10 +618,12 @@ void PRenderedThumbnails::RemoveOldest(PEngine& Engine)
             OldestFrame = Entry.LastUsedFrame;
         }
     }
-    if (Oldest.IsValid())
+    if (!Oldest.IsValid())
     {
-        Engine.GetDevice().DestroyTexture(Entries.Find(Oldest)->Texture);
-        Entries.Remove(Oldest);
-        --TextureCount;
+        return false;
     }
+    Engine.GetDevice().DestroyTexture(Entries.Find(Oldest)->Texture);
+    Entries.Remove(Oldest);
+    --TextureCount;
+    return true;
 }
