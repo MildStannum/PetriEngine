@@ -1,5 +1,6 @@
 #include "ContentBrowserPanel.h"
 
+#include "Asset/AnimationData.h"
 #include "Asset/AssetImportManager.h"
 #include "Asset/AssetWatcher.h"
 #include "Asset/MaterialData.h"
@@ -47,6 +48,7 @@ const PArray<PTypeColor>& GetTypeColors()
         {PMeshData::TypeName, IM_COL32(90, 215, 195, 255)},
         {PMaterialData::TypeName, IM_COL32(130, 215, 100, 255)},
         {PTextureData::TypeName, IM_COL32(240, 120, 110, 255)},
+        {PAnimationData::TypeName, IM_COL32(190, 140, 250, 255)},
         {PContentItem::SceneType, IM_COL32(245, 190, 90, 255)},
     };
     return Colors;

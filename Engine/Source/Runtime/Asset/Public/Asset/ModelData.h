@@ -24,14 +24,17 @@ struct PModelNode
 // The node tree of a source file, such as the default scene of a glTF.
 struct PModelData
 {
-    static constexpr uint32 FormatVersion = 1;
+    static constexpr uint32 FormatVersion = 2;
     static constexpr const char* CacheExtension = ".pmodel";
     inline static const PName TypeName = "Model";
 
     // Parents come before their children.
     PArray<PModelNode> Nodes;
 
-    // The file of the cache: the header of cache files, then the nodes.
+    // The names of the animation assets of the same source, in the order of the source.
+    PArray<PString> Animations;
+
+    // The file of the cache: the header of cache files, then the members.
     PArray<uint8> Serialize() const;
 
     // Does not look at the checksum. PAssetImportManager::ReadCache() does.

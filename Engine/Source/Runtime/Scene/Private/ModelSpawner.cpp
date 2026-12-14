@@ -1,5 +1,6 @@
 #include "Scene/ModelSpawner.h"
 
+#include "Asset/AnimationData.h"
 #include "Asset/AssetImportManager.h"
 #include "Asset/AssetLog.h"
 #include "Asset/AssetRegistry.h"
@@ -8,6 +9,7 @@
 #include "Core/Containers/Array.h"
 #include "Core/Misc/Guid.h"
 #include "Core/Result.h"
+#include "Scene/AnimationComponent.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/Scene.h"
 
@@ -75,6 +77,21 @@ PEntityHandle PModelSpawner::Spawn(
                 Info->VirtualPath,
                 Node.Name,
                 MeshPath);
+        }
+    }
+
+    const PArray<PString>& Animations = Data.GetValue().Animations;
+    if (!Animations.IsEmpty())
+    {
+        const PString ClipPath = PAssetRegistry::MakeVirtualPath(
+            Info->SourcePath, PAnimationData::TypeName, Animations[0]);
+        if (const PAssetInfo* Clip = Registry.FindByPath(ClipPath))
+        {
+            Scene.AddComponent<PAnimationComponent>(Root, {Clip->Guid});
+        }
+        else
+        {
+            PE_LOG(LogAsset, Warning, "{}: Has no animation, because {} does not exist", Info->VirtualPath, ClipPath);
         }
     }
     return Root;

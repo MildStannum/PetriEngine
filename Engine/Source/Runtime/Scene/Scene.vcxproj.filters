@@ -29,6 +29,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Public\Scene\AnimationComponent.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Scene\Camera.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>

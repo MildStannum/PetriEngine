@@ -12,6 +12,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Private\AnimationData.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\AssetCacheFile.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -85,6 +88,12 @@
     </ClInclude>
     <ClInclude Include="Private\TextureConvert.h">
       <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\AnimationAsset.h">
+      <Filter>Public\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Asset\AnimationData.h">
+      <Filter>Public\Asset</Filter>
     </ClInclude>
     <ClInclude Include="Public\Asset\AssetImporter.h">
       <Filter>Public\Asset</Filter>

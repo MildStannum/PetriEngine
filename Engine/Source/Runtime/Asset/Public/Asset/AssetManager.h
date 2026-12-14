@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Asset/AnimationAsset.h"
+#include "Asset/AnimationData.h"
 #include "Asset/MaterialAsset.h"
 #include "Asset/MeshAsset.h"
 #include "Asset/MeshData.h"
@@ -54,6 +56,9 @@ public:
     // For a material made by code. Registers Info. Returns an invalid handle if the registry refuses it.
     PMaterialAssetHandle CreateMaterial(const PAssetInfo& Info, const PMaterialData& Data);
 
+    // Follows the same rules as LoadTexture().
+    PAnimationAssetHandle LoadAnimation(const PGuid& Guid);
+
     // Replaces or adds a value. Count is 1 or the number of components of the parameter.
     // Do not call it while a frame is recorded.
     void SetMaterialValue(PMaterialAssetHandle Handle, PStringView Name, const double* Components, int32 Count);
@@ -101,6 +106,11 @@ public:
     // The result is valid until the next material is loaded.
     const PMaterialAsset& GetMaterial(PMaterialAssetHandle Handle) const;
 
+    PAnimationAssetHandle FindAnimation(const PGuid& Guid) const;
+
+    // The result is valid until the next animation is loaded.
+    const PAnimationAsset& GetAnimation(PAnimationAssetHandle Handle) const;
+
     // Records the copies for the assets loaded since the last call. PEngine calls it right after BeginFrame().
     void UploadPending(PCommandList& List);
 
@@ -133,10 +143,12 @@ private:
     // The references are the ones of the file. Call ResolveTextures() before using them.
     PResult<PMaterialData> ReadMaterial(const PAssetInfo& Info) const;
     void ResolveTextures(PMaterialData& Data, const PAssetInfo& Owner) const;
+    PResult<PAnimationData> ReadAnimation(const PAssetInfo& Info) const;
 
     PResult<void> ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info);
     PResult<void> ReloadMesh(PMeshAssetHandle Handle, const PAssetInfo& Info);
     PResult<void> ReloadMaterial(PMaterialAssetHandle Handle, const PAssetInfo& Info);
+    PResult<void> ReloadAnimation(PAnimationAssetHandle Handle, const PAssetInfo& Info);
 
     // Replaces the GUID if only the path is registered. Returns false if neither is.
     bool Resolve(PAssetReference& Reference) const;
@@ -174,4 +186,7 @@ private:
     PHandlePool<PMaterialAsset> Materials;
     PMap<PGuid, PMaterialAssetHandle> GuidToMaterial;
     PFailedAssets FailedMaterials;
+    PHandlePool<PAnimationAsset> Animations;
+    PMap<PGuid, PAnimationAssetHandle> GuidToAnimation;
+    PFailedAssets FailedAnimations;
 };

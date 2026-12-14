@@ -33,6 +33,7 @@
     <ClCompile Include="Private\SceneFile.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Public\Scene\AnimationComponent.h" />
     <ClInclude Include="Public\Scene\Camera.h" />
     <ClInclude Include="Public\Scene\ComponentRegistry.h" />
     <ClInclude Include="Public\Scene\ComponentStorage.h" />

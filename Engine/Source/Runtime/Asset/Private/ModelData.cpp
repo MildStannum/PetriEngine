@@ -20,6 +20,11 @@ PArray<uint8> PModelData::Serialize() const
         Writer.WriteValue(Node.Transform);
         Writer.WriteText(Node.Mesh);
     }
+    Writer.WriteValue(static_cast<uint32>(Animations.Num()));
+    for (const PString& Animation : Animations)
+    {
+        Writer.WriteText(Animation);
+    }
     return PAssetCacheFile::Finish(std::move(Writer));
 }
 
@@ -39,6 +44,14 @@ PResult<PModelData> PModelData::Deserialize(const PArray<uint8>& FileBytes)
         bRead = Reader.ReadText(Node.Name) && Reader.ReadValue(Node.Parent) && Reader.ReadValue(Node.Transform) &&
                 Reader.ReadText(Node.Mesh) && Node.Parent >= -1 && Node.Parent < static_cast<int32>(Index);
         Model.Nodes.Add(std::move(Node));
+    }
+    uint32 AnimationCount = 0;
+    bRead = bRead && Reader.ReadValue(AnimationCount);
+    for (uint32 Index = 0; bRead && Index < AnimationCount; ++Index)
+    {
+        PString Animation;
+        bRead = Reader.ReadText(Animation);
+        Model.Animations.Add(std::move(Animation));
     }
     if (!bRead)
     {

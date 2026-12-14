@@ -1,5 +1,6 @@
 #include "Launch/Engine.h"
 
+#include "Animation/AnimationSystem.h"
 #include "Asset/AssetImportManager.h"
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
@@ -164,11 +165,13 @@ PEngine::PEngine(const PEngineDesc& Desc)
 
     PSceneComponents::Register();
     Scene = PUniquePtr<PScene>::Make();
+    AnimationSystem = PUniquePtr<PAnimationSystem>::Make();
 }
 
 PEngine::~PEngine()
 {
     SetViewportSize(0, 0);
+    AnimationSystem.Reset();
     Scene.Reset();
     Renderer.Reset();
     AssetWatcher.Reset();
@@ -379,6 +382,11 @@ PScene& PEngine::GetScene()
     return *Scene;
 }
 
+const PAnimationSystem& PEngine::GetAnimationSystem() const
+{
+    return *AnimationSystem;
+}
+
 PResult<void> PEngine::LoadScene(const PPath& File)
 {
     PE_ASSERT(!bRenderingFrame);
@@ -418,6 +426,7 @@ void PEngine::RestoreScene(const PScene& Copy, const PPath& File, bool bModified
 {
     PE_ASSERT(!bRenderingFrame);
     Scene->CopyFrom(Copy);
+    AnimationSystem->Reset();
     SceneFile = File;
     bSceneModified = bModified;
     if (Application)
@@ -566,6 +575,7 @@ void PEngine::RunFrames()
         if (bPlaying)
         {
             Application->UpdatePlay(*this, FrameSeconds);
+            AnimationSystem->Update(*Scene, *AssetManager, FrameSeconds);
         }
 
         // Before the windows of the engine: a dock space has to come before the windows in it.
@@ -624,6 +634,7 @@ void PEngine::FinishSceneChange(const PPath& File)
 {
     SceneFile = File;
     bSceneModified = false;
+    AnimationSystem->Reset();
     if (Application)
     {
         Application->OnSceneChanged(*this, PSceneChange::Replaced);

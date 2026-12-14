@@ -210,6 +210,39 @@ PMaterialAssetHandle PAssetManager::CreateMaterial(const PAssetInfo& Info, const
     return Handle;
 }
 
+PAnimationAssetHandle PAssetManager::LoadAnimation(const PGuid& Guid)
+{
+    PE_ASSERT(!Device.IsInFrame());
+    const PAnimationAssetHandle Loaded = FindAnimation(Guid);
+    if (Loaded.IsValid())
+    {
+        return Loaded;
+    }
+
+    if (HasFailed(FailedAnimations, Guid))
+    {
+        return {};
+    }
+
+    const PAssetInfo* Info = FindInfo(Guid, PAnimationData::TypeName);
+    if (!Info)
+    {
+        FailedAnimations.Add(Guid, Registry.Find(Guid) != nullptr);
+        return {};
+    }
+    PResult<PAnimationData> Data = ReadAnimation(*Info);
+    if (!Data.IsOk())
+    {
+        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        FailedAnimations.Add(Guid, true);
+        return {};
+    }
+    FailedAnimations.Remove(Guid);
+    const PAnimationAssetHandle Handle = Animations.Add({Guid, std::move(Data.GetValue())});
+    GuidToAnimation.Add(Guid, Handle);
+    return Handle;
+}
+
 void PAssetManager::SetMaterialValue(
     PMaterialAssetHandle Handle, PStringView Name, const double* Components, int32 Count)
 {
@@ -325,10 +358,12 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
         FailedTextures.Remove(Guid);
         FailedMeshes.Remove(Guid);
         FailedMaterials.Remove(Guid);
+        FailedAnimations.Remove(Guid);
         const PTextureAssetHandle Texture = FindTexture(Guid);
         const PMeshAssetHandle Mesh = FindMesh(Guid);
         const PMaterialAssetHandle Material = FindMaterial(Guid);
-        if (!Texture.IsValid() && !Mesh.IsValid() && !Material.IsValid())
+        const PAnimationAssetHandle Animation = FindAnimation(Guid);
+        if (!Texture.IsValid() && !Mesh.IsValid() && !Material.IsValid() && !Animation.IsValid())
         {
             continue;
         }
@@ -338,9 +373,10 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
             PE_LOG(LogAsset, Warning, "The loaded asset {} is no longer in its source", Guid.ToString());
             continue;
         }
-        const PResult<void> Result = Texture.IsValid() ? ReloadTexture(Texture, *Info)
-                                     : Mesh.IsValid()  ? ReloadMesh(Mesh, *Info)
-                                                       : ReloadMaterial(Material, *Info);
+        const PResult<void> Result = Texture.IsValid()    ? ReloadTexture(Texture, *Info)
+                                     : Mesh.IsValid()     ? ReloadMesh(Mesh, *Info)
+                                     : Material.IsValid() ? ReloadMaterial(Material, *Info)
+                                                          : ReloadAnimation(Animation, *Info);
         if (!Result.IsOk())
         {
             PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Result.GetError());
@@ -382,6 +418,17 @@ PMaterialAssetHandle PAssetManager::FindMaterial(const PGuid& Guid) const
 const PMaterialAsset& PAssetManager::GetMaterial(PMaterialAssetHandle Handle) const
 {
     return Materials.Get(Handle);
+}
+
+PAnimationAssetHandle PAssetManager::FindAnimation(const PGuid& Guid) const
+{
+    const PAnimationAssetHandle* Handle = GuidToAnimation.Find(Guid);
+    return Handle ? *Handle : PAnimationAssetHandle();
+}
+
+const PAnimationAsset& PAssetManager::GetAnimation(PAnimationAssetHandle Handle) const
+{
+    return Animations.Get(Handle);
 }
 
 void PAssetManager::UploadPending(PCommandList& List)
@@ -491,6 +538,16 @@ void PAssetManager::ResolveTextures(PMaterialData& Data, const PAssetInfo& Owner
     }
 }
 
+PResult<PAnimationData> PAssetManager::ReadAnimation(const PAssetInfo& Info) const
+{
+    const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(Info);
+    if (!Bytes.IsOk())
+    {
+        return PError{Bytes.GetError()};
+    }
+    return PAnimationData::Deserialize(Bytes.GetValue());
+}
+
 PResult<void> PAssetManager::ReloadTexture(PTextureAssetHandle Handle, const PAssetInfo& Info)
 {
     PResult<PTextureData> Data = ReadTexture(Info);
@@ -543,6 +600,19 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
     Asset.BlendMode = Data.GetValue().BlendMode;
     Asset.AlphaCutoff = Data.GetValue().AlphaCutoff;
     Asset.bTwoSided = Data.GetValue().bTwoSided;
+    ++Asset.Revision;
+    return {};
+}
+
+PResult<void> PAssetManager::ReloadAnimation(PAnimationAssetHandle Handle, const PAssetInfo& Info)
+{
+    PResult<PAnimationData> Data = ReadAnimation(Info);
+    if (!Data.IsOk())
+    {
+        return PError{Data.GetError()};
+    }
+    PAnimationAsset& Asset = Animations.Get(Handle);
+    Asset.Data = std::move(Data.GetValue());
     ++Asset.Revision;
     return {};
 }

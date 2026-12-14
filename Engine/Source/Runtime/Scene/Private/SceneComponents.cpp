@@ -1,6 +1,8 @@
 #include "Scene/SceneComponents.h"
 
+#include "Asset/AnimationData.h"
 #include "Asset/MeshData.h"
+#include "Scene/AnimationComponent.h"
 #include "Scene/Camera.h"
 #include "Scene/ComponentRegistry.h"
 #include "Scene/Light.h"
@@ -12,6 +14,13 @@ PFieldDisplay MakePositive(const char* Unit, float Min = 0.0f)
 {
     PFieldDisplay Display;
     Display.Min = Min;
+    Display.Unit = Unit;
+    return Display;
+}
+
+PFieldDisplay MakeUnit(const char* Unit)
+{
+    PFieldDisplay Display;
     Display.Unit = Unit;
     return Display;
 }
@@ -35,6 +44,12 @@ void PSceneComponents::Register()
     PComponentRegistry::Register<PMeshComponent>("Mesh")
         .AssetField("Mesh", &PMeshComponent::Mesh, PMeshData::TypeName)
         .Field("Materials", &PMeshComponent::Materials);
+    PComponentRegistry::Register<PAnimationComponent>("Animation")
+        .AssetField("Clip", &PAnimationComponent::Clip, PAnimationData::TypeName)
+        .Field("Time", &PAnimationComponent::Time, MakeUnit("s"))
+        .Field("Speed", &PAnimationComponent::Speed)
+        .Field("Loop", &PAnimationComponent::bLoop)
+        .Field("Playing", &PAnimationComponent::bPlaying);
     PComponentRegistry::Register<PDirectionalLightComponent>("DirectionalLight")
         .Field("Color", &PDirectionalLightComponent::Color)
         .Field("Illuminance", &PDirectionalLightComponent::Illuminance, MakePositive("lux"));

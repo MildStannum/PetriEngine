@@ -14,6 +14,7 @@
 #include "Scene/Camera.h"
 #include "Scene/Entity.h"
 
+class PAnimationSystem;
 class PApplication;
 class PAssetImportManager;
 class PAssetManager;
@@ -65,7 +66,7 @@ public:
     // Does after the frame what closing the window does.
     void RequestExit();
 
-    // Whether PApplication::UpdatePlay() is called. True unless the editor stops the time.
+    // Whether PApplication::UpdatePlay() is called and animations play. True unless the editor stops the time.
     bool IsPlaying() const;
     void SetPlaying(bool bInPlaying);
 
@@ -115,6 +116,9 @@ public:
     PRenderer& GetRenderer();
     const PRenderer& GetRenderer() const;
     PScene& GetScene();
+
+    // Plays the animations of the scene between PApplication::UpdatePlay() and Update(), while IsPlaying().
+    const PAnimationSystem& GetAnimationSystem() const;
 
     // Call these in PApplication::Initialize() and Update(). Transient entities are not in scene files and stay in the
     // scene. One below an entity that is destroyed becomes a root.
@@ -216,6 +220,7 @@ private:
     PUniquePtr<PAssetWatcher> AssetWatcher;
     PUniquePtr<PRenderer> Renderer;
     PUniquePtr<PScene> Scene;
+    PUniquePtr<PAnimationSystem> AnimationSystem;
     PPath SceneFile;
     bool bSceneModified = false;
 

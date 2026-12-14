@@ -26,6 +26,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Private\AnimationData.cpp" />
     <ClCompile Include="Private\AssetCacheFile.cpp" />
     <ClCompile Include="Private\AssetImportManager.cpp" />
     <ClCompile Include="Private\AssetManager.cpp" />
@@ -52,6 +53,8 @@
     <ClInclude Include="Private\DfgTable.h" />
     <ClInclude Include="Private\TextureCompiler.h" />
     <ClInclude Include="Private\TextureConvert.h" />
+    <ClInclude Include="Public\Asset\AnimationAsset.h" />
+    <ClInclude Include="Public\Asset\AnimationData.h" />
     <ClInclude Include="Public\Asset\AssetImporter.h" />
     <ClInclude Include="Public\Asset\AssetImportManager.h" />
     <ClInclude Include="Public\Asset\AssetLog.h" />

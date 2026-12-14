@@ -25,6 +25,9 @@ struct PQuaternion
     PVector3 GetRight() const;
     PVector3 GetUp() const;
 
+    // Turns by an equal angle for each equal step of Alpha, from A at 0 to B at 1, on the short way.
+    static PQuaternion Slerp(const PQuaternion& A, const PQuaternion& B, float Alpha);
+
     // True for Q and -Q, which are the same rotation.
     static bool IsNearlyEqual(const PQuaternion& A, const PQuaternion& B, float Tolerance = PMath::Tolerance);
 

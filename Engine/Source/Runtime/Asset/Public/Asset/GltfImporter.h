@@ -3,13 +3,14 @@
 #include "Asset/AssetImporter.h"
 
 // Makes a mesh asset from each mesh of a .gltf or a .glb, and a model asset from the nodes of its default scene.
+// Makes an animation asset from each animation that moves these nodes. Leaves out the weights of morph targets.
 // "Materials" in the settings gives the slots of the meshes their default materials, by the name of the slot.
 // Extracts the images inside the file, and suggests the usage of the images that the materials use. Generates a
 // material for each slot that is not in "Materials".
 class PGltfImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 10;
+    static constexpr int32 Version = 11;
 
     PName GetName() const override;
     int32 GetVersion() const override;

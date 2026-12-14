@@ -8,6 +8,7 @@
 
 #include "Asset/GltfImporter.h"
 
+#include "Asset/AnimationData.h"
 #include "Asset/AssetLog.h"
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
@@ -18,12 +19,14 @@
 #include "Core/Platform/FileSystem.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <initializer_list>
 #include <span>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace
 {
@@ -1026,22 +1029,39 @@ fastgltf::TRS GetLocalTransform(const fastgltf::Node& Node)
     return Transform;
 }
 
+PVector3 ToEngineTranslation(float X, float Y, float Z)
+{
+    return ToEngineAxes(X, Y, Z) * CentimetersPerMeter;
+}
+
+PQuaternion ToEngineRotation(float X, float Y, float Z, float W)
+{
+    // The axis changes like a direction. The angle changes its sign, because the mirror turns rotations around.
+    const PVector3 Axis = -ToEngineAxes(X, Y, Z);
+    return {Axis.X, Axis.Y, Axis.Z, W};
+}
+
+PVector3 ToEngineScale(float X, float Y, float Z)
+{
+    return {Z, X, Y};
+}
+
 PTransform ToEngineTransform(const fastgltf::TRS& Source)
 {
     const auto& Translation = Source.translation;
     const auto& Rotation = Source.rotation;
+    const auto& Scale = Source.scale;
     PTransform Transform;
-    Transform.Translation = ToEngineAxes(Translation.x(), Translation.y(), Translation.z()) * CentimetersPerMeter;
-
-    // The axis changes like a direction. The angle changes its sign, because the mirror turns rotations around.
-    const PVector3 Axis = -ToEngineAxes(Rotation.x(), Rotation.y(), Rotation.z());
-    Transform.Rotation = PQuaternion{Axis.X, Axis.Y, Axis.Z, Rotation.w()}.GetNormalized();
-    Transform.Scale = {Source.scale.z(), Source.scale.x(), Source.scale.y()};
+    Transform.Translation = ToEngineTranslation(Translation.x(), Translation.y(), Translation.z());
+    Transform.Rotation = ToEngineRotation(Rotation.x(), Rotation.y(), Rotation.z(), Rotation.w()).GetNormalized();
+    Transform.Scale = ToEngineScale(Scale.x(), Scale.y(), Scale.z());
     return Transform;
 }
 
 // The nodes of the default scene, or of the first scene if there is no default. The asset must have a scene.
-PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString>& MeshNames)
+// OutSources gets the node of the glTF for each node of the model.
+PResult<PModelData>
+MakeModel(const fastgltf::Asset& Asset, const PArray<PString>& MeshNames, PArray<size_t>& OutSources)
 {
     const size_t SceneIndex = Asset.defaultScene.value_or(0);
     if (SceneIndex >= Asset.scenes.size())
@@ -1050,10 +1070,7 @@ PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString
     }
 
     PModelData Model;
-
-    // The node of the glTF for each node of the model.
-    PArray<size_t> Sources;
-    const auto AddNodes = [&Asset, &MeshNames, &Model, &Sources](const auto& Indices, int32 Parent)
+    const auto AddNodes = [&Asset, &MeshNames, &Model, &OutSources](const auto& Indices, int32 Parent)
     {
         for (const size_t Index : Indices)
         {
@@ -1067,29 +1084,331 @@ PResult<PModelData> MakeModel(const fastgltf::Asset& Asset, const PArray<PString
                 Node.Mesh = MeshNames[static_cast<int32>(*Source.meshIndex)];
             }
             Model.Nodes.Add(std::move(Node));
-            Sources.Add(Index);
+            OutSources.Add(Index);
         }
     };
 
     AddNodes(Asset.scenes[SceneIndex].nodeIndices, -1);
-    for (int32 Index = 0; Index < Sources.Num(); ++Index)
+    for (int32 Index = 0; Index < OutSources.Num(); ++Index)
     {
         // Also ends loops.
-        if (static_cast<size_t>(Sources.Num()) > Asset.nodes.size())
+        if (static_cast<size_t>(OutSources.Num()) > Asset.nodes.size())
         {
             return PError{"A node has more than one parent"};
         }
-        const auto& Children = Asset.nodes[Sources[Index]].children;
+        const auto& Children = Asset.nodes[OutSources[Index]].children;
         for (const size_t Child : Children)
         {
             if (Child >= Asset.nodes.size())
             {
-                return PError{PString::Format("Node {}: The child {} does not exist", Sources[Index], Child)};
+                return PError{PString::Format("Node {}: The child {} does not exist", OutSources[Index], Child)};
             }
         }
         AddNodes(Children, Index);
     }
     return Model;
+}
+
+// Makes the clip of one animation, which can move the nodes of the model.
+class PAnimationBuilder
+{
+public:
+    PAnimationBuilder(
+        const fastgltf::Asset& InAsset, const PModelData& InModel, const PArray<size_t>& InSources, PString InLogName)
+        : Asset(InAsset),
+          Model(InModel),
+          Sources(InSources),
+          LogName(std::move(InLogName))
+    {
+    }
+
+    // Call it once. The clip has no tracks if the animation moves nothing.
+    PResult<PAnimationData> Build(const fastgltf::Animation& Animation)
+    {
+        int32 LostCount = 0;
+        int32 RepeatedCount = 0;
+        for (const fastgltf::AnimationChannel& Channel : Animation.channels)
+        {
+            PAnimationTrack Track;
+            if (!FindProperty(Channel.path, Track.Property))
+            {
+                continue;
+            }
+            Track.Node = Channel.nodeIndex.has_value() ? Sources.IndexOf(*Channel.nodeIndex) : IndexNone;
+            if (Track.Node == IndexNone)
+            {
+                ++LostCount;
+                continue;
+            }
+            if (HasTrack(Track.Node, Track.Property))
+            {
+                ++RepeatedCount;
+                continue;
+            }
+            const PResult<void> Read = ReadKeys(Animation, Channel.samplerIndex, Track);
+            if (!Read.IsOk())
+            {
+                return PError{PString::Format("{}: {}", LogName, Read.GetError())};
+            }
+            Clip.Tracks.Add(std::move(Track));
+        }
+        if (LostCount > 0)
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped {} channels without a node of the scene", LogName, LostCount);
+        }
+        if (RepeatedCount > 0)
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped {} channels that repeat another one", LogName, RepeatedCount);
+        }
+        if (!Clip.Tracks.IsEmpty())
+        {
+            AddNodes();
+            MoveToStart();
+        }
+        return std::move(Clip);
+    }
+
+private:
+    static bool FindProperty(fastgltf::AnimationPath Path, PAnimationProperty& OutProperty)
+    {
+        switch (Path)
+        {
+            case fastgltf::AnimationPath::Translation:
+                OutProperty = PAnimationProperty::Translation;
+                return true;
+            case fastgltf::AnimationPath::Rotation:
+                OutProperty = PAnimationProperty::Rotation;
+                return true;
+            case fastgltf::AnimationPath::Scale:
+                OutProperty = PAnimationProperty::Scale;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static PAnimationInterpolation GetInterpolation(fastgltf::AnimationInterpolation Interpolation)
+    {
+        switch (Interpolation)
+        {
+            case fastgltf::AnimationInterpolation::Step:
+                return PAnimationInterpolation::Step;
+            case fastgltf::AnimationInterpolation::CubicSpline:
+                return PAnimationInterpolation::CubicSpline;
+            default:
+                return PAnimationInterpolation::Linear;
+        }
+    }
+
+    bool HasTrack(int32 Node, PAnimationProperty Property) const
+    {
+        for (const PAnimationTrack& Track : Clip.Tracks)
+        {
+            if (Track.Node == Node && Track.Property == Property)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    PResult<void> ReadKeys(const fastgltf::Animation& Animation, size_t SamplerIndex, PAnimationTrack& Track) const
+    {
+        if (SamplerIndex >= Animation.samplers.size())
+        {
+            return PError{PString::Format("The sampler {} does not exist", SamplerIndex)};
+        }
+        const fastgltf::AnimationSampler& Sampler = Animation.samplers[SamplerIndex];
+        if (Sampler.inputAccessor >= Asset.accessors.size() || Sampler.outputAccessor >= Asset.accessors.size())
+        {
+            return PError{PString::Format("An accessor of the sampler {} does not exist", SamplerIndex)};
+        }
+        const fastgltf::Accessor& Input = Asset.accessors[Sampler.inputAccessor];
+        const fastgltf::Accessor& Output = Asset.accessors[Sampler.outputAccessor];
+        const bool bRotation = Track.Property == PAnimationProperty::Rotation;
+        if (Input.type != fastgltf::AccessorType::Scalar || Input.componentType != fastgltf::ComponentType::Float ||
+            Output.type != (bRotation ? fastgltf::AccessorType::Vec4 : fastgltf::AccessorType::Vec3))
+        {
+            return PError{PString::Format("The keys of the sampler {} have the wrong type", SamplerIndex)};
+        }
+        Track.Interpolation = GetInterpolation(Sampler.interpolation);
+        const size_t ValuesPerKey = Track.Interpolation == PAnimationInterpolation::CubicSpline ? 3 : 1;
+        if (Output.count != Input.count * ValuesPerKey || Output.count > static_cast<size_t>(INT32_MAX / 4))
+        {
+            return PError{
+                PString::Format("The sampler {} has {} values for {} keys", SamplerIndex, Output.count, Input.count)};
+        }
+
+        AppendValues<float>(
+            Asset,
+            Input,
+            Track.Times,
+            [](float Time)
+            {
+                return Time;
+            });
+        for (int32 Key = 0; Key < Track.Times.Num(); ++Key)
+        {
+            if (!std::isfinite(Track.Times[Key]) || (Key > 0 && Track.Times[Key] <= Track.Times[Key - 1]))
+            {
+                return PError{PString::Format("The times of the sampler {} do not go up", SamplerIndex)};
+            }
+        }
+        if (bRotation)
+        {
+            ReadRotations(Output, Track);
+        }
+        else
+        {
+            ReadVectors(Output, Track);
+        }
+        return {};
+    }
+
+    void ReadVectors(const fastgltf::Accessor& Accessor, PAnimationTrack& Track) const
+    {
+        const auto ToEngine = Track.Property == PAnimationProperty::Scale ? ToEngineScale : ToEngineTranslation;
+        PArray<PVector3> Values;
+        AppendValues<fastgltf::math::fvec3>(
+            Asset,
+            Accessor,
+            Values,
+            [ToEngine](const fastgltf::math::fvec3& Value)
+            {
+                return ToEngine(Value.x(), Value.y(), Value.z());
+            });
+        CopyValues(Values, Track);
+    }
+
+    void ReadRotations(const fastgltf::Accessor& Accessor, PAnimationTrack& Track) const
+    {
+        PArray<PQuaternion> Values;
+        AppendValues<fastgltf::math::fvec4>(
+            Asset,
+            Accessor,
+            Values,
+            [](const fastgltf::math::fvec4& Value)
+            {
+                return ToEngineRotation(Value.x(), Value.y(), Value.z(), Value.w());
+            });
+
+        // The tangents are not rotations.
+        const bool bTangents = Track.Interpolation == PAnimationInterpolation::CubicSpline;
+        for (int32 Index = bTangents ? 1 : 0; Index < Values.Num(); Index += bTangents ? 3 : 1)
+        {
+            PQuaternion& Value = Values[Index];
+            Value = Value.GetNormalized();
+            if (bTangents || Index == 0)
+            {
+                continue;
+            }
+
+            // Both signs are the same rotation. This one is on the short way from the last key.
+            const PQuaternion& Last = Values[Index - 1];
+            if (Last.X * Value.X + Last.Y * Value.Y + Last.Z * Value.Z + Last.W * Value.W < 0.0f)
+            {
+                Value = {-Value.X, -Value.Y, -Value.Z, -Value.W};
+            }
+        }
+        CopyValues(Values, Track);
+    }
+
+    template <typename T>
+    static void CopyValues(const PArray<T>& Values, PAnimationTrack& Track)
+    {
+        Track.Values.SetNum(Values.Num() * static_cast<int32>(sizeof(T) / sizeof(float)));
+        std::memcpy(Track.Values.GetData(), Values.GetData(), static_cast<size_t>(Values.Num()) * sizeof(T));
+    }
+
+    // Takes the nodes of the tracks and their ancestors from the model, and makes the tracks refer to them.
+    void AddNodes()
+    {
+        PArray<int32> NewIndices;
+        AppendCopies<int32>(NewIndices, Model.Nodes.Num(), IndexNone);
+        for (const PAnimationTrack& Track : Clip.Tracks)
+        {
+            for (int32 Node = Track.Node; Node >= 0; Node = Model.Nodes[Node].Parent)
+            {
+                NewIndices[Node] = 0;
+            }
+        }
+        for (int32 Index = 0; Index < Model.Nodes.Num(); ++Index)
+        {
+            if (NewIndices[Index] != IndexNone)
+            {
+                const PModelNode& Node = Model.Nodes[Index];
+                NewIndices[Index] = Clip.Nodes.Num();
+                Clip.Nodes.Add({Node.Name, Node.Parent >= 0 ? NewIndices[Node.Parent] : -1});
+            }
+        }
+        for (PAnimationTrack& Track : Clip.Tracks)
+        {
+            Track.Node = NewIndices[Track.Node];
+        }
+    }
+
+    // Exporters often start at a later frame, which would be a pause in each loop.
+    void MoveToStart()
+    {
+        float First = Clip.Tracks[0].Times[0];
+        for (const PAnimationTrack& Track : Clip.Tracks)
+        {
+            First = PMath::Min(First, Track.Times[0]);
+        }
+        for (PAnimationTrack& Track : Clip.Tracks)
+        {
+            for (float& Time : Track.Times)
+            {
+                Time -= First;
+            }
+            Clip.Duration = PMath::Max(Clip.Duration, Track.Times.Last());
+        }
+    }
+
+    const fastgltf::Asset& Asset;
+    const PModelData& Model;
+
+    // The node of the glTF for each node of the model.
+    const PArray<size_t>& Sources;
+    PString LogName;
+
+    // The tracks refer to the nodes of the model until AddNodes().
+    PAnimationData Clip;
+};
+
+// Adds the assets to Result, and their names to the model. Returns how many there are.
+PResult<int32> AddAnimations(
+    const fastgltf::Asset& Asset,
+    const std::vector<fastgltf::Animation>& Animations,
+    const PPath& SourceFile,
+    const PArray<size_t>& Sources,
+    PModelData& Model,
+    PImportResult& Result)
+{
+    const PArray<PString> Names = MakeNames(Animations, "Animation");
+    for (int32 Index = 0; Index < Names.Num(); ++Index)
+    {
+        const PString LogName = PString::Format("{}, animation {}", SourceFile, Names[Index]);
+        PAnimationBuilder Builder(Asset, Model, Sources, LogName);
+        const PResult<PAnimationData> Clip = Builder.Build(Animations[static_cast<size_t>(Index)]);
+        if (!Clip.IsOk())
+        {
+            return PError{Clip.GetError()};
+        }
+        if (Clip.GetValue().Tracks.IsEmpty())
+        {
+            PE_LOG(LogAsset, Warning, "{}: Skipped, because it moves no nodes", LogName);
+            continue;
+        }
+        Model.Animations.Add(Names[Index]);
+        PImportedAsset Imported;
+        Imported.Type = PAnimationData::TypeName;
+        Imported.Name = Names[Index];
+        Imported.CacheExtension = PAnimationData::CacheExtension;
+        Imported.Bytes = Clip.GetValue().Serialize();
+        Result.Assets.Add(std::move(Imported));
+    }
+    return Model.Animations.Num();
 }
 
 // The default material for each slot that has one.
@@ -1121,8 +1440,9 @@ PName PGltfImporter::GetName() const
 
 int32 PGltfImporter::GetVersion() const
 {
-    constexpr uint32 Formats = (PModelData::FormatVersion << 8) | PMeshData::FormatVersion;
-    return (Version << 16) | static_cast<int32>(Formats);
+    constexpr uint32 Formats = (PAnimationData::FormatVersion << 16) | (PModelData::FormatVersion << 8) |
+                               PMeshData::FormatVersion;
+    return (Version << 24) | static_cast<int32>(Formats);
 }
 
 PArray<PString> PGltfImporter::GetExtensions() const
@@ -1172,7 +1492,7 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Getter.get(),
         std::filesystem::path(),
         fastgltf::Options::None,
-        fastgltf::Category::Scenes | fastgltf::Category::Meshes);
+        fastgltf::Category::Scenes | fastgltf::Category::Meshes | fastgltf::Category::Animations);
     const fastgltf::Error LoadError = Loaded.error();
     if (LoadError == fastgltf::Error::MissingExtensions || LoadError == fastgltf::Error::UnknownRequiredExtension)
     {
@@ -1191,6 +1511,9 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
     {
         return PError{BuffersLoaded.GetError()};
     }
+
+    // fastgltf would refuse the file for channels that can be skipped. PAnimationBuilder checks what it reads.
+    const std::vector<fastgltf::Animation> Animations = std::exchange(Asset.animations, {});
 
     // Needs the buffers, to check that the accessors are inside them.
     const fastgltf::Error ValidateError = fastgltf::validate(Asset);
@@ -1231,22 +1554,34 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
         Result.Assets.Add(std::move(Imported));
     }
 
+    PModelData Model;
+    PArray<size_t> Sources;
     if (!Asset.scenes.empty())
     {
-        const PResult<PModelData> Model = MakeModel(Asset, Names);
-        if (!Model.IsOk())
+        PResult<PModelData> Made = MakeModel(Asset, Names, Sources);
+        if (!Made.IsOk())
         {
-            return PError{Model.GetError()};
+            return PError{Made.GetError()};
         }
+        Model = std::move(Made.GetValue());
+    }
+    const PResult<int32> AnimationCount = AddAnimations(Asset, Animations, SourceFile, Sources, Model, Result);
+    if (!AnimationCount.IsOk())
+    {
+        return PError{AnimationCount.GetError()};
+    }
+    if (!Asset.scenes.empty())
+    {
         PImportedAsset Imported;
         Imported.Type = PModelData::TypeName;
         Imported.Name = SourceFile.GetStem();
         Imported.CacheExtension = PModelData::CacheExtension;
-        Imported.Bytes = Model.GetValue().Serialize();
+        Imported.Bytes = Model.Serialize();
         Result.Assets.Add(std::move(Imported));
     }
 
     const PArray<PImageSource> Images = AddImages(Asset, SourceFile, Result);
     AddMaterials(Asset, SourceFile, Materials.GetValue(), Images, Result);
+    Result.Summary = PString::Format("{} assets, {} animations", Result.Assets.Num(), AnimationCount.GetValue());
     return Result;
 }

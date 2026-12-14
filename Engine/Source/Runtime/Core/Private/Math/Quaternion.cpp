@@ -42,6 +42,13 @@ PVector3 PQuaternion::GetUp() const
     return RotateVector(PVector3::Up);
 }
 
+PQuaternion PQuaternion::Slerp(const PQuaternion& A, const PQuaternion& B, float Alpha)
+{
+    // DirectXMath does not normalize, which matters where it blends nearly equal rotations linearly.
+    const DirectX::XMVECTOR Blended = DirectX::XMQuaternionSlerp(PSimd::Load(A), PSimd::Load(B), Alpha);
+    return PSimd::ToQuaternion(DirectX::XMQuaternionNormalize(Blended));
+}
+
 bool PQuaternion::IsNearlyEqual(const PQuaternion& A, const PQuaternion& B, float Tolerance)
 {
     const PVector4 Left = {A.X, A.Y, A.Z, A.W};

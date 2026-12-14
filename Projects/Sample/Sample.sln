@@ -12,6 +12,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RenderCore", "..\..\Engine\
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Scene", "..\..\Engine\Source\Runtime\Scene\Scene.vcxproj", "{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Animation", "..\..\Engine\Source\Runtime\Animation\Animation.vcxproj", "{E17B5C48-3D92-4A6F-B05E-72C9A4D8136F}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Asset", "..\..\Engine\Source\Runtime\Asset\Asset.vcxproj", "{9D27C4E6-58A1-4F3B-8E0C-1B6A7D5F2E94}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Renderer", "..\..\Engine\Source\Runtime\Renderer\Renderer.vcxproj", "{60F71C09-854A-46B8-AA46-E93B3B775870}"
@@ -62,6 +64,10 @@ Global
 		{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}.Debug|x64.Build.0 = Debug|x64
 		{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}.Release|x64.ActiveCfg = Release|x64
 		{3F6A1D52-7B0E-4C89-A4D3-5E92C81B7F06}.Release|x64.Build.0 = Release|x64
+		{E17B5C48-3D92-4A6F-B05E-72C9A4D8136F}.Debug|x64.ActiveCfg = Debug|x64
+		{E17B5C48-3D92-4A6F-B05E-72C9A4D8136F}.Debug|x64.Build.0 = Debug|x64
+		{E17B5C48-3D92-4A6F-B05E-72C9A4D8136F}.Release|x64.ActiveCfg = Release|x64
+		{E17B5C48-3D92-4A6F-B05E-72C9A4D8136F}.Release|x64.Build.0 = Release|x64
 		{9D27C4E6-58A1-4F3B-8E0C-1B6A7D5F2E94}.Debug|x64.ActiveCfg = Debug|x64
 		{9D27C4E6-58A1-4F3B-8E0C-1B6A7D5F2E94}.Debug|x64.Build.0 = Debug|x64
 		{9D27C4E6-58A1-4F3B-8E0C-1B6A7D5F2E94}.Release|x64.ActiveCfg = Release|x64

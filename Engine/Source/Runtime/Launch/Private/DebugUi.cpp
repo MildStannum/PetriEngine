@@ -1,5 +1,6 @@
 #include "DebugUi.h"
 
+#include "Animation/AnimationSystem.h"
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
 #include "Asset/AssetWatcher.h"
@@ -491,6 +492,15 @@ void PDebugUi::DrawScene(PEngine& Engine)
 {
     const PScene& Scene = Engine.GetScene();
     const PRenderer& Renderer = Engine.GetRenderer();
+    const PAnimationStats& Animation = Engine.GetAnimationSystem().GetStats();
+    if (Animation.PlayerCount > 0)
+    {
+        ImGui::Text(
+            "Animations: %d, tracks: %d, missing: %d",
+            Animation.PlayerCount,
+            Animation.TrackCount,
+            Animation.MissingNodeCount);
+    }
     const PString Label = PString::Format(
         "Scene: {}, drawn: {}, lights: {}###Scene",
         Scene.GetEntityCount(),
