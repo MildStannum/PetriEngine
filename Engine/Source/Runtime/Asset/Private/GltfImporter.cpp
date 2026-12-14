@@ -540,6 +540,36 @@ void MakeSkeleton(const fastgltf::Asset& Asset, const PSceneTree& Tree, PGltfSki
     Skin.Skeleton.MakeSkinMatrices(Locals, Skin.ReferenceSkinMatrices);
 }
 
+// For each mesh, the names that Blender writes for its morph targets. Empty if it has none.
+PArray<PArray<PString>> FindMorphTargetNames(const fastgltf::Asset& Asset, const PArray<uint8>& Bytes)
+{
+    PArray<PArray<PString>> Names;
+    Names.SetNum(static_cast<int32>(Asset.meshes.size()));
+    const bool bMorph = std::any_of(
+        Asset.meshes.begin(),
+        Asset.meshes.end(),
+        [](const fastgltf::Mesh& Mesh)
+        {
+            return !Mesh.primitives.empty() && !Mesh.primitives[0].targets.empty();
+        });
+    if (!bMorph)
+    {
+        return Names;
+    }
+
+    // fastgltf does not keep the extras.
+    const PResult<PJsonValue> Json = PJson::Parse(GetJsonText(Bytes));
+    for (int32 Mesh = 0; Json.IsOk() && Mesh < Names.Num(); ++Mesh)
+    {
+        const PJsonValue& Source = Json.GetValue()["meshes"][Mesh]["extras"]["targetNames"];
+        for (int32 Index = 0; Source.IsArray() && Index < Source.Num(); ++Index)
+        {
+            Names[Mesh].Add(Source[Index].GetString());
+        }
+    }
+    return Names;
+}
+
 class PMeshBuilder
 {
 public:
@@ -548,10 +578,12 @@ public:
         const fastgltf::Asset& InAsset,
         const fastgltf::Mesh& InSource,
         const PGltfSkin* InSkin,
+        const PArray<PString>& InTargetNames,
         const PString& InLogName)
         : Asset(InAsset),
           Source(InSource),
           Skin(InSkin),
+          TargetNames(InTargetNames),
           LogName(InLogName)
     {
     }
@@ -569,6 +601,7 @@ public:
                 bHasColors |= FindAttribute(Asset, Primitive, "COLOR_0") != nullptr;
             }
         }
+        AddMorphTargets();
         for (size_t Index = 0; Index < Source.primitives.size(); ++Index)
         {
             const fastgltf::Primitive& Primitive = Source.primitives[Index];
@@ -601,6 +634,63 @@ private:
         return Primitive.type == fastgltf::PrimitiveType::Triangles && FindAttribute(Asset, Primitive, "POSITION");
     }
 
+    // Without the deltas.
+    void AddMorphTargets()
+    {
+        const fastgltf::Primitive* First = nullptr;
+        for (const fastgltf::Primitive& Primitive : Source.primitives)
+        {
+            if (!IsUsable(Primitive))
+            {
+                continue;
+            }
+            First = First ? First : &Primitive;
+            if (Primitive.targets.size() != First->targets.size())
+            {
+                PE_LOG(
+                    LogAsset,
+                    Warning,
+                    "{}: Skipped the morph targets, because the primitives have different numbers of them",
+                    LogName);
+                return;
+            }
+        }
+        if (!First || First->targets.empty())
+        {
+            return;
+        }
+        for (size_t Index = 0; Index < First->targets.size(); ++Index)
+        {
+            const int32 Target = static_cast<int32>(Index);
+            const bool bNamed = Target < TargetNames.Num() && !TargetNames[Target].IsEmpty();
+            Mesh.MorphTargets.Emplace().Name = bNamed ? TargetNames[Target] : PString::Format("Target_{}", Target);
+            bool bNormals = false;
+            for (const fastgltf::Primitive& Primitive : Source.primitives)
+            {
+                bNormals |= IsUsable(Primitive) &&
+                            Primitive.findTargetAttribute(Index, "NORMAL") != Primitive.targets[Index].end();
+            }
+            bHasTargetNormals.Add(bNormals);
+        }
+        if (Source.weights.size() == First->targets.size())
+        {
+            for (const float Weight : Source.weights)
+            {
+                Mesh.DefaultMorphWeights.Add(Weight);
+            }
+        }
+        else if (!Source.weights.empty())
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}: Skipped the default weights, because there are {} for {} morph targets",
+                LogName,
+                Source.weights.size(),
+                First->targets.size());
+        }
+    }
+
     PResult<void> AddPrimitive(const fastgltf::Primitive& Primitive)
     {
         const fastgltf::Accessor& Positions = *FindAttribute(Asset, Primitive, "POSITION");
@@ -624,6 +714,11 @@ private:
             return Added;
         }
         AddVertices(Primitive, Positions);
+        const PResult<void> MorphAdded = AddMorphDeltas(Primitive, Positions.count);
+        if (!MorphAdded.IsOk())
+        {
+            return MorphAdded;
+        }
         if (Skin)
         {
             const PResult<void> SkinAdded = AddSkinVertices(Primitive);
@@ -794,6 +889,66 @@ private:
         }
     }
 
+    PResult<void> AddMorphDeltas(const fastgltf::Primitive& Primitive, size_t VertexCount)
+    {
+        for (int32 Index = 0; Index < Mesh.MorphTargets.Num(); ++Index)
+        {
+            PMeshMorphTarget& Target = Mesh.MorphTargets[Index];
+            const PResult<void> Positions = AddDeltas(
+                Primitive, Index, "POSITION", VertexCount, CentimetersPerMeter, Target.PositionDeltas);
+            if (!Positions.IsOk())
+            {
+                return Positions;
+            }
+            if (bHasTargetNormals[Index])
+            {
+                const PResult<void> Normals = AddDeltas(
+                    Primitive, Index, "NORMAL", VertexCount, 1.0f, Target.NormalDeltas);
+                if (!Normals.IsOk())
+                {
+                    return Normals;
+                }
+            }
+        }
+        return {};
+    }
+
+    // Adds zeros if the target does not have the attribute.
+    PResult<void> AddDeltas(
+        const fastgltf::Primitive& Primitive,
+        int32 Target,
+        std::string_view Name,
+        size_t VertexCount,
+        float Scale,
+        PArray<PVector3>& OutDeltas) const
+    {
+        const size_t TargetIndex = static_cast<size_t>(Target);
+        const auto Found = Primitive.findTargetAttribute(TargetIndex, Name);
+        if (Found == Primitive.targets[TargetIndex].end())
+        {
+            AppendCopies(OutDeltas, static_cast<int32>(VertexCount), PVector3());
+            return {};
+        }
+
+        // fastgltf::validate() does not look at the targets.
+        if (Found->accessorIndex >= Asset.accessors.size() ||
+            Asset.accessors[Found->accessorIndex].type != fastgltf::AccessorType::Vec3 ||
+            Asset.accessors[Found->accessorIndex].count != VertexCount)
+        {
+            return PError{
+                PString::Format("{} of the morph target {} is not a vector for each vertex", ToView(Name), Target)};
+        }
+        AppendValues<fastgltf::math::fvec3>(
+            Asset,
+            Asset.accessors[Found->accessorIndex],
+            OutDeltas,
+            [Scale](const fastgltf::math::fvec3& Value)
+            {
+                return ToEngineAxes(Value.x(), Value.y(), Value.z()) * Scale;
+            });
+        return {};
+    }
+
     // fastgltf::validate() refuses a mesh with a skin that has no joints or weights.
     PResult<void> AddSkinVertices(const fastgltf::Primitive& Primitive)
     {
@@ -926,8 +1081,12 @@ private:
     const fastgltf::Asset& Asset;
     const fastgltf::Mesh& Source;
     const PGltfSkin* Skin = nullptr;
+    const PArray<PString>& TargetNames;
     const PString& LogName;
     PMeshData Mesh;
+
+    // One for each morph target.
+    PArray<uint8> bHasTargetNormals;
     bool bHasTangents = false;
     bool bHasTexCoords = false;
     bool bHasColors = false;
@@ -1514,6 +1673,20 @@ PArray<int32> FindNodeSkins(
     return NodeSkins;
 }
 
+// For each node of the tree, how many morph targets its mesh in the model has.
+PArray<int32> FindNodeMorphCounts(
+    const fastgltf::Asset& Asset, const PSceneTree& Tree, const PArray<int32>& MorphCounts, const PArray<uint8>& Bones)
+{
+    PArray<int32> NodeMorphCounts;
+    for (int32 Index = 0; Index < Tree.Nodes.Num(); ++Index)
+    {
+        const fastgltf::Node& Source = Asset.nodes[Tree.Nodes[Index].Source];
+        const bool bMesh = !Bones[Index] && Source.meshIndex.has_value();
+        NodeMorphCounts.Add(bMesh ? MorphCounts[static_cast<int32>(*Source.meshIndex)] : 0);
+    }
+    return NodeMorphCounts;
+}
+
 // The nodes that are not bones. Bones is from FindBones(), and NodeSkins from FindNodeSkins().
 PModelData MakeModel(
     const fastgltf::Asset& Asset,
@@ -1521,6 +1694,7 @@ PModelData MakeModel(
     const PArray<PGltfSkin>& Skins,
     const PArray<uint8>& Bones,
     const PArray<int32>& NodeSkins,
+    const PArray<int32>& NodeMorphCounts,
     const PArray<PString>& MeshNames,
     const PPath& SourceFile)
 {
@@ -1588,6 +1762,7 @@ PModelData MakeModel(
             Node.Name = Tree.Nodes[Index].Name;
             Node.Parent = Parent >= 0 ? NewIndices[Parent] : -1;
             Node.Mesh = Mesh.has_value() ? MeshNames[static_cast<int32>(*Mesh)] : PString();
+            Node.bMorph = NodeMorphCounts[Index] > 0;
             if (NodeSkins[Index] != IndexNone)
             {
                 Node.Skeleton = Skins[NodeSkins[Index]].Name;
@@ -1604,15 +1779,20 @@ PModelData MakeModel(
     return Model;
 }
 
-// Makes the clip of one animation, which can move the nodes of the scene.
+// Makes the clip of one animation, which can move the nodes of the scene and the morph targets of their meshes.
 class PAnimationBuilder
 {
 public:
     PAnimationBuilder(
-        const fastgltf::Asset& InAsset, const PSceneTree& InTree, const PArray<int32>& InNodeSkins, PString InLogName)
+        const fastgltf::Asset& InAsset,
+        const PSceneTree& InTree,
+        const PArray<int32>& InNodeSkins,
+        const PArray<int32>& InNodeMorphCounts,
+        PString InLogName)
         : Asset(InAsset),
           Tree(InTree),
           NodeSkins(InNodeSkins),
+          NodeMorphCounts(InNodeMorphCounts),
           LogName(std::move(InLogName))
     {
     }
@@ -1622,6 +1802,7 @@ public:
     {
         int32 LostCount = 0;
         int32 RepeatedCount = 0;
+        int32 UselessCount = 0;
         for (const fastgltf::AnimationChannel& Channel : Animation.channels)
         {
             PAnimationTrack Track;
@@ -1635,7 +1816,16 @@ public:
                 ++LostCount;
                 continue;
             }
-            if (NodeSkins[Track.Node] != IndexNone)
+            if (Track.Property == PAnimationProperty::MorphWeights)
+            {
+                Track.WeightCount = NodeMorphCounts[Track.Node];
+                if (Track.WeightCount == 0)
+                {
+                    ++UselessCount;
+                    continue;
+                }
+            }
+            else if (NodeSkins[Track.Node] != IndexNone)
             {
                 continue;
             }
@@ -1654,6 +1844,15 @@ public:
         if (LostCount > 0)
         {
             PE_LOG(LogAsset, Warning, "{}: Skipped {} channels without a node of the scene", LogName, LostCount);
+        }
+        if (UselessCount > 0)
+        {
+            PE_LOG(
+                LogAsset,
+                Warning,
+                "{}: Skipped {} channels with weights for nodes without morph targets",
+                LogName,
+                UselessCount);
         }
         if (RepeatedCount > 0)
         {
@@ -1681,8 +1880,24 @@ private:
             case fastgltf::AnimationPath::Scale:
                 OutProperty = PAnimationProperty::Scale;
                 return true;
+            case fastgltf::AnimationPath::Weights:
+                OutProperty = PAnimationProperty::MorphWeights;
+                return true;
             default:
                 return false;
+        }
+    }
+
+    static fastgltf::AccessorType GetValueType(PAnimationProperty Property)
+    {
+        switch (Property)
+        {
+            case PAnimationProperty::Rotation:
+                return fastgltf::AccessorType::Vec4;
+            case PAnimationProperty::MorphWeights:
+                return fastgltf::AccessorType::Scalar;
+            default:
+                return fastgltf::AccessorType::Vec3;
         }
     }
 
@@ -1724,28 +1939,24 @@ private:
         }
         const fastgltf::Accessor& Input = Asset.accessors[Sampler.inputAccessor];
         const fastgltf::Accessor& Output = Asset.accessors[Sampler.outputAccessor];
-        const bool bRotation = Track.Property == PAnimationProperty::Rotation;
         if (Input.type != fastgltf::AccessorType::Scalar || Input.componentType != fastgltf::ComponentType::Float ||
-            Output.type != (bRotation ? fastgltf::AccessorType::Vec4 : fastgltf::AccessorType::Vec3))
+            Output.type != GetValueType(Track.Property))
         {
             return PError{PString::Format("The keys of the sampler {} have the wrong type", SamplerIndex)};
         }
         Track.Interpolation = GetInterpolation(Sampler.interpolation);
-        const size_t ValuesPerKey = Track.Interpolation == PAnimationInterpolation::CubicSpline ? 3 : 1;
+        size_t ValuesPerKey = Track.Interpolation == PAnimationInterpolation::CubicSpline ? 3 : 1;
+        if (Track.Property == PAnimationProperty::MorphWeights)
+        {
+            ValuesPerKey *= static_cast<size_t>(Track.WeightCount);
+        }
         if (Output.count != Input.count * ValuesPerKey || Output.count > static_cast<size_t>(INT32_MAX / 4))
         {
             return PError{
                 PString::Format("The sampler {} has {} values for {} keys", SamplerIndex, Output.count, Input.count)};
         }
 
-        AppendValues<float>(
-            Asset,
-            Input,
-            Track.Times,
-            [](float Time)
-            {
-                return Time;
-            });
+        ReadFloats(Input, Track.Times);
         for (int32 Key = 0; Key < Track.Times.Num(); ++Key)
         {
             if (!std::isfinite(Track.Times[Key]) || (Key > 0 && Track.Times[Key] <= Track.Times[Key - 1]))
@@ -1753,15 +1964,31 @@ private:
                 return PError{PString::Format("The times of the sampler {} do not go up", SamplerIndex)};
             }
         }
-        if (bRotation)
+        switch (Track.Property)
         {
-            ReadRotations(Output, Track);
-        }
-        else
-        {
-            ReadVectors(Output, Track);
+            case PAnimationProperty::Rotation:
+                ReadRotations(Output, Track);
+                break;
+            case PAnimationProperty::MorphWeights:
+                ReadFloats(Output, Track.Values);
+                break;
+            default:
+                ReadVectors(Output, Track);
+                break;
         }
         return {};
+    }
+
+    void ReadFloats(const fastgltf::Accessor& Accessor, PArray<float>& OutValues) const
+    {
+        AppendValues<float>(
+            Asset,
+            Accessor,
+            OutValues,
+            [](float Value)
+            {
+                return Value;
+            });
     }
 
     void ReadVectors(const fastgltf::Accessor& Accessor, PAnimationTrack& Track) const
@@ -1863,6 +2090,7 @@ private:
     const fastgltf::Asset& Asset;
     const PSceneTree& Tree;
     const PArray<int32>& NodeSkins;
+    const PArray<int32>& NodeMorphCounts;
     PString LogName;
 
     // The tracks refer to the nodes of the tree until AddNodes().
@@ -1876,6 +2104,7 @@ PResult<int32> AddAnimations(
     const PPath& SourceFile,
     const PSceneTree& Tree,
     const PArray<int32>& NodeSkins,
+    const PArray<int32>& NodeMorphCounts,
     PModelData& Model,
     PImportResult& Result)
 {
@@ -1883,7 +2112,7 @@ PResult<int32> AddAnimations(
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const PString LogName = PString::Format("{}, animation {}", SourceFile, Names[Index]);
-        PAnimationBuilder Builder(Asset, Tree, NodeSkins, LogName);
+        PAnimationBuilder Builder(Asset, Tree, NodeSkins, NodeMorphCounts, LogName);
         const PResult<PAnimationData> Clip = Builder.Build(Animations[static_cast<size_t>(Index)]);
         if (!Clip.IsOk())
         {
@@ -1891,7 +2120,7 @@ PResult<int32> AddAnimations(
         }
         if (Clip.GetValue().Tracks.IsEmpty())
         {
-            PE_LOG(LogAsset, Warning, "{}: Skipped, because it moves no nodes", LogName);
+            PE_LOG(LogAsset, Warning, "{}: Skipped, because it moves nothing", LogName);
             continue;
         }
         Model.Animations.Add(Names[Index]);
@@ -2029,15 +2258,21 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
     const PArray<PString> Names = MakeNames(Asset.meshes, "Mesh");
     const PArray<PGltfSkin> Skins = AddSkeletons(Asset, Tree, SourceFile, Result);
     const PArray<int32> MeshSkins = FindMeshSkins(Asset, Tree, Skins, Names, SourceFile);
+    const PArray<PArray<PString>> TargetNames = FindMorphTargetNames(Asset, Bytes.GetValue());
+
+    // Of the meshes.
+    PArray<int32> MorphCounts;
     for (int32 Index = 0; Index < Names.Num(); ++Index)
     {
         const PString LogName = PString::Format("{}, mesh {}", SourceFile, Names[Index]);
         const PGltfSkin* Skin = MeshSkins[Index] != IndexNone ? &Skins[MeshSkins[Index]] : nullptr;
-        PResult<PMeshData> Mesh = PMeshBuilder(Asset, Asset.meshes[static_cast<size_t>(Index)], Skin, LogName).Build();
+        const fastgltf::Mesh& Source = Asset.meshes[static_cast<size_t>(Index)];
+        PResult<PMeshData> Mesh = PMeshBuilder(Asset, Source, Skin, TargetNames[Index], LogName).Build();
         if (!Mesh.IsOk())
         {
             return PError{Mesh.GetError()};
         }
+        MorphCounts.Add(Mesh.GetValue().MorphTargets.Num());
         if (Mesh.GetValue().Sections.IsEmpty())
         {
             PE_LOG(LogAsset, Warning, "{}: Skipped, because it has no triangles", LogName);
@@ -2061,8 +2296,10 @@ PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJso
 
     const PArray<uint8> Bones = FindBones(Tree, Skins);
     const PArray<int32> NodeSkins = FindNodeSkins(Asset, Tree, MeshSkins, Bones);
-    PModelData Model = MakeModel(Asset, Tree, Skins, Bones, NodeSkins, Names, SourceFile);
-    const PResult<int32> AnimationCount = AddAnimations(Asset, Animations, SourceFile, Tree, NodeSkins, Model, Result);
+    const PArray<int32> NodeMorphCounts = FindNodeMorphCounts(Asset, Tree, MorphCounts, Bones);
+    PModelData Model = MakeModel(Asset, Tree, Skins, Bones, NodeSkins, NodeMorphCounts, Names, SourceFile);
+    const PResult<int32> AnimationCount = AddAnimations(
+        Asset, Animations, SourceFile, Tree, NodeSkins, NodeMorphCounts, Model, Result);
     if (!AnimationCount.IsOk())
     {
         return PError{AnimationCount.GetError()};

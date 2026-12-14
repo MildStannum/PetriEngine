@@ -9,6 +9,13 @@
 #include "RHI/Buffer.h"
 #include "RHI/Pipeline.h"
 
+// How far a morph target with a weight of 1 moves a vertex. Matches PMorphVertex in Skinning.hlsl.
+struct PMeshMorphVertex
+{
+    PVector3 PositionDelta;
+    PVector3 NormalDelta;
+};
+
 // A mesh that is loaded. Read it through PAssetManager::GetMesh().
 struct PMeshAsset
 {
@@ -37,6 +44,13 @@ struct PMeshAsset
     // How many bones the skeleton must have at least.
     int32 BoneCount = 0;
 
+    // A PMeshMorphVertex for each vertex of the first morph target, then of the next ones. Invalid without targets.
+    PBufferHandle MorphBuffer;
+    int32 MorphTargetCount = 0;
+
+    // Empty, or one for each morph target.
+    PArray<float> DefaultMorphWeights;
+
     // The same for every mesh. Matches PMeshVertex in MeshVertex.hlsl.
     static const PVertexLayout& GetVertexLayout();
 };
@@ -53,4 +67,5 @@ struct PMeshStreams
 
     // Gives defaults to the attributes that the mesh does not have.
     static PMeshStreams Make(const PMeshData& Data);
+    static PArray<PMeshMorphVertex> MakeMorphVertices(const PMeshData& Data);
 };

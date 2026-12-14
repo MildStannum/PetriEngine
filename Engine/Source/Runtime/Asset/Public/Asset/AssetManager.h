@@ -137,6 +137,7 @@ private:
         PMeshStreams Streams;
         PArray<uint32> Indices;
         PArray<PMeshSkinVertex> SkinVertices;
+        PArray<PMeshMorphVertex> MorphVertices;
     };
 
     // The assets that could not be loaded, and whether they were registered then.
@@ -180,7 +181,8 @@ private:
 
     // Creates the GPU buffers.
     PMeshAsset MakeMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data);
-    PMeshAssetHandle AddMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data);
+    PMeshAssetHandle AddMesh(const PGuid& Guid, PStringView Name, PMeshData Data);
+    void AddPendingMesh(PMeshAssetHandle Handle, PMeshData Data);
     void DestroyBuffers(const PMeshAsset& Asset);
 
     void SetMaterialValue(PMaterialAssetHandle Handle, PMaterialValue NewValue);

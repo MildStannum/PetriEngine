@@ -53,6 +53,9 @@
     <ClInclude Include="Public\Scene\ModelSpawner.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Public\Scene\MorphComponent.h">
+      <Filter>Public\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Scene\Scene.h">
       <Filter>Public\Scene</Filter>
     </ClInclude>

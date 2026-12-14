@@ -136,6 +136,14 @@ private:
         {
             Mesh.SkinVertices.Add(Mesh.SkinVertices[Vertex]);
         }
+        for (PMeshMorphTarget& Target : Mesh.MorphTargets)
+        {
+            Target.PositionDeltas.Add(Target.PositionDeltas[Vertex]);
+            if (!Target.NormalDeltas.IsEmpty())
+            {
+                Target.NormalDeltas.Add(Target.NormalDeltas[Vertex]);
+            }
+        }
         return Mesh.Positions.Add(Mesh.Positions[Vertex]);
     }
 

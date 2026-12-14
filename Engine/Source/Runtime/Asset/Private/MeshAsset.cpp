@@ -85,3 +85,18 @@ PMeshStreams PMeshStreams::Make(const PMeshData& Data)
     }
     return Streams;
 }
+
+PArray<PMeshMorphVertex> PMeshStreams::MakeMorphVertices(const PMeshData& Data)
+{
+    PArray<PMeshMorphVertex> Vertices;
+    Vertices.Reserve(Data.MorphTargets.Num() * Data.Positions.Num());
+    for (const PMeshMorphTarget& Target : Data.MorphTargets)
+    {
+        for (int32 Index = 0; Index < Data.Positions.Num(); ++Index)
+        {
+            const PVector3 Normal = Target.NormalDeltas.IsEmpty() ? PVector3::Zero : Target.NormalDeltas[Index];
+            Vertices.Add({Target.PositionDeltas[Index], Normal});
+        }
+    }
+    return Vertices;
+}

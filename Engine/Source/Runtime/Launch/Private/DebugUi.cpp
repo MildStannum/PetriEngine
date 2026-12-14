@@ -504,7 +504,10 @@ void PDebugUi::DrawScene(PEngine& Engine)
     if (Renderer.GetSkinnedObjectCount() > 0)
     {
         ImGui::Text(
-            "Skinned meshes: %d, vertices: %d", Renderer.GetSkinnedObjectCount(), Renderer.GetSkinnedVertexCount());
+            "Skinned meshes: %d, morphed: %d, vertices: %d",
+            Renderer.GetSkinnedObjectCount(),
+            Renderer.GetMorphedObjectCount(),
+            Renderer.GetSkinnedVertexCount());
     }
     const PString Label = PString::Format(
         "Scene: {}, drawn: {}, lights: {}###Scene",

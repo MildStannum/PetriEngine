@@ -6,15 +6,15 @@
 // Makes a skeleton asset from each skin of these nodes. Its bones are the joints and the nodes between them, which are
 // then not in the model. A mesh with a skeleton is a child of the node above the bones. It can only have one skeleton
 // and four bones for a vertex.
-// Makes an animation asset from each animation that moves these nodes. Leaves out the weights of morph targets, and
-// the nodes of meshes that bones move.
+// Makes an animation asset from each animation that moves these nodes or the morph targets of their meshes. Leaves out
+// the nodes of meshes that bones move, but not their morph targets.
 // "Materials" in the settings gives the slots of the meshes their default materials, by the name of the slot.
 // Extracts the images inside the file, and suggests the usage of the images that the materials use. Generates a
 // material for each slot that is not in "Materials".
 class PGltfImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 15;
+    static constexpr int32 Version = 16;
 
     PName GetName() const override;
     int32 GetVersion() const override;

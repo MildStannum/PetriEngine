@@ -8,6 +8,7 @@
 #include "Scene/ComponentRegistry.h"
 #include "Scene/Light.h"
 #include "Scene/MeshComponent.h"
+#include "Scene/MorphComponent.h"
 #include "Scene/SkeletonComponent.h"
 
 namespace
@@ -48,6 +49,7 @@ void PSceneComponents::Register()
         .Field("Materials", &PMeshComponent::Materials);
     PComponentRegistry::Register<PSkeletonComponent>("Skeleton")
         .AssetField("Skeleton", &PSkeletonComponent::Skeleton, PSkeletonData::TypeName);
+    PComponentRegistry::Register<PMorphComponent>("Morph");
     PComponentRegistry::Register<PAnimationComponent>("Animation")
         .AssetField("Clip", &PAnimationComponent::Clip, PAnimationData::TypeName)
         .Field("Time", &PAnimationComponent::Time, MakeUnit("s"))

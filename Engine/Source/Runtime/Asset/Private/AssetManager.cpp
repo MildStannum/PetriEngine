@@ -138,7 +138,7 @@ PMeshAssetHandle PAssetManager::LoadMesh(const PGuid& Guid)
         FailedMeshes.Add(Guid, Registry.Find(Guid) != nullptr);
         return {};
     }
-    const PResult<PMeshData> Data = ReadMesh(*Info);
+    PResult<PMeshData> Data = ReadMesh(*Info);
     if (!Data.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
@@ -146,7 +146,7 @@ PMeshAssetHandle PAssetManager::LoadMesh(const PGuid& Guid)
         return {};
     }
     FailedMeshes.Remove(Guid);
-    return AddMesh(Guid, Info->VirtualPath, Data.GetValue());
+    return AddMesh(Guid, Info->VirtualPath, std::move(Data.GetValue()));
 }
 
 PMeshAssetHandle PAssetManager::CreateMesh(const PAssetInfo& Info, const PMeshData& Data)
@@ -527,6 +527,14 @@ void PAssetManager::UploadPending(PCommandList& List)
             List.UploadBuffer(
                 Asset.SkinBuffer, 0, Pending.SkinVertices.GetData(), Device.GetBuffer(Asset.SkinBuffer).GetDesc().Size);
         }
+        if (Asset.MorphBuffer.IsValid())
+        {
+            List.UploadBuffer(
+                Asset.MorphBuffer,
+                0,
+                Pending.MorphVertices.GetData(),
+                Device.GetBuffer(Asset.MorphBuffer).GetDesc().Size);
+        }
     }
     List.EndMarker();
     PendingTextures = PArray<PPendingTexture>();
@@ -652,9 +660,7 @@ PResult<void> PAssetManager::ReloadMesh(PMeshAssetHandle Handle, const PAssetInf
     PMeshAsset& Asset = Meshes.Get(Handle);
     DestroyBuffers(Asset);
     Asset = MakeMesh(Info.Guid, Info.VirtualPath, Data.GetValue());
-    PMeshStreams Streams = PMeshStreams::Make(Data.GetValue());
-    PendingMeshes.Add(
-        {Handle, std::move(Streams), std::move(Data.GetValue().Indices), std::move(Data.GetValue().SkinVertices)});
+    AddPendingMesh(Handle, std::move(Data.GetValue()));
     return {};
 }
 
@@ -822,15 +828,33 @@ PMeshAsset PAssetManager::MakeMesh(const PGuid& Guid, PStringView Name, const PM
             }
         }
     }
+    if (!Data.MorphTargets.IsEmpty())
+    {
+        Asset.MorphTargetCount = Data.MorphTargets.Num();
+        Asset.DefaultMorphWeights = Data.DefaultMorphWeights;
+        Desc.Stride = sizeof(PMeshMorphVertex);
+        Desc.Size = static_cast<uint64>(Asset.VertexCount) * Asset.MorphTargetCount * Desc.Stride;
+        Asset.MorphBuffer = Device.CreateBuffer(Desc, PString::Format("{} Morph Targets", Name));
+    }
     return Asset;
 }
 
-PMeshAssetHandle PAssetManager::AddMesh(const PGuid& Guid, PStringView Name, const PMeshData& Data)
+PMeshAssetHandle PAssetManager::AddMesh(const PGuid& Guid, PStringView Name, PMeshData Data)
 {
     const PMeshAssetHandle Handle = Meshes.Add(MakeMesh(Guid, Name, Data));
     GuidToMesh.Add(Guid, Handle);
-    PendingMeshes.Add({Handle, PMeshStreams::Make(Data), Data.Indices, Data.SkinVertices});
+    AddPendingMesh(Handle, std::move(Data));
     return Handle;
+}
+
+void PAssetManager::AddPendingMesh(PMeshAssetHandle Handle, PMeshData Data)
+{
+    PPendingMesh& Pending = PendingMeshes.Emplace();
+    Pending.Handle = Handle;
+    Pending.Streams = PMeshStreams::Make(Data);
+    Pending.Indices = std::move(Data.Indices);
+    Pending.SkinVertices = std::move(Data.SkinVertices);
+    Pending.MorphVertices = PMeshStreams::MakeMorphVertices(Data);
 }
 
 void PAssetManager::DestroyBuffers(const PMeshAsset& Asset)
@@ -843,6 +867,10 @@ void PAssetManager::DestroyBuffers(const PMeshAsset& Asset)
     if (Asset.SkinBuffer.IsValid())
     {
         Device.DestroyBuffer(Asset.SkinBuffer);
+    }
+    if (Asset.MorphBuffer.IsValid())
+    {
+        Device.DestroyBuffer(Asset.MorphBuffer);
     }
 }
 

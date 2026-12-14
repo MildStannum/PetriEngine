@@ -9,6 +9,7 @@
 #include "Core/Math/Transform.h"
 #include "Core/Math/Vector.h"
 #include "Scene/AnimationComponent.h"
+#include "Scene/MorphComponent.h"
 #include "Scene/Scene.h"
 #include "Scene/SkeletonComponent.h"
 
@@ -103,6 +104,29 @@ PEntityHandle FindChild(const PScene& Scene, PEntityHandle Parent, const PString
     return {};
 }
 
+// The first entity below Parent that has this name and morph targets.
+PEntityHandle FindMorphBelow(const PScene& Scene, PEntityHandle Parent, const PString& Name)
+{
+    for (const PEntityHandle Child : Scene.GetChildren(Parent))
+    {
+        const bool bFound = Scene.GetName(Child) == Name && Scene.FindComponent<PMorphComponent>(Child);
+        const PEntityHandle Found = bFound ? Child : FindMorphBelow(Scene, Child, Name);
+        if (Found.IsValid())
+        {
+            return Found;
+        }
+    }
+    return {};
+}
+
+// The entity below Owner whose morph targets the node has. Target is the one at its path, or invalid.
+PEntityHandle FindMorph(const PScene& Scene, PEntityHandle Owner, PEntityHandle Target, const PString& Name)
+{
+    // A mesh that bones move is below the node above the bones, which can be another path.
+    const bool bHere = Target.IsValid() && Scene.FindComponent<PMorphComponent>(Target);
+    return bHere ? Target : FindMorphBelow(Scene, Owner, Name);
+}
+
 // The bone of each node of the clip, or nothing if none has one. Targets has the entities of the nodes, Owner is the
 // one above them, and SkeletonParent is the one above the entity of the skeleton.
 PArray<int32> FindBones(
@@ -150,6 +174,9 @@ void ApplyValue(PAnimationProperty Property, const float* Value, PTransform& Tra
             break;
         case PAnimationProperty::Scale:
             Transform.Scale = {Value[0], Value[1], Value[2]};
+            break;
+        case PAnimationProperty::MorphWeights:
+            PE_ASSERT(false);
             break;
     }
 }
@@ -287,6 +314,21 @@ bool PAnimationSystem::IsBound(const PBinding& Binding, const PScene& Scene, con
             return false;
         }
     }
+    for (const PEntityHandle Target : Binding.MorphTargets)
+    {
+        if (!Target.IsValid())
+        {
+            continue;
+        }
+
+        // A component that was added again has no weights.
+        const PMorphComponent* Component = Scene.IsAlive(Target) ? Scene.FindComponent<PMorphComponent>(Target)
+                                                                 : nullptr;
+        if (!Component || Component->Weights.IsEmpty())
+        {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -294,8 +336,10 @@ void PAnimationSystem::Bind(
     PBinding& Binding, const PScene& Scene, const PAssetManager& Assets, const PAnimationData& Data) const
 {
     Binding.Targets.Clear();
+    Binding.MorphTargets.Clear();
     Binding.MissingCount = 0;
     const PString* FirstMissing = nullptr;
+    PArray<uint8> Found;
     for (const PAnimationNode& Node : Data.Nodes)
     {
         const PEntityHandle Parent = Node.Parent >= 0 ? Binding.Targets[Node.Parent] : Binding.Owner;
@@ -318,7 +362,21 @@ void PAnimationSystem::Bind(
         {
             bFound |= !Skeleton.Bones.IsEmpty() && Skeleton.Bones[Node] != IndexNone;
         }
-        if (!bFound)
+        Found.Add(bFound);
+    }
+    for (const PAnimationTrack& Track : Data.Tracks)
+    {
+        PEntityHandle Target;
+        if (Track.Property == PAnimationProperty::MorphWeights)
+        {
+            Target = FindMorph(Scene, Binding.Owner, Binding.Targets[Track.Node], Data.Nodes[Track.Node].Name);
+            Found[Track.Node] = Target.IsValid();
+        }
+        Binding.MorphTargets.Add(Target);
+    }
+    for (int32 Node = 0; Node < Found.Num(); ++Node)
+    {
+        if (!Found[Node])
         {
             ++Binding.MissingCount;
             FirstMissing = FirstMissing ? FirstMissing : &Data.Nodes[Node].Name;
@@ -329,7 +387,7 @@ void PAnimationSystem::Bind(
         PE_LOG(
             LogAnimation,
             Warning,
-            "{}: {} of the {} nodes of its clip have no entity or bone below it. The first one is {}",
+            "{}: {} of the {} nodes of its clip have no entity, bone or morph targets below it. The first one is {}",
             Scene.GetName(Binding.Owner),
             Binding.MissingCount,
             Data.Nodes.Num(),
@@ -347,8 +405,19 @@ void PAnimationSystem::Pose(
             Assets.GetSkeleton(Skeleton.Skeleton).Data.GetReferencePose(Skeleton.Locals);
         }
     }
-    for (const PAnimationTrack& Track : Data.Tracks)
+    for (int32 Index = 0; Index < Data.Tracks.Num(); ++Index)
     {
+        const PAnimationTrack& Track = Data.Tracks[Index];
+        if (Track.Property == PAnimationProperty::MorphWeights)
+        {
+            if (Binding.MorphTargets[Index].IsValid())
+            {
+                PArray<float>& Weights = Scene.FindComponent<PMorphComponent>(Binding.MorphTargets[Index])->Weights;
+                Weights.SetNum(Track.WeightCount);
+                Evaluate(Track, Time, Weights.GetData());
+            }
+            continue;
+        }
         float Value[4] = {};
         Evaluate(Track, Time, Value);
         const PEntityHandle Target = Binding.Targets[Track.Node];

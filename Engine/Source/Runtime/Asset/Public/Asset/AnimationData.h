@@ -20,6 +20,7 @@ enum class PAnimationProperty : uint8
     Translation,
     Rotation,
     Scale,
+    MorphWeights,
 };
 
 enum class PAnimationInterpolation : uint8
@@ -37,6 +38,9 @@ struct PAnimationTrack
     PAnimationProperty Property = PAnimationProperty::Translation;
     PAnimationInterpolation Interpolation = PAnimationInterpolation::Linear;
 
+    // Of MorphWeights, how many targets the mesh of the node has. 0 for the others.
+    int32 WeightCount = 0;
+
     // The seconds of the keys, each later than the one before. Has at least one.
     PArray<float> Times;
 
@@ -44,15 +48,16 @@ struct PAnimationTrack
     // that goes out.
     PArray<float> Values;
 
-    // 4 for a rotation, and 3 for the others.
+    // 4 for a rotation, WeightCount for MorphWeights, and 3 for the others.
     int32 GetComponentCount() const;
     int32 GetValueSize() const;
 };
 
-// A clip that moves nodes. The values are relative to the parent, in the units and axes of the engine.
+// A clip that moves nodes and the morph targets of their meshes. The values are relative to the parent, in the units
+// and axes of the engine.
 struct PAnimationData
 {
-    static constexpr uint32 FormatVersion = 1;
+    static constexpr uint32 FormatVersion = 2;
     static constexpr const char* CacheExtension = ".panim";
     inline static const PName TypeName = "Animation";
 

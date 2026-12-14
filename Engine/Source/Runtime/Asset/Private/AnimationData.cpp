@@ -11,9 +11,10 @@ constexpr const char* FileType = "PANM";
 bool ReadTrack(PBinaryReader& Reader, int32 NodeCount, PAnimationTrack& OutTrack)
 {
     return Reader.ReadValue(OutTrack.Node) && Reader.ReadValue(OutTrack.Property) &&
-           Reader.ReadValue(OutTrack.Interpolation) && Reader.ReadArray(OutTrack.Times) &&
-           Reader.ReadArray(OutTrack.Values) && OutTrack.Node >= 0 && OutTrack.Node < NodeCount &&
-           OutTrack.Property <= PAnimationProperty::Scale &&
+           Reader.ReadValue(OutTrack.Interpolation) && Reader.ReadValue(OutTrack.WeightCount) &&
+           Reader.ReadArray(OutTrack.Times) && Reader.ReadArray(OutTrack.Values) && OutTrack.Node >= 0 &&
+           OutTrack.Node < NodeCount && OutTrack.Property <= PAnimationProperty::MorphWeights &&
+           (OutTrack.WeightCount > 0) == (OutTrack.Property == PAnimationProperty::MorphWeights) &&
            OutTrack.Interpolation <= PAnimationInterpolation::CubicSpline && !OutTrack.Times.IsEmpty() &&
            OutTrack.Values.Num() == OutTrack.Times.Num() * OutTrack.GetValueSize();
 }
@@ -21,7 +22,15 @@ bool ReadTrack(PBinaryReader& Reader, int32 NodeCount, PAnimationTrack& OutTrack
 
 int32 PAnimationTrack::GetComponentCount() const
 {
-    return Property == PAnimationProperty::Rotation ? 4 : 3;
+    switch (Property)
+    {
+        case PAnimationProperty::Rotation:
+            return 4;
+        case PAnimationProperty::MorphWeights:
+            return WeightCount;
+        default:
+            return 3;
+    }
 }
 
 int32 PAnimationTrack::GetValueSize() const
@@ -45,6 +54,7 @@ PArray<uint8> PAnimationData::Serialize() const
         Writer.WriteValue(Track.Node);
         Writer.WriteValue(Track.Property);
         Writer.WriteValue(Track.Interpolation);
+        Writer.WriteValue(Track.WeightCount);
         Writer.WriteArray(Track.Times);
         Writer.WriteArray(Track.Values);
     }

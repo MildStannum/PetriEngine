@@ -28,10 +28,22 @@ struct PMeshSkinVertex
     float Weights[4] = {};
 };
 
+// A shape that the vertices can move towards. The weight of a target scales its deltas.
+struct PMeshMorphTarget
+{
+    PString Name;
+
+    // One for each vertex. Added to the position.
+    PArray<PVector3> PositionDeltas;
+
+    // Empty, or one for each vertex. Added to the normal, which is normalized afterwards.
+    PArray<PVector3> NormalDeltas;
+};
+
 // A mesh in the units and axes of the engine. What an importer makes and the cache keeps.
 struct PMeshData
 {
-    static constexpr uint32 FormatVersion = 4;
+    static constexpr uint32 FormatVersion = 5;
     static constexpr const char* CacheExtension = ".pmesh";
     inline static const PName TypeName = "Mesh";
 
@@ -50,13 +62,19 @@ struct PMeshData
     // Empty, or one for each vertex. The bones are those of the skeleton that the mesh was imported with.
     PArray<PMeshSkinVertex> SkinVertices;
 
+    // Added before the bones move the vertices.
+    PArray<PMeshMorphTarget> MorphTargets;
+
+    // Empty, or one for each target.
+    PArray<float> DefaultMorphWeights;
+
     // Triangle list. Clockwise triangles are front faces.
     PArray<uint32> Indices;
 
     // Only the triangles of a section are drawn.
     PArray<PMeshSection> Sections;
 
-    // Of a mesh with bones, for the reference pose of its skeleton.
+    // Without the morph targets. Of a mesh with bones, for the reference pose of its skeleton.
     PVector3 BoundsMin;
     PVector3 BoundsMax;
 

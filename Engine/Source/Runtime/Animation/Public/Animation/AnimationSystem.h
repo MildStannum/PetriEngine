@@ -21,12 +21,12 @@ struct PAnimationStats
     // Of their clips.
     int32 TrackCount = 0;
 
-    // The nodes of their clips that have no entity and no bone.
+    // The nodes of their clips that have no entity, no bone and no morph targets.
     int32 MissingNodeCount = 0;
 };
 
-// Moves the entities below each PAnimationComponent as its clip tells, and the bones of each PSkeletonComponent below
-// it. The root bones of a skeleton are found like siblings of its entity.
+// Moves the entities below each PAnimationComponent as its clip tells, the bones of each PSkeletonComponent below it,
+// and the weights of each PMorphComponent below it. The root bones of a skeleton are found like siblings of its entity.
 class PAnimationSystem
 {
 public:
@@ -65,6 +65,9 @@ private:
         // One for each node of the clip. Invalid for the ones that were not found.
         PArray<PEntityHandle> Targets;
         PArray<PSkeletonBinding> Skeletons;
+
+        // The entities whose PMorphComponent the tracks with weights write, one for each track. Invalid for the others.
+        PArray<PEntityHandle> MorphTargets;
         int32 MissingCount = 0;
 
         // The entities and the bones have the pose of this time.

@@ -25,7 +25,6 @@ class PDevice;
 class PRenderGraphContext;
 class PScene;
 struct PMeshComponent;
-struct PSkeletonComponent;
 
 struct PShadingModel
 {
@@ -42,6 +41,8 @@ public:
     static constexpr int32 InitialObjectCapacity = 1024;
     static constexpr int32 InitialLightCapacity = 64;
     static constexpr int32 InitialSkinMatrixCapacity = 256;
+    static constexpr int32 InitialSkinningObjectCapacity = 64;
+    static constexpr int32 InitialMorphWeightCapacity = 256;
 
     // All must outlive the renderer.
     PRenderer(
@@ -81,12 +82,13 @@ public:
     // of all mesh passes that are not loaded yet. Call it before PDevice::BeginFrame().
     void Extract(const PScene& Scene);
 
-    // Records the copies of the object buffer, of the light buffer, of the skin matrices and of the parameters that
+    // Records the copies of the object buffer, of the light buffer, of what Skin() reads and of the parameters that
     // changed. Call it before the passes run.
     void Upload(PCommandList& List);
 
-    // Moves the vertices of the objects with bones for this frame. Call it in a compute pass with GetSkinningShader(),
-    // before the passes that draw them. Without the call they keep the last pose, or are not drawn if they have none.
+    // Moves the vertices of the objects with bones or morph targets for this frame. Call it in a compute pass with
+    // GetSkinningShader(), before the passes that draw them. Without the call they keep the last pose, or are not drawn
+    // if they have none.
     void Skin(PRenderGraphContext& Context);
     PShaderHandle GetSkinningShader() const;
 
@@ -103,8 +105,11 @@ public:
     // Of the last Extract().
     int32 GetObjectCount() const;
 
-    // The ones of them with bones, and the sum of their vertices.
+    // The ones of them that Skin() moves: with bones, or with a morph target whose weight is not 0.
     int32 GetSkinnedObjectCount() const;
+
+    // The ones of them with such a morph target, and the sum of the vertices of all of them.
+    int32 GetMorphedObjectCount() const;
     int32 GetSkinnedVertexCount() const;
 
     // Whose object each ObjectIndex of MeshPass.hlsl is. Of the last Extract(), so it can change every frame.
@@ -146,21 +151,24 @@ private:
         PMeshPassMaterials BlendMode = PMeshPassMaterials::Opaque;
         bool bMirrored = false;
 
-        // Into SkinnedObjects. IndexNone if no bones move the object.
+        // Into SkinnedObjects. IndexNone if Skin() does not move the object.
         int32 SkinIndex = IndexNone;
     };
 
-    // An object whose vertices follow a skeleton. Keeps its buffers while its entity is drawn.
+    // An object whose vertices Skin() moves. Keeps its buffers while its entity is drawn and it is moved.
     struct PSkinnedObject
     {
         PMeshAssetHandle Mesh;
 
-        // PMeshAsset::SkinBuffer when the buffers were made, to see that the mesh is another one.
+        // The first of PMeshAsset::VertexBuffers when the buffers were made, to see that the mesh is another one.
         PBufferHandle Source;
         int32 VertexCount = 0;
 
-        // Into SkinMatrices.
-        int32 FirstMatrix = 0;
+        // Into SkinMatrices. IndexNone if no bones move the object.
+        int32 FirstMatrix = IndexNone;
+
+        // Into MorphWeights. IndexNone if all weights are 0.
+        int32 FirstWeight = IndexNone;
 
         // What Skin() writes. The positions alternate, so that one has the ones of the last frame.
         PBufferHandle Positions[2];
@@ -242,12 +250,33 @@ private:
         int32 ObjectIndex = 0;
         uint32 ExtractNumber = 0;
 
-        // Into SkinnedObjects. IndexNone if no bones move the object.
+        // Into SkinnedObjects. IndexNone if Skin() does not move the object.
         int32 SkinIndex = IndexNone;
 
         // The last ones that were logged because they do not match.
         PBufferHandle ReportedSkin;
         PSkeletonAssetHandle ReportedSkeleton;
+    };
+
+    // What Skin() needs of an object. Matches PSkinningObject in Skinning.hlsl.
+    struct PSkinningObject
+    {
+        uint32 PositionBuffer = 0;
+        uint32 NormalBuffer = 0;
+
+        // PDevice::InvalidDescriptorIndex if no bones move the object.
+        uint32 SkinBuffer = 0;
+        uint32 MatrixBuffer = 0;
+        uint32 FirstMatrix = 0;
+        uint32 MorphBuffer = 0;
+        uint32 WeightBuffer = 0;
+        uint32 FirstWeight = 0;
+
+        // 0 if no morph targets move the object.
+        uint32 WeightCount = 0;
+        uint32 OutPositionBuffer = 0;
+        uint32 OutNormalBuffer = 0;
+        uint32 VertexCount = 0;
     };
 
     // Holds an array that is written every frame.
@@ -270,9 +299,18 @@ private:
     // Adds the object of the frame, with the matrix it had in the last one. Returns its index.
     int32 AddObject(PObjectRecord& Record, const PMatrix& ObjectToWorld, int32 SkinIndex);
 
-    // Call it before AddObject(). Returns the index into SkinnedObjects, or IndexNone if the mesh is drawn without
-    // bones.
+    // Call it before AddObject(). Returns the index into SkinnedObjects, or IndexNone if the vertices of the mesh are
+    // drawn as they are.
     int32 AddSkinnedObject(const PScene& Scene, PObjectRecord& Record, PMeshAssetHandle MeshHandle);
+
+    // The pose of the entity. nullptr if no bones move the mesh.
+    const PArray<PMatrix>* FindSkinMatrices(const PScene& Scene, PObjectRecord& Record, const PMeshAsset& Mesh);
+
+    // One for each morph target. nullptr if all are 0.
+    static const PArray<float>* FindMorphWeights(const PScene& Scene, PEntityHandle Entity, const PMeshAsset& Mesh);
+
+    // Makes SkinningObjects. Call it after the buffers that they refer to are uploaded.
+    void MakeSkinningObjects();
     void CreateSkinnedBuffers(PSkinnedObject& Object, const PMeshAsset& Mesh, PStringView Name);
     void DestroySkinnedBuffers(const PSkinnedObject& Object);
     void SetVertexBuffers(PCommandList& List, const PRenderDraw& Draw) const;
@@ -359,6 +397,10 @@ private:
 
     // Of all skinned objects.
     PArray<PMatrix> SkinMatrices;
+    PArray<float> MorphWeights;
+
+    // One for each of SkinnedObjects.
+    PArray<PSkinningObject> SkinningObjects;
     PArray<PMaterialAssetHandle> UsedMaterials;
     PMaterialAssetHandle DefaultMaterial;
 
@@ -390,4 +432,6 @@ private:
     PFrameBuffer ObjectBuffer = {"Object Data", sizeof(PObjectData)};
     PFrameBuffer LightBuffer = {"Light Data", sizeof(PLightData)};
     PFrameBuffer SkinMatrixBuffer = {"Skin Matrices", sizeof(PMatrix)};
+    PFrameBuffer MorphWeightBuffer = {"Morph Weights", sizeof(float)};
+    PFrameBuffer SkinningObjectBuffer = {"Skinning Objects", sizeof(PSkinningObject)};
 };

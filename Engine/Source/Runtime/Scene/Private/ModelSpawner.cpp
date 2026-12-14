@@ -12,6 +12,7 @@
 #include "Core/Result.h"
 #include "Scene/AnimationComponent.h"
 #include "Scene/MeshComponent.h"
+#include "Scene/MorphComponent.h"
 #include "Scene/Scene.h"
 #include "Scene/SkeletonComponent.h"
 
@@ -81,6 +82,10 @@ PEntityHandle PModelSpawner::Spawn(
                 MeshPath);
         }
 
+        if (Node.bMorph)
+        {
+            Scene.AddComponent<PMorphComponent>(Entity, {});
+        }
         if (Node.Skeleton.IsEmpty())
         {
             continue;

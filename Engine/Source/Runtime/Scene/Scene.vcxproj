@@ -41,6 +41,7 @@
     <ClInclude Include="Public\Scene\Light.h" />
     <ClInclude Include="Public\Scene\MeshComponent.h" />
     <ClInclude Include="Public\Scene\ModelSpawner.h" />
+    <ClInclude Include="Public\Scene\MorphComponent.h" />
     <ClInclude Include="Public\Scene\Scene.h" />
     <ClInclude Include="Public\Scene\SceneComponents.h" />
     <ClInclude Include="Public\Scene\SceneFile.h" />
