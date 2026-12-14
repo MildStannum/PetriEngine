@@ -3,6 +3,7 @@
 #include "Core/Assert.h"
 #include "Core/Containers/Array.h"
 #include "Core/CoreTypes.h"
+#include "Core/Memory/UniquePtr.h"
 #include "Scene/Entity.h"
 
 // The components of one type in one scene. Only PScene and PComponentRegistry use these classes.
@@ -18,6 +19,7 @@ public:
     // Returns nullptr if the entity has no component of the type.
     virtual void* FindUntyped(PEntityHandle Entity) = 0;
     virtual void* AddDefault(PEntityHandle Entity) = 0;
+    virtual PUniquePtr<PComponentStorageBase> Clone() const = 0;
 };
 
 template <typename T>
@@ -66,6 +68,11 @@ public:
     void* AddDefault(PEntityHandle Entity) override
     {
         return &Add(Entity, T());
+    }
+
+    PUniquePtr<PComponentStorageBase> Clone() const override
+    {
+        return PUniquePtr<PComponentStorage>::Make(*this);
     }
 
     T* Find(PEntityHandle Entity)

@@ -4,6 +4,8 @@
 #include "DetailsPanel.h"
 #include "EditMenu.h"
 #include "EditorActions.h"
+#include "EditorCamera.h"
+#include "EditorPlay.h"
 #include "EditorSelection.h"
 #include "Gui/Gui.h"
 #include "Launch/Engine.h"
@@ -21,6 +23,8 @@ struct PEditorState
 {
     PEditorSelection Selection;
     PEditorActions Actions;
+    PEditorCamera Camera;
+    PEditorPlay Play;
     PSceneFileMenu SceneFileMenu;
     PEditMenu EditMenu;
     POutlinerPanel Outliner;
@@ -74,6 +78,7 @@ PResult<void> PEditorApplication::Initialize(PEngine& Engine)
 {
     // Not the file of a run without the editor, which would undock the windows.
     Engine.GetGui().SetLayoutFile("Editor.ini");
+    Engine.SetPlaying(false);
     State->SceneFileMenu.Initialize(Engine);
     State->ContentBrowser.Initialize(Engine);
 
@@ -82,6 +87,7 @@ PResult<void> PEditorApplication::Initialize(PEngine& Engine)
     if (Initialized.IsOk())
     {
         State->Viewport.Initialize(Engine, State->Selection);
+        State->Camera.Reset(Engine);
     }
     return Initialized;
 }
@@ -101,19 +107,58 @@ void PEditorApplication::OnResize(PEngine& Engine, int32 Width, int32 Height)
 
 void PEditorApplication::OnSceneChanged(PEngine& Engine, PSceneChange Change)
 {
-    State->Actions.GetHistory().Clear();
+    // A scene that the project loads during play goes away when the play stops.
+    const bool bNewScene = Change == PSceneChange::Replaced && !Engine.IsPlaying();
+    if (bNewScene)
+    {
+        State->Actions.GetHistory().Clear();
+    }
     Project.OnSceneChanged(Engine, Change);
+    if (bNewScene)
+    {
+        State->Camera.Reset(Engine);
+    }
 }
 
 bool PEditorApplication::CanClose(PEngine& Engine)
 {
+    if (Engine.IsPlaying())
+    {
+        // What is typed belongs to the scene that goes away.
+        if (State->SceneFileMenu.FinishTyping(Engine))
+        {
+            return false;
+        }
+        StopPlay(Engine);
+    }
     return State->SceneFileMenu.CanClose(Engine) && Project.CanClose(Engine);
+}
+
+void PEditorApplication::UpdatePlay(PEngine& Engine, float DeltaSeconds)
+{
+    Project.UpdatePlay(Engine, DeltaSeconds);
 }
 
 void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
 {
+    if (State->Play.ConsumeRequest())
+    {
+        if (Engine.IsPlaying())
+        {
+            StopPlay(Engine);
+        }
+        else
+        {
+            State->Play.Start(Engine, State->Actions.GetHistory());
+        }
+    }
+    if (!State->Viewport.IsDraggingGizmo())
+    {
+        State->Play.HandleShortcuts(Engine);
+    }
+
     // The dock space has to come before the windows in it.
-    DrawMenuBar();
+    DrawMenuBar(Engine);
     DrawDockSpace();
     State->SceneFileMenu.Update(Engine);
     State->ContentBrowser.Update(Engine, State->bShowContentBrowser);
@@ -122,6 +167,7 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     {
         Project.OnSceneChanged(Engine, PSceneChange::Restored);
     }
+    State->Camera.Update(Engine, DeltaSeconds);
     Project.Update(Engine, DeltaSeconds);
 
     // The details follow a frame later, so that a value that is being typed goes to its entity first.
@@ -134,7 +180,7 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     {
         State->Details.Draw(Engine, ShownSelection, State->Actions, State->bShowDetails);
     }
-    State->Viewport.Draw(Engine, State->Selection, State->Actions);
+    State->Viewport.Draw(Engine, State->Selection, State->Actions, State->Play);
     if (State->bShowContentBrowser)
     {
         State->ContentBrowser.Draw(
@@ -146,6 +192,7 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     {
         History.CloseEdit(Engine);
     }
+    State->Play.EndFrame();
 }
 
 void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
@@ -153,14 +200,20 @@ void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
     Project.BuildRenderGraph(Engine, Graph);
 }
 
-void PEditorApplication::DrawMenuBar()
+void PEditorApplication::StopPlay(PEngine& Engine)
+{
+    State->Viewport.CancelDrag();
+    State->Play.Stop(Engine, State->Selection);
+}
+
+void PEditorApplication::DrawMenuBar(const PEngine& Engine)
 {
     if (!ImGui::BeginMainMenuBar())
     {
         return;
     }
-    State->SceneFileMenu.DrawMenu();
-    State->EditMenu.DrawMenu(State->Actions.GetHistory());
+    State->SceneFileMenu.DrawMenu(Engine);
+    State->EditMenu.DrawMenu(Engine, State->Actions.GetHistory());
     if (ImGui::BeginMenu("Window"))
     {
         ImGui::MenuItem(POutlinerPanel::Title, nullptr, &State->bShowOutliner);

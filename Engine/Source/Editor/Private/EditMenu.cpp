@@ -3,6 +3,7 @@
 #include "Core/Containers/String.h"
 #include "EditorHistory.h"
 #include "EditorSelection.h"
+#include "Launch/Engine.h"
 
 #include <imgui.h>
 
@@ -11,7 +12,7 @@
 
 #include <utility>
 
-void PEditMenu::DrawMenu(const PEditorHistory& History)
+void PEditMenu::DrawMenu(const PEngine& Engine, const PEditorHistory& History)
 {
     if (!ImGui::BeginMenu("Edit"))
     {
@@ -22,8 +23,10 @@ void PEditMenu::DrawMenu(const PEditorHistory& History)
         const PString Text = Name ? PString::Format("{} {}", Label, *Name) : PString(Label);
         return ImGui::MenuItem(Text.CStr(), Shortcut, false, Name != nullptr);
     };
+    ImGui::BeginDisabled(Engine.IsPlaying());
     bUndo |= DrawItem("Undo", "Ctrl+Z", History.GetUndoName());
     bRedo |= DrawItem("Redo", "Ctrl+Y", History.GetRedoName());
+    ImGui::EndDisabled();
     ImGui::EndMenu();
 }
 
@@ -32,7 +35,7 @@ bool PEditMenu::Update(PEngine& Engine, PEditorHistory& History, PEditorSelectio
     HandleShortcuts();
     const bool bUndoNow = std::exchange(bUndo, false);
     const bool bRedoNow = std::exchange(bRedo, false);
-    if (!bUndoNow && !bRedoNow)
+    if (Engine.IsPlaying() || (!bUndoNow && !bRedoNow))
     {
         return false;
     }

@@ -1,0 +1,88 @@
+#include "EditorPlay.h"
+
+#include "Core/Platform/Input.h"
+#include "EditorHistory.h"
+#include "EditorSelection.h"
+#include "Launch/Engine.h"
+#include "Scene/Scene.h"
+
+#include <imgui.h>
+
+// For ClearActiveID() only.
+#include <imgui_internal.h>
+
+#include <utility>
+
+PEditorPlay::PEditorPlay() = default;
+
+PEditorPlay::~PEditorPlay() = default;
+
+void PEditorPlay::DrawButton(const PEngine& Engine)
+{
+    const bool bPlaying = Engine.IsPlaying();
+    if (bPlaying)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(190, 60, 40, 255));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(215, 80, 55, 255));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(160, 45, 30, 255));
+    }
+    bRequested |= ImGui::Button(bPlaying ? "Stop###Play" : "Play###Play");
+    if (bPlaying)
+    {
+        ImGui::PopStyleColor(3);
+    }
+    ImGui::SetItemTooltip("%s", bPlaying ? "Esc" : "Alt+P");
+}
+
+void PEditorPlay::HandleShortcuts(const PEngine& Engine)
+{
+    if (bPopupOpen || ImGui::IsAnyItemActive() || ImGui::GetIO().WantTextInput)
+    {
+        return;
+    }
+
+    // Not the keys of ImGui, which gets none while the project has the mouse.
+    const PInput& Input = Engine.GetInput();
+    if (Engine.IsPlaying())
+    {
+        bRequested |= Input.WasKeyPressed(PKey::Escape);
+    }
+    else if (!Engine.IsMouseCaptured())
+    {
+        bRequested |= Input.WasKeyPressed(PKey::P) && Input.IsKeyDown(PKey::Alt) && !Input.IsKeyDown(PKey::Control) &&
+                      !Input.IsKeyDown(PKey::Shift);
+    }
+}
+
+bool PEditorPlay::ConsumeRequest()
+{
+    return std::exchange(bRequested, false);
+}
+
+void PEditorPlay::Start(PEngine& Engine, PEditorHistory& History)
+{
+    History.CloseEdit(Engine);
+    SavedScene = PUniquePtr<PScene>::Make();
+    SavedScene->CopyFrom(Engine.GetScene());
+    SavedFile = Engine.GetSceneFile();
+    bSavedModified = Engine.IsSceneModified();
+    Engine.SetMouseCaptured(false);
+    Engine.SetPlaying(true);
+}
+
+void PEditorPlay::Stop(PEngine& Engine, PEditorSelection& Selection)
+{
+    // A drag that goes on would change the scene that comes back.
+    ImGui::ClearActiveID();
+    bRequested = false;
+    Engine.SetMouseCaptured(false);
+    Engine.SetPlaying(false);
+    Engine.RestoreScene(*SavedScene, SavedFile, bSavedModified);
+    SavedScene.Reset();
+    Selection.Set(Selection.Get(Engine.GetScene()));
+}
+
+void PEditorPlay::EndFrame()
+{
+    bPopupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+}

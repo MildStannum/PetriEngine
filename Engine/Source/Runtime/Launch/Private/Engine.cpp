@@ -213,6 +213,16 @@ void PEngine::RequestExit()
     bExitRequested = true;
 }
 
+bool PEngine::IsPlaying() const
+{
+    return bPlaying;
+}
+
+void PEngine::SetPlaying(bool bInPlaying)
+{
+    bPlaying = bInPlaying;
+}
+
 PWindow& PEngine::GetWindow()
 {
     return *Window;
@@ -403,6 +413,18 @@ void PEngine::NewScene()
     FinishSceneChange(PPath());
 }
 
+void PEngine::RestoreScene(const PScene& Copy, const PPath& File, bool bModified)
+{
+    PE_ASSERT(!bRenderingFrame);
+    Scene->CopyFrom(Copy);
+    SceneFile = File;
+    bSceneModified = bModified;
+    if (Application)
+    {
+        Application->OnSceneChanged(*this, PSceneChange::Restored);
+    }
+}
+
 const PPath& PEngine::GetSceneFile() const
 {
     return SceneFile;
@@ -428,6 +450,23 @@ PEntityHandle PEngine::GetViewCamera() const
     return ViewCamera;
 }
 
+void PEngine::SetViewOverride(const PMatrix& CameraToWorld, const PCameraComponent& Lens)
+{
+    OverrideCameraToWorld = CameraToWorld;
+    OverrideLens = Lens;
+    bViewOverridden = true;
+}
+
+void PEngine::ClearViewOverride()
+{
+    bViewOverridden = false;
+}
+
+bool PEngine::IsViewOverridden() const
+{
+    return bViewOverridden;
+}
+
 void PEngine::SetViewJitter(const PVector2& Pixels)
 {
     ViewJitter = Pixels;
@@ -443,8 +482,9 @@ PViewConstants PEngine::MakeViewConstants(int32 Width, int32 Height) const
     PViewConstants Constants;
     Constants.ViewSize = {static_cast<float>(Width), static_cast<float>(Height)};
     Constants.InverseViewSize = PVector2::One / Constants.ViewSize;
-    const PCameraComponent* Camera = FindViewCamera();
-    if (!Camera)
+    PMatrix CameraToWorld;
+    PCameraComponent Lens;
+    if (!FindView(CameraToWorld, Lens))
     {
         return Constants;
     }
@@ -452,15 +492,15 @@ PViewConstants PEngine::MakeViewConstants(int32 Width, int32 Height) const
     // The values can come from a file or an editor, and MakePerspective() only takes these.
     constexpr float MinVerticalFov = 0.01f;
     constexpr float MinNearPlane = 0.01f;
-    const float VerticalFov = PMath::Clamp(Camera->VerticalFov, MinVerticalFov, PMath::Pi - MinVerticalFov);
-    const float NearPlane = PMath::Max(Camera->NearPlane, MinNearPlane);
+    const float VerticalFov = PMath::Clamp(Lens.VerticalFov, MinVerticalFov, PMath::Pi - MinVerticalFov);
+    const float NearPlane = PMath::Max(Lens.NearPlane, MinNearPlane);
     const float AspectRatio = Constants.ViewSize.X / Constants.ViewSize.Y;
     return PViewConstants::Make(
-        Scene->GetWorldMatrix(ViewCamera),
+        CameraToWorld,
         PMatrix::MakePerspective(VerticalFov, AspectRatio, NearPlane),
         Constants.ViewSize,
         NearPlane,
-        GetExposure(Camera->Ev100));
+        GetExposure(Lens.Ev100));
 }
 
 void PEngine::RunFrames()
@@ -520,8 +560,14 @@ void PEngine::RunFrames()
         }
         Gui->BeginFrame();
 
+        const float FrameSeconds = std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds);
+        if (bPlaying)
+        {
+            Application->UpdatePlay(*this, FrameSeconds);
+        }
+
         // Before the windows of the engine: a dock space has to come before the windows in it.
-        Application->Update(*this, std::min(static_cast<float>(DeltaSeconds), MaxDeltaSeconds));
+        Application->Update(*this, FrameSeconds);
         NotifyResize();
         DebugUi->Draw(*this, DeltaSeconds);
         DebugUi->DrawDebugView(*this);
@@ -678,11 +724,29 @@ const PCameraComponent* PEngine::FindViewCamera() const
     return Scene->IsAlive(ViewCamera) ? std::as_const(*Scene).FindComponent<PCameraComponent>(ViewCamera) : nullptr;
 }
 
+bool PEngine::FindView(PMatrix& OutCameraToWorld, PCameraComponent& OutLens) const
+{
+    if (bViewOverridden)
+    {
+        OutCameraToWorld = OverrideCameraToWorld;
+        OutLens = OverrideLens;
+        return true;
+    }
+    const PCameraComponent* Camera = FindViewCamera();
+    if (!Camera)
+    {
+        return false;
+    }
+    OutCameraToWorld = Scene->GetWorldMatrix(ViewCamera);
+    OutLens = *Camera;
+    return true;
+}
+
 void PEngine::UpdateViewConstants(int32 Width, int32 Height)
 {
     const PVector2 LastJitter = ViewConstants.Jitter;
     ViewConstants = MakeViewConstants(Width, Height);
-    if (!FindViewCamera())
+    if (!bViewOverridden && !FindViewCamera())
     {
         bHasLastView = false;
         return;

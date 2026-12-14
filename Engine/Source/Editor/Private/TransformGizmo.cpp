@@ -116,7 +116,9 @@ void PTransformGizmo::Draw(
     }
 
     const PEntityHandle Camera = Engine.GetViewCamera();
-    if (!Entity.IsValid() || !Scene.IsAlive(Camera) || Entity == Camera || Scene.IsDescendantOf(Camera, Entity))
+    const bool bMovesView = !Engine.IsViewOverridden() && (!Scene.IsAlive(Camera) || Entity == Camera ||
+                                                           (Entity.IsValid() && Scene.IsDescendantOf(Camera, Entity)));
+    if (!Entity.IsValid() || bMovesView)
     {
         // The view would follow the drag.
         Hide();

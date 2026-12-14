@@ -7,6 +7,7 @@
 
 struct ImVec2;
 class PEditorActions;
+class PEditorPlay;
 class PEditorSelection;
 class PEngine;
 
@@ -19,9 +20,10 @@ public:
     // The selection must outlive the engine loop.
     void Initialize(PEngine& Engine, const PEditorSelection& Selection);
     void Shutdown(PEngine& Engine);
-    void Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions);
+    void Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PEditorPlay& Play);
 
     bool IsDraggingGizmo() const;
+    void CancelDrag();
 
 private:
     // Makes the last item, which is the picture, a place to drop models and meshes on.
@@ -32,7 +34,7 @@ private:
         const ImVec2& PictureMin,
         int32 Width,
         int32 Height);
-    void DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions);
+    void DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PEditorPlay& Play);
 
     PViewportPicker Picker;
     PSelectionOutline Outline;

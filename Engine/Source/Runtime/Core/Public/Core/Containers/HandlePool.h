@@ -4,6 +4,7 @@
 #include "Core/Containers/Array.h"
 #include "Core/Containers/Handle.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Math.h"
 
 #include <optional>
 #include <utility>
@@ -28,16 +29,23 @@ public:
 
         PSlot& Slot = Slots[Index];
         Slot.Item.emplace(std::move(Item));
+        Slot.Generation = NextGeneration++;
         return {Index, Slot.Generation};
     }
 
     void Remove(PHandle<T> Handle)
     {
         PE_ASSERT(Contains(Handle));
-        PSlot& Slot = Slots[Handle.Index];
-        Slot.Item.reset();
-        ++Slot.Generation;
+        Slots[Handle.Index].Item.reset();
         FreeIndices.Add(Handle.Index);
+    }
+
+    // The items of Other keep their handles. Those of other items that were here stay dead, also after more is added.
+    void CopyFrom(const PHandlePool& Other)
+    {
+        Slots = Other.Slots;
+        FreeIndices = Other.FreeIndices;
+        NextGeneration = PMath::Max(NextGeneration, Other.NextGeneration);
     }
 
     // Returns nullptr if the item no longer exists.
@@ -101,4 +109,7 @@ private:
 
     PArray<PSlot> Slots;
     PArray<uint32> FreeIndices;
+
+    // Of the whole pool, so that no two items ever have the same handle.
+    uint32 NextGeneration = 0;
 };

@@ -42,7 +42,7 @@ void PSceneFileMenu::Initialize(PEngine& Engine)
     ProjectTitle = Engine.GetWindow().GetTitle();
 }
 
-void PSceneFileMenu::DrawMenu()
+void PSceneFileMenu::DrawMenu(const PEngine& Engine)
 {
     if (!ImGui::BeginMenu("File"))
     {
@@ -55,11 +55,13 @@ void PSceneFileMenu::DrawMenu()
             Command = Chosen;
         }
     };
+    ImGui::BeginDisabled(Engine.IsPlaying());
     DrawItem("New Scene", "Ctrl+N", PCommand::New);
     DrawItem("Open Scene...", "Ctrl+O", PCommand::Open);
     ImGui::Separator();
     DrawItem("Save Scene", "Ctrl+S", PCommand::Save);
     DrawItem("Save Scene As...", "Ctrl+Shift+S", PCommand::SaveAs);
+    ImGui::EndDisabled();
     ImGui::Separator();
     DrawItem("Exit", nullptr, PCommand::Exit);
     ImGui::EndMenu();
@@ -68,8 +70,12 @@ void PSceneFileMenu::DrawMenu()
 void PSceneFileMenu::Update(PEngine& Engine)
 {
     HandleShortcuts();
-    const PCommand NewCommand = Command;
+    PCommand NewCommand = Command;
     Command = PCommand::None;
+    if (Engine.IsPlaying() && NewCommand != PCommand::Exit)
+    {
+        NewCommand = PCommand::None;
+    }
     Request(Engine, NewCommand);
     DrawQuestion(Engine);
     DrawError();
@@ -82,18 +88,27 @@ void PSceneFileMenu::Open(const PPath& File)
     OpenedFile = File;
 }
 
-bool PSceneFileMenu::CanClose(PEngine& Engine)
+bool PSceneFileMenu::FinishTyping(PEngine& Engine) const
 {
     ImGuiIO& Io = ImGui::GetIO();
-    if (!bExitAccepted && Io.WantTextInput && ImGui::IsAnyItemActive() && !ImGui::GetTopMostPopupModal())
+    if (bExitAccepted || !Io.WantTextInput || !ImGui::IsAnyItemActive() || ImGui::GetTopMostPopupModal())
     {
-        // The typed text is not in the scene yet, unless it is in a dialog, which Enter would confirm. Enter finishes
-        // it in this frame, and the next one asks again. Keys that are held, such as Alt of Alt+F4, would change what
-        // it does.
-        Io.ClearInputKeys();
-        Io.AddKeyEvent(ImGuiKey_Enter, true);
-        Io.AddKeyEvent(ImGuiKey_Enter, false);
-        Engine.RequestExit();
+        // Enter would confirm a dialog.
+        return false;
+    }
+
+    // Enter finishes it. Keys that are held, such as Alt of Alt+F4, would change what it does.
+    Io.ClearInputKeys();
+    Io.AddKeyEvent(ImGuiKey_Enter, true);
+    Io.AddKeyEvent(ImGuiKey_Enter, false);
+    Engine.RequestExit();
+    return true;
+}
+
+bool PSceneFileMenu::CanClose(PEngine& Engine)
+{
+    if (FinishTyping(Engine))
+    {
         return false;
     }
     if (bExitAccepted || !Engine.IsSceneModified())

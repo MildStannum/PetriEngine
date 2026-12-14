@@ -61,7 +61,7 @@ const PArray<PEntityHandle>& GetSiblings(const PScene& Scene, PEntityHandle Pare
 
 void MarkModified(PEngine& Engine, PEntityHandle Entity)
 {
-    if (!Engine.GetScene().IsTransient(Entity))
+    if (!Engine.IsPlaying() && !Engine.GetScene().IsTransient(Entity))
     {
         Engine.MarkSceneModified();
     }
@@ -70,6 +70,10 @@ void MarkModified(PEngine& Engine, PEntityHandle Entity)
 
 void PEditorHistory::OpenEdit(PEngine& Engine, PEntityHandle Entity, PStringView Name)
 {
+    if (Engine.IsPlaying())
+    {
+        return;
+    }
     const int32 Number = FindOrAddNumber(Entity);
     if (bOpen && Open.Entity != Number)
     {
@@ -106,6 +110,10 @@ void PEditorHistory::CloseEdit(PEngine& Engine)
 
 void PEditorHistory::AddCreated(PEngine& Engine, PEntityHandle Entity, PStringView Name)
 {
+    if (Engine.IsPlaying())
+    {
+        return;
+    }
     CloseEdit(Engine);
     MarkModified(Engine, Entity);
     PEdit Edit;
@@ -124,6 +132,11 @@ bool PEditorHistory::CanDestroy(PEngine& Engine, PEntityHandle Entity)
 
 void PEditorHistory::Destroy(PEngine& Engine, PEntityHandle Entity, PStringView Name)
 {
+    if (Engine.IsPlaying())
+    {
+        Engine.GetScene().DestroyEntity(Entity);
+        return;
+    }
     CloseEdit(Engine);
     PEdit Edit;
     Edit.Type = PEditType::Destroy;
@@ -135,6 +148,11 @@ void PEditorHistory::Destroy(PEngine& Engine, PEntityHandle Entity, PStringView 
 
 void PEditorHistory::SetParent(PEngine& Engine, PEntityHandle Entity, PEntityHandle NewParent, PStringView Name)
 {
+    if (Engine.IsPlaying())
+    {
+        Engine.GetScene().SetParent(Entity, NewParent);
+        return;
+    }
     CloseEdit(Engine);
     PEdit Edit;
     Edit.Type = PEditType::Parent;

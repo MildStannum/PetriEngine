@@ -24,6 +24,10 @@ public:
     PScene(const PScene&) = delete;
     PScene& operator=(const PScene&) = delete;
 
+    // Replaces everything by a copy of Other, whose entities keep their handles. Those of entities that Other does not
+    // have stay dead, also after more entities are made.
+    void CopyFrom(const PScene& Other);
+
     // An invalid Parent makes a root entity. The new entity is the last child of its parent.
     PEntityHandle CreateEntity(PStringView Name, PEntityHandle Parent = PEntityHandle());
 

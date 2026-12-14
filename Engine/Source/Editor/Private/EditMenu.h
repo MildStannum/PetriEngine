@@ -9,9 +9,9 @@ class PEditMenu
 {
 public:
     // In the main menu bar. Update() does what was chosen.
-    void DrawMenu(const PEditorHistory& History);
+    void DrawMenu(const PEngine& Engine, const PEditorHistory& History);
 
-    // Selects the entity of the edit. Returns true if entities were made or destroyed.
+    // Selects the entity of the edit. Does nothing during play. Returns true if entities were made or destroyed.
     bool Update(PEngine& Engine, PEditorHistory& History, PEditorSelection& Selection);
 
 private:

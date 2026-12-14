@@ -401,7 +401,7 @@ void PSampleApplication::OnSceneChanged(PEngine& Engine, PSceneChange Change)
     }
 }
 
-void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
+void PSampleApplication::UpdatePlay(PEngine& Engine, float DeltaSeconds)
 {
     StripesOffset = std::fmod(StripesOffset + DeltaSeconds * 0.5f, 1.0f);
     const double Offset = StripesOffset;
@@ -409,6 +409,10 @@ void PSampleApplication::Update(PEngine& Engine, float DeltaSeconds)
 
     FreeCamera.Update(Engine, Camera, DeltaSeconds);
     MoveBoxes(Engine.GetScene(), DeltaSeconds);
+}
+
+void PSampleApplication::Update(PEngine& Engine, float)
+{
     ShowUi(Engine);
     Rendering.Update(Engine);
 }
@@ -604,7 +608,11 @@ void PSampleApplication::ShowUi(PEngine& Engine)
         const PVector3 Position = Engine.GetScene().GetTransform(Camera).Translation;
         ImGui::Text(
             "Camera: (%.0f, %.0f, %.0f)  %.0f cm/s", Position.X, Position.Y, Position.Z, FreeCamera.GetMoveSpeed());
-        ImGui::BeginDisabled(Engine.GetSceneFile().IsEmpty() && DefaultSceneFile.IsEmpty());
+
+        // The editor would take the scene back, but not the file.
+        const bool bPlayingInEditor = Engine.IsPlaying() && Engine.GetViewportTexture().IsValid();
+        const bool bHasFile = !Engine.GetSceneFile().IsEmpty() || !DefaultSceneFile.IsEmpty();
+        ImGui::BeginDisabled(!bHasFile || bPlayingInEditor);
         if (ImGui::Button("Save Scene"))
         {
             SaveScene(Engine);

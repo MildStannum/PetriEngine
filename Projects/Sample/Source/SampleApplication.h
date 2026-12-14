@@ -22,6 +22,7 @@ public:
     PResult<void> Initialize(PEngine& Engine) override;
     void Shutdown(PEngine& Engine) override;
     void OnSceneChanged(PEngine& Engine, PSceneChange Change) override;
+    void UpdatePlay(PEngine& Engine, float DeltaSeconds) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 

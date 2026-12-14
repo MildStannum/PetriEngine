@@ -26,7 +26,7 @@ public:
     // Makes an entity with the mesh asset.
     PEntityHandle PlaceMesh(PEngine& Engine, const PGuid& Mesh, const PVector3& Position);
 
-    // False for the camera that draws the view, and for its ancestors.
+    // False for the view camera of the project, and for its ancestors.
     bool CanDestroyEntity(PEngine& Engine, PEntityHandle Entity) const;
     void DestroyEntity(PEngine& Engine, PEntityHandle Entity);
 
@@ -46,7 +46,7 @@ public:
 
     void AddComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex);
 
-    // False for the camera component that draws the view.
+    // False for the camera component of the view camera.
     bool CanRemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex) const;
     void RemoveComponent(PEngine& Engine, PEntityHandle Entity, int32 TypeIndex);
 

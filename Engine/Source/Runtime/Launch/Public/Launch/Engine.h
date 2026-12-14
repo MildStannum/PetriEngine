@@ -11,6 +11,7 @@
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ViewConstants.h"
 #include "RHI/Texture.h"
+#include "Scene/Camera.h"
 #include "Scene/Entity.h"
 
 class PApplication;
@@ -35,7 +36,6 @@ class PShaderParameters;
 class PShaderWatcher;
 class PSwapChain;
 class PWindow;
-struct PCameraComponent;
 
 struct PEngineDesc
 {
@@ -64,6 +64,10 @@ public:
 
     // Does after the frame what closing the window does.
     void RequestExit();
+
+    // Whether PApplication::UpdatePlay() is called. True unless the editor stops the time.
+    bool IsPlaying() const;
+    void SetPlaying(bool bInPlaying);
 
     PWindow& GetWindow();
     PDevice& GetDevice();
@@ -122,6 +126,10 @@ public:
     // Destroys the entities.
     void NewScene();
 
+    // Takes the scene back to a copy that PScene::CopyFrom() made of it. File and bModified are what GetSceneFile() and
+    // IsSceneModified() returned then.
+    void RestoreScene(const PScene& Copy, const PPath& File, bool bModified);
+
     // That the scene was loaded from or saved to last. Empty for a scene without a file.
     const PPath& GetSceneFile() const;
 
@@ -135,6 +143,14 @@ public:
     void SetViewCamera(PEntityHandle Entity);
     PEntityHandle GetViewCamera() const;
 
+    // Draws from this place instead of the view camera, until ClearViewOverride(). For a view that is not in the scene,
+    // such as the one of the editor.
+    void SetViewOverride(const PMatrix& CameraToWorld, const PCameraComponent& Lens);
+    void ClearViewOverride();
+
+    // False if the view is the one of the view camera.
+    bool IsViewOverridden() const;
+
     // Moves the picture by a part of a pixel, X to the right and Y down, usually from -0.5 to 0.5. Stays until the next
     // call. Call it in PApplication::Update(). In BuildRenderGraph(), it is for the next frame.
     void SetViewJitter(const PVector2& Pixels);
@@ -142,8 +158,7 @@ public:
     // Of the last frame that was drawn.
     const PViewConstants& GetViewConstants() const;
 
-    // Of the view camera as it is now, without the jitter. The size is of the targets. Only the size is set without a
-    // camera.
+    // Of the view as it is now, without the jitter. The size is of the targets. Only the size is set without a camera.
     PViewConstants MakeViewConstants(int32 Width, int32 Height) const;
 
 private:
@@ -162,12 +177,16 @@ private:
     // nullptr without one.
     const PCameraComponent* FindViewCamera() const;
 
+    // Returns false without a view.
+    bool FindView(PMatrix& OutCameraToWorld, PCameraComponent& OutLens) const;
+
     // Width and Height are of the scene textures.
     void UpdateViewConstants(int32 Width, int32 Height);
 
     // Null outside of Run().
     PApplication* Application = nullptr;
     bool bExitRequested = false;
+    bool bPlaying = true;
 
     PUniquePtr<PWindow> Window;
     PUniquePtr<PDevice> Device;
@@ -202,6 +221,11 @@ private:
     // The scene must not change while the frame is recorded.
     bool bRenderingFrame = false;
     PEntityHandle ViewCamera;
+
+    // Only if bViewOverridden.
+    PMatrix OverrideCameraToWorld;
+    PCameraComponent OverrideLens;
+    bool bViewOverridden = false;
     PVector2 ViewJitter;
     PViewConstants ViewConstants;
 

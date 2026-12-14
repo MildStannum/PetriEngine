@@ -11,7 +11,8 @@ enum class PSceneChange : uint8
     // PEngine::LoadScene() or NewScene() replaced the entities.
     Replaced,
 
-    // The editor made or destroyed entities to undo or redo an edit. The other entities keep their handles.
+    // The editor made or destroyed entities to undo or redo an edit, or took the scene back to before it was played.
+    // The entities that were there before and after keep their handles.
     Restored,
 };
 
@@ -50,8 +51,14 @@ public:
         return true;
     }
 
-    // Called every frame before BuildRenderGraph(). ImGui functions can be called here.
-    // DeltaSeconds is 0 in the first frame and at most PEngine::MaxDeltaSeconds.
+    // Called before Update() in the frames in which PEngine::IsPlaying(), with the same DeltaSeconds. What moves with
+    // the time of the game belongs here. The editor undoes what it did to the scene, but not to the application.
+    virtual void UpdatePlay(PEngine&, float /*DeltaSeconds*/)
+    {
+    }
+
+    // Called every frame before BuildRenderGraph(), also while the editor stops the time. ImGui functions can be called
+    // here. DeltaSeconds is 0 in the first frame and at most PEngine::MaxDeltaSeconds.
     virtual void Update(PEngine&, float /*DeltaSeconds*/)
     {
     }

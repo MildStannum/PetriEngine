@@ -6,6 +6,7 @@
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Guid.h"
 #include "EditorActions.h"
+#include "EditorPlay.h"
 #include "EditorSelection.h"
 #include "EditorWidget.h"
 #include "Gui/Gui.h"
@@ -64,7 +65,7 @@ void PViewportPanel::Shutdown(PEngine& Engine)
     Picker.Shutdown(Engine);
 }
 
-void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions)
+void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PEditorPlay& Play)
 {
     Picker.Update(Engine, Selection);
 
@@ -82,12 +83,11 @@ void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorA
     bPictureHovered = false;
     if (bVisible)
     {
-        DrawPicture(Engine, Selection, Actions);
+        DrawPicture(Engine, Selection, Actions, Play);
     }
     else
     {
-        Gizmo.Hide();
-        bPressed = false;
+        CancelDrag();
     }
 
     // The right button must not move the camera during a drag.
@@ -98,6 +98,12 @@ void PViewportPanel::Draw(PEngine& Engine, PEditorSelection& Selection, PEditorA
 bool PViewportPanel::IsDraggingGizmo() const
 {
     return Gizmo.IsDragging();
+}
+
+void PViewportPanel::CancelDrag()
+{
+    Gizmo.Hide();
+    bPressed = false;
 }
 
 void PViewportPanel::DrawDropTarget(
@@ -125,7 +131,8 @@ void PViewportPanel::DrawDropTarget(
     }
 }
 
-void PViewportPanel::DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions)
+void PViewportPanel::DrawPicture(
+    PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PEditorPlay& Play)
 {
     // One texel for each pixel.
     const ImVec2 Available = ImGui::GetContentRegionAvail();
@@ -137,9 +144,18 @@ void PViewportPanel::DrawPicture(PEngine& Engine, PEditorSelection& Selection, P
         ImVec2(static_cast<float>(Width), static_cast<float>(Height)));
     bPictureHovered = ImGui::IsItemHovered();
     const ImVec2 PictureMin = ImGui::GetItemRectMin();
+    if (Engine.IsPlaying())
+    {
+        const float Thickness = ImGui::GetFontSize() * 0.15f;
+        const ImVec2 Min(PictureMin.x + Thickness * 0.5f, PictureMin.y + Thickness * 0.5f);
+        const ImVec2 Max(PictureMin.x + Width - Thickness * 0.5f, PictureMin.y + Height - Thickness * 0.5f);
+        ImGui::GetWindowDrawList()->AddRect(Min, Max, IM_COL32(215, 80, 55, 255), 0.0f, ImDrawFlags_None, Thickness);
+    }
     DrawDropTarget(Engine, Selection, Actions, PictureMin, Width, Height);
 
     Gizmo.DrawToolbar(Engine, PictureMin, bPictureHovered);
+    ImGui::SameLine(0.0f, ImGui::GetFontSize());
+    Play.DrawButton(Engine);
     const bool bCanStartDrag = bPictureHovered && !Engine.IsMouseCaptured();
     Gizmo.Draw(Engine, Selection, Actions, PictureMin, Width, Height, bCanStartDrag);
 

@@ -10,7 +10,8 @@
 
 class PEngine;
 
-// The edits that can be undone and redone. Each holds only what it changed.
+// The edits that can be undone and redone. Each holds only what it changed. Those during play are not kept, and do not
+// count as changes of the scene, because it goes back when the play stops.
 // The scene counts as modified after an edit, an undo or a redo that a scene file would show.
 class PEditorHistory
 {
@@ -34,7 +35,7 @@ public:
     // Call after the entity was made.
     void AddCreated(PEngine& Engine, PEntityHandle Entity, PStringView Name);
 
-    // False for the camera that draws the view, and for its ancestors.
+    // False for the view camera of the project, which knows it by its handle, and for its ancestors.
     static bool CanDestroy(PEngine& Engine, PEntityHandle Entity);
     void Destroy(PEngine& Engine, PEntityHandle Entity, PStringView Name);
 

@@ -19,6 +19,17 @@ PScene::PScene() = default;
 
 PScene::~PScene() = default;
 
+void PScene::CopyFrom(const PScene& Other)
+{
+    Entities.CopyFrom(Other.Entities);
+    RootEntities = Other.RootEntities;
+    Storages.Clear();
+    for (const PUniquePtr<PComponentStorageBase>& Storage : Other.Storages)
+    {
+        Storages.Add(Storage ? Storage->Clone() : PUniquePtr<PComponentStorageBase>());
+    }
+}
+
 PEntityHandle PScene::CreateEntity(PStringView Name, PEntityHandle Parent)
 {
     PEntity NewEntity;

@@ -19,11 +19,13 @@ public:
     void OnResize(PEngine& Engine, int32 Width, int32 Height) override;
     void OnSceneChanged(PEngine& Engine, PSceneChange Change) override;
     bool CanClose(PEngine& Engine) override;
+    void UpdatePlay(PEngine& Engine, float DeltaSeconds) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:
-    void DrawMenuBar();
+    void StopPlay(PEngine& Engine);
+    void DrawMenuBar(const PEngine& Engine);
     void DrawDockSpace();
 
     PApplication& Project;

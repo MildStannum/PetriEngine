@@ -13,11 +13,17 @@ public:
     void Initialize(PEngine& Engine);
 
     // In the main menu bar. Update() does what was chosen.
-    void DrawMenu();
+    void DrawMenu(const PEngine& Engine);
+
+    // Only "Exit" works during play.
     void Update(PEngine& Engine);
 
     // Like the menu, but without the file dialog.
     void Open(const PPath& File);
+
+    // Returns true if a value is being typed, which is not in the scene yet. Typing ends in the next frame, and then
+    // the program asks to close again.
+    bool FinishTyping(PEngine& Engine) const;
 
     // False if it has to ask about changes first. The program ends later if the answer allows it.
     bool CanClose(PEngine& Engine);

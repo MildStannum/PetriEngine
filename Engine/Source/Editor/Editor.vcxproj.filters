@@ -27,10 +27,16 @@
     <ClCompile Include="Private\EditorActions.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\EditorCamera.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\EditorApplication.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\EditorHistory.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\EditorPlay.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\EditorSelection.cpp">
@@ -77,7 +83,13 @@
     <ClInclude Include="Private\EditorActions.h">
       <Filter>Private</Filter>
     </ClInclude>
+    <ClInclude Include="Private\EditorCamera.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Private\EditorHistory.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\EditorPlay.h">
       <Filter>Private</Filter>
     </ClInclude>
     <ClInclude Include="Private\EditorLog.h">
