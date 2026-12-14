@@ -3,6 +3,7 @@
 #include "Core/Assert.h"
 #include "Core/Misc/CpuTimes.h"
 #include "Core/Platform/FileSystem.h"
+#include "Core/Platform/PlatformTime.h"
 #include "Launch/Engine.h"
 #include "Launch/LaunchLog.h"
 #include "RenderCore/RenderGraphPool.h"
@@ -42,6 +43,10 @@ PBenchmarkRun::PBenchmarkRun(const PBenchmarkDesc& InDesc) : Desc(InDesc)
 
 void PBenchmarkRun::AddFrame(PEngine& Engine, double Seconds)
 {
+    if (StartupSeconds == 0.0)
+    {
+        StartupSeconds = PPlatformTime::GetSecondsSinceProcessStart();
+    }
     if (IsFinished() || !UpdateWarmup(Engine, Seconds))
     {
         return;
@@ -105,6 +110,7 @@ PResult<void> PBenchmarkRun::Save(PEngine& Engine) const
     Root.Set("SceneSize", MakeSize(static_cast<int32>(View.ViewSize.X), static_cast<int32>(View.ViewSize.Y)));
     Root.Set("MeasuredFrames", FrameSeconds.Num());
     Root.Set("Details", Desc.Details);
+    Root.Set("StartupMilliseconds", StartupSeconds * MillisecondsPerSecond);
     Root.Set("FrameMilliseconds", MakeFrameJson(SortedSeconds));
     Root.Set("CpuMilliseconds", std::move(Cpu));
     Root.Set("GpuMilliseconds", std::move(Gpu));

@@ -37,6 +37,9 @@ private:
     PJsonValue MakeFrameJson(const PArray<double>& SortedSeconds) const;
 
     PBenchmarkDesc Desc;
+
+    // From the start of the process to the end of the first frame, which has its Present().
+    double StartupSeconds = 0.0;
     int32 WarmupFrameCount = 0;
     double WarmupSeconds = 0.0;
     PArray<double> FrameSeconds;

@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1
 powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -Scenes Boxes1000 -EditorScenes None -Rounds 5
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -OtherProgram <Sample.exe> -OtherName Before
+powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -OtherProgram <Sample.exe> -OtherName Before -Rounds 5
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -Before <directory> -After <directory>
@@ -115,6 +115,12 @@ function Write-Disturbance($Disturbance)
 function Get-ResultValues($Result)
 {
     $Values = [ordered]@{ $FrameValue = [double]$Result.FrameMilliseconds.Median }
+
+    # Until the end of the first frame. Older builds do not have it.
+    if ($null -ne $Result.StartupMilliseconds)
+    {
+        $Values['Startup'] = [double]$Result.StartupMilliseconds
+    }
     foreach ($Scope in $Result.CpuMilliseconds.PSObject.Properties)
     {
         $Values["CPU $($Scope.Name)"] = [double]$Scope.Value.Milliseconds
