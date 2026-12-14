@@ -87,10 +87,13 @@ public:
     // changed. Call it before the passes run.
     void Upload(PCommandList& List);
 
-    // Moves the vertices of the objects with bones or morph targets for this frame. Call it in a compute pass with
+    // Moves the vertices of the objects with bones or morph targets whose pose changed. Call it in a compute pass with
     // GetSkinningShader(), before the passes that draw them. Without the call they keep the last pose, or are not drawn
     // if they have none.
     void Skin(PRenderGraphContext& Context);
+
+    // False if Skin() has nothing to do in this frame.
+    bool NeedsSkinning() const;
     PShaderHandle GetSkinningShader() const;
 
     // Draws the mesh entities whose materials the pass draws. The default material replaces the ones whose shaders are
@@ -109,7 +112,7 @@ public:
     // The sections of them. A mesh pass draws the ones whose materials it draws.
     int32 GetDrawCount() const;
 
-    // The objects that Skin() moves: with bones, or with a morph target whose weight is not 0.
+    // The objects that Skin() moves when their pose changes: with bones, or with a morph target whose weight is not 0.
     int32 GetSkinnedObjectCount() const;
 
     // The ones of them with such a morph target, and the sum of the vertices of all of them.
@@ -178,11 +181,14 @@ private:
         PBufferHandle Source;
         int32 VertexCount = 0;
 
-        // Into SkinMatrices. IndexNone if no bones move the object.
-        int32 FirstMatrix = IndexNone;
+        // The pose. Empty if no bones move the object, and if all weights are 0.
+        PArray<PMatrix> Matrices;
+        PArray<float> Weights;
 
-        // Into MorphWeights. IndexNone if all weights are 0.
-        int32 FirstWeight = IndexNone;
+        // Whether Skin() has yet to write the pose. Only then the pose is in SkinMatrices and MorphWeights, from these.
+        bool bNeedsSkinning = false;
+        int32 FirstMatrix = 0;
+        int32 FirstWeight = 0;
 
         // What Skin() writes. The positions alternate, so that one has the ones of the last frame.
         PBufferHandle Positions[2];
@@ -374,7 +380,7 @@ private:
     // One for each morph target. nullptr if all are 0.
     static const PArray<float>* FindMorphWeights(const PScene& Scene, PEntityHandle Entity, const PMeshAsset& Mesh);
 
-    // Makes SkinningObjects. Call it after the buffers that they refer to are uploaded.
+    // Makes SkinningObjects if NeedsSkinning(). Call it after the buffers that they refer to are uploaded.
     void MakeSkinningObjects();
     void CreateSkinnedBuffers(PSkinnedObject& Object, const PMeshAsset& Mesh, PStringView Name);
     void DestroySkinnedBuffers(const PSkinnedObject& Object);
@@ -480,12 +486,15 @@ private:
     // Counts the calls of Extract().
     uint32 ExtractNumber = 0;
     PShaderHandle SkinningShader;
+
+    // PShader::GetVersion() in the last Extract().
+    uint32 SkinningShaderVersion = 0;
     PArray<PSkinnedObject> SkinnedObjects;
 
     // Of the Extract() before the last one. The ones that are still drawn moved to SkinnedObjects.
     PArray<PSkinnedObject> PrevSkinnedObjects;
 
-    // Of all skinned objects.
+    // Of the skinned objects with bNeedsSkinning.
     PArray<PMatrix> SkinMatrices;
     PArray<float> MorphWeights;
 

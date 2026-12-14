@@ -48,6 +48,25 @@ struct PSkinningConstants
 // Matches numthreads in Skinning.hlsl.
 constexpr int32 SkinningGroupSize = 64;
 
+// Without NewValues, Values becomes empty. Returns false if nothing changed.
+template <typename T>
+bool UpdatePose(PArray<T>& Values, const PArray<T>* NewValues)
+{
+    if (NewValues ? Values == *NewValues : Values.IsEmpty())
+    {
+        return false;
+    }
+    if (NewValues)
+    {
+        Values = *NewValues;
+    }
+    else
+    {
+        Values.Clear();
+    }
+    return true;
+}
+
 // The pass shader of the engine.
 constexpr const char* EngineShaderPath = "/Engine/Shaders/Private/Opaque.hlsl";
 
@@ -216,6 +235,15 @@ void PRenderer::Extract(const PScene& Scene)
     SkinnedObjects.Clear();
     SkinMatrices.Clear();
     MorphWeights.Clear();
+    const uint32 ShaderVersion = ShaderLibrary.GetShader(SkinningShader).GetVersion();
+    if (ShaderVersion != SkinningShaderVersion)
+    {
+        SkinningShaderVersion = ShaderVersion;
+        for (PSkinnedObject& Object : PrevSkinnedObjects)
+        {
+            Object.bNeedsSkinning = true;
+        }
+    }
     Draws.Clear();
     for (const PMaterialAssetHandle Material : UsedMaterials)
     {
@@ -310,6 +338,10 @@ void PRenderer::Skin(PRenderGraphContext& Context)
     for (int32 Index = 0; Index < SkinnedObjects.Num(); ++Index)
     {
         PSkinnedObject& Object = SkinnedObjects[Index];
+        if (!Object.bNeedsSkinning)
+        {
+            continue;
+        }
         Object.bMoved = Object.bWritten;
         Object.bWritten = true;
         Object.PositionIndex = 1 - Object.PositionIndex;
@@ -319,11 +351,20 @@ void PRenderer::Skin(PRenderGraphContext& Context)
     }
 
     // After all of them, so that they can run at the same time.
-    for (const PSkinnedObject& Object : SkinnedObjects)
+    for (PSkinnedObject& Object : SkinnedObjects)
     {
-        List.FinishBufferWrites(Object.Positions[Object.PositionIndex]);
-        List.FinishBufferWrites(Object.Normals);
+        if (Object.bNeedsSkinning)
+        {
+            List.FinishBufferWrites(Object.Positions[Object.PositionIndex]);
+            List.FinishBufferWrites(Object.Normals);
+            Object.bNeedsSkinning = false;
+        }
     }
+}
+
+bool PRenderer::NeedsSkinning() const
+{
+    return !SkinMatrices.IsEmpty() || !MorphWeights.IsEmpty();
 }
 
 PShaderHandle PRenderer::GetSkinningShader() const
@@ -440,7 +481,7 @@ int32 PRenderer::GetMorphedObjectCount() const
     int32 Count = 0;
     for (const PSkinnedObject& Object : SkinnedObjects)
     {
-        Count += Object.FirstWeight != IndexNone ? 1 : 0;
+        Count += Object.Weights.IsEmpty() ? 0 : 1;
     }
     return Count;
 }
@@ -683,19 +724,17 @@ int32 PRenderer::AddSkinnedObject(const PScene& Scene, PObjectRecord& Record, PM
     }
     Object.Mesh = MeshHandle;
     Object.bMoved = false;
-    Object.FirstMatrix = IndexNone;
-    if (Matrices)
+    const bool bNewMatrices = UpdatePose(Object.Matrices, Matrices);
+    const bool bNewWeights = UpdatePose(Object.Weights, Weights);
+    Object.bNeedsSkinning |= bNewMatrices || bNewWeights;
+    if (Object.bNeedsSkinning)
     {
         Object.FirstMatrix = SkinMatrices.Num();
-        SkinMatrices.Append(*Matrices);
-    }
-    Object.FirstWeight = IndexNone;
-    if (Weights)
-    {
+        SkinMatrices.Append(Object.Matrices);
         Object.FirstWeight = MorphWeights.Num();
-        MorphWeights.Append(*Weights);
+        MorphWeights.Append(Object.Weights);
     }
-    return SkinnedObjects.Add(Object);
+    return SkinnedObjects.Add(std::move(Object));
 }
 
 const PArray<PMatrix>* PRenderer::FindSkinMatrices(const PScene& Scene, PObjectRecord& Record, const PMeshAsset& Mesh)
@@ -758,6 +797,10 @@ const PArray<float>* PRenderer::FindMorphWeights(const PScene& Scene, PEntityHan
 void PRenderer::MakeSkinningObjects()
 {
     SkinningObjects.Clear();
+    if (!NeedsSkinning())
+    {
+        return;
+    }
     for (const PSkinnedObject& Object : SkinnedObjects)
     {
         const PMeshAsset& Mesh = AssetManager.GetMesh(Object.Mesh);
@@ -765,13 +808,13 @@ void PRenderer::MakeSkinningObjects()
         Item.PositionBuffer = Device.GetBuffer(Mesh.VertexBuffers[0]).GetShaderResourceIndex();
         Item.NormalBuffer = Device.GetBuffer(Mesh.VertexBuffers[1]).GetShaderResourceIndex();
         Item.SkinBuffer = PDevice::InvalidDescriptorIndex;
-        if (Object.FirstMatrix != IndexNone)
+        if (!Object.Matrices.IsEmpty())
         {
             Item.SkinBuffer = Device.GetBuffer(Mesh.SkinBuffer).GetShaderResourceIndex();
             Item.MatrixBuffer = Device.GetBuffer(SkinMatrixBuffer.Handle).GetShaderResourceIndex();
             Item.FirstMatrix = static_cast<uint32>(Object.FirstMatrix);
         }
-        if (Object.FirstWeight != IndexNone)
+        if (!Object.Weights.IsEmpty())
         {
             Item.MorphBuffer = Device.GetBuffer(Mesh.MorphBuffer).GetShaderResourceIndex();
             Item.WeightBuffer = Device.GetBuffer(MorphWeightBuffer.Handle).GetShaderResourceIndex();
