@@ -255,7 +255,7 @@ void PEditorApplication::HandlePlayRequest(PEngine& Engine)
 void PEditorApplication::StopPlay(PEngine& Engine)
 {
     State->Viewport.CancelDrag();
-    State->Play.Stop(Engine, State->Selection);
+    State->Play.Stop(Engine, State->Selection, State->Camera);
 }
 
 void PEditorApplication::DrawMenuBar(const PEngine& Engine)

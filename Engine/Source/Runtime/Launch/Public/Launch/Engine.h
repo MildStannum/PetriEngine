@@ -73,7 +73,8 @@ public:
     void SetPlaying(bool bInPlaying);
 
     // A pause of the play. PApplication::UpdatePlay() is not called and the time of animations stands still, but they
-    // follow changes of PAnimationComponent::Time. Does nothing unless IsPlaying().
+    // follow changes of PAnimationComponent::Time. Does nothing unless IsPlaying(). In the editor, the view becomes the
+    // one of the editor, and a project that calls this has to release the mouse if it captured it.
     void SetPlayPaused(bool bPaused);
     bool IsPlayPaused() const;
 

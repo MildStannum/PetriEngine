@@ -45,9 +45,9 @@ public:
     PPlayRequest ConsumeRequest();
 
     void Start(PEngine& Engine, PEditorHistory& History);
-    void Stop(PEngine& Engine, PEditorSelection& Selection);
+    void Stop(PEngine& Engine, PEditorSelection& Selection, PEditorCamera& Camera);
 
-    // Only during play. Camera goes to where the project looks from.
+    // Only during play. Camera goes to where the project looks from, until Stop().
     static void SetPaused(PEngine& Engine, PEditorCamera& Camera, bool bPaused);
 
     // Call it after the panels.

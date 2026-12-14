@@ -6,6 +6,8 @@
 #include "Scene/Camera.h"
 #include "Scene/Scene.h"
 
+#include <utility>
+
 namespace
 {
 // nullptr if the project has no view camera.
@@ -29,6 +31,26 @@ void PEditorCamera::Reset(PEngine& Engine)
     {
         Position = {-500.0f, 0.0f, 200.0f};
         Control.SetForward(-Position);
+    }
+}
+
+void PEditorCamera::Visit(PEngine& Engine)
+{
+    if (!std::exchange(bVisiting, true))
+    {
+        ReturnPosition = Position;
+        ReturnYaw = Control.GetYaw();
+        ReturnPitch = Control.GetPitch();
+    }
+    Reset(Engine);
+}
+
+void PEditorCamera::Return()
+{
+    if (std::exchange(bVisiting, false))
+    {
+        Position = ReturnPosition;
+        Control.SetYawPitch(ReturnYaw, ReturnPitch);
     }
 }
 

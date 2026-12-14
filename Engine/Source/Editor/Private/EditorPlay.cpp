@@ -92,13 +92,14 @@ void PEditorPlay::Start(PEngine& Engine, PEditorHistory& History)
     Engine.SetPlaying(true);
 }
 
-void PEditorPlay::Stop(PEngine& Engine, PEditorSelection& Selection)
+void PEditorPlay::Stop(PEngine& Engine, PEditorSelection& Selection, PEditorCamera& Camera)
 {
     // A drag that goes on would change the scene that comes back.
     ImGui::ClearActiveID();
     Request = PPlayRequest::None;
     Engine.SetMouseCaptured(false);
     Engine.SetPlaying(false);
+    Camera.Return();
 
     // First, as RestoreScene() lets the project set another.
     Engine.SetViewCamera(SavedCamera);
@@ -116,7 +117,7 @@ void PEditorPlay::SetPaused(PEngine& Engine, PEditorCamera& Camera, bool bPaused
         // Without a camera of the project, the view is already the one of the editor.
         if (!Engine.IsViewOverridden())
         {
-            Camera.Reset(Engine);
+            Camera.Visit(Engine);
         }
     }
     Engine.SetPlayPaused(bPaused);
