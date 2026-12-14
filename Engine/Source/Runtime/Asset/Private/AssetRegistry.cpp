@@ -99,6 +99,7 @@ void PAssetRegistry::UpdateSources(const PArray<PPath>& RemovedMetaFiles, const 
                 Info.Name = Entry.Name;
                 Info.VirtualPath = MakeVirtualPath(SourcePath.GetValue(), Entry.Type, Entry.Name);
                 Info.SourcePath = SourcePath.GetValue();
+                Info.Revision = Revision + 1;
                 const PAssetInfo* Old = Find(Entry.Guid);
                 const bool bKept = Old && Old->SourcePath == Info.SourcePath;
                 (bKept ? Source.KeptAssets : Source.NewAssets).Add(std::move(Info));

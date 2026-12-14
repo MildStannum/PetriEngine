@@ -335,12 +335,13 @@ void PAssetManager::SetMaterialTexture(PMaterialAssetHandle Handle, PStringView 
 void PAssetManager::RemoveMaterialValue(PMaterialAssetHandle Handle, PStringView Name)
 {
     PE_ASSERT(!Device.IsInFrame());
-    PArray<PMaterialValue>& Values = Materials.Get(Handle).Values;
-    for (int32 Index = 0; Index < Values.Num(); ++Index)
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    for (int32 Index = 0; Index < Asset.Values.Num(); ++Index)
     {
-        if (Values[Index].Name == Name)
+        if (Asset.Values[Index].Name == Name)
         {
-            Values.RemoveAt(Index);
+            Asset.Values.RemoveAt(Index);
+            ++Asset.ChangeCount;
             return;
         }
     }
@@ -352,25 +353,32 @@ void PAssetManager::SetMaterialShadingModel(PMaterialAssetHandle Handle, PString
     PMaterialAsset& Asset = Materials.Get(Handle);
     Asset.ShadingModel = PString(Name);
     ++Asset.Revision;
+    ++Asset.ChangeCount;
 }
 
 void PAssetManager::SetMaterialBlendMode(PMaterialAssetHandle Handle, PBlendMode BlendMode)
 {
     PE_ASSERT(!Device.IsInFrame());
-    Materials.Get(Handle).BlendMode = BlendMode;
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    Asset.BlendMode = BlendMode;
+    ++Asset.ChangeCount;
     ++OwnRevision;
 }
 
 void PAssetManager::SetMaterialAlphaCutoff(PMaterialAssetHandle Handle, float AlphaCutoff)
 {
     PE_ASSERT(!Device.IsInFrame());
-    Materials.Get(Handle).AlphaCutoff = AlphaCutoff;
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    Asset.AlphaCutoff = AlphaCutoff;
+    ++Asset.ChangeCount;
 }
 
 void PAssetManager::SetMaterialTwoSided(PMaterialAssetHandle Handle, bool bTwoSided)
 {
     PE_ASSERT(!Device.IsInFrame());
-    Materials.Get(Handle).bTwoSided = bTwoSided;
+    PMaterialAsset& Asset = Materials.Get(Handle);
+    Asset.bTwoSided = bTwoSided;
+    ++Asset.ChangeCount;
 }
 
 PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
@@ -721,6 +729,7 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
     Asset.AlphaCutoff = Data.GetValue().AlphaCutoff;
     Asset.bTwoSided = Data.GetValue().bTwoSided;
     ++Asset.Revision;
+    ++Asset.ChangeCount;
     return {};
 }
 
@@ -927,6 +936,7 @@ void PAssetManager::DestroyBuffers(const PMeshAsset& Asset)
 void PAssetManager::SetMaterialValue(PMaterialAssetHandle Handle, PMaterialValue NewValue)
 {
     PMaterialAsset& Asset = Materials.Get(Handle);
+    ++Asset.ChangeCount;
     for (PMaterialValue& Value : Asset.Values)
     {
         if (Value.Name == NewValue.Name)

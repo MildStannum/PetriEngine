@@ -40,6 +40,7 @@
     <ClCompile Include="Private\EditorWidget.cpp" />
     <ClCompile Include="Private\OutlinerPanel.cpp" />
     <ClCompile Include="Private\OutputLogPanel.cpp" />
+    <ClCompile Include="Private\RenderedThumbnails.cpp" />
     <ClCompile Include="Private\RenderPassesPanel.cpp" />
     <ClCompile Include="Private\SceneFileMenu.cpp" />
     <ClCompile Include="Private\SelectionOutline.cpp" />
@@ -63,10 +64,12 @@
     <ClInclude Include="Private\EditorWidget.h" />
     <ClInclude Include="Private\OutlinerPanel.h" />
     <ClInclude Include="Private\OutputLogPanel.h" />
+    <ClInclude Include="Private\RenderedThumbnails.h" />
     <ClInclude Include="Private\RenderPassesPanel.h" />
     <ClInclude Include="Private\SceneFileMenu.h" />
     <ClInclude Include="Private\SelectionOutline.h" />
     <ClInclude Include="Private\TextureThumbnails.h" />
+    <ClInclude Include="Private\Thumbnail.h" />
     <ClInclude Include="Private\TimelinePanel.h" />
     <ClInclude Include="Private\TransformGizmo.h" />
     <ClInclude Include="Private\ViewportPanel.h" />

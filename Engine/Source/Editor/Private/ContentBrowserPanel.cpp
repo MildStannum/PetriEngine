@@ -112,7 +112,8 @@ void PContentBrowserPanel::Initialize(PEngine& Engine)
 
 void PContentBrowserPanel::Shutdown(PEngine& Engine)
 {
-    Thumbnails.Shutdown(Engine);
+    TextureThumbnails.Shutdown(Engine);
+    RenderedThumbnails.Shutdown(Engine);
 }
 
 void PContentBrowserPanel::Update(PEngine& Engine, bool bOpen)
@@ -125,7 +126,8 @@ void PContentBrowserPanel::Update(PEngine& Engine, bool bOpen)
         }
         AddFiles(Engine, Drop.Paths);
     }
-    Thumbnails.Update(Engine);
+    TextureThumbnails.Update(Engine);
+    RenderedThumbnails.Update(Engine);
     DrawNewFolder();
     DrawNotices();
 }
@@ -523,7 +525,7 @@ bool PContentBrowserPanel::DrawTile(PEngine& Engine, const PRow& Row, float Pict
     const ImVec2 PictureMin(Min.x + Padding, Min.y + Padding);
     const ImVec2 PictureMax(PictureMin.x + PictureSize, PictureMin.y + PictureSize);
     const ImU32 TextColor = ImGui::GetColorU32(ImGuiCol_Text);
-    const PThumbnail Thumbnail = Type == PTextureData::TypeName ? Thumbnails.Get(Engine, Row.Item->Guid) : PThumbnail();
+    const PThumbnail Thumbnail = Folder ? PThumbnail() : FindThumbnail(Engine, *Row.Item);
     if (Thumbnail.Texture.IsValid())
     {
         const float Width = static_cast<float>(Thumbnail.Width);
@@ -565,6 +567,20 @@ bool PContentBrowserPanel::DrawTile(PEngine& Engine, const PRow& Row, float Pict
         nullptr,
         &NameSize);
     return bOpened;
+}
+
+PRenderedThumbnails& PContentBrowserPanel::GetRenderedThumbnails()
+{
+    return RenderedThumbnails;
+}
+
+PThumbnail PContentBrowserPanel::FindThumbnail(PEngine& Engine, const PContentItem& Item)
+{
+    if (Item.Type == PTextureData::TypeName)
+    {
+        return TextureThumbnails.Get(Engine, Item.Guid);
+    }
+    return PRenderedThumbnails::CanRender(Item.Type) ? RenderedThumbnails.Get(Engine, Item.Guid) : PThumbnail();
 }
 
 bool PContentBrowserPanel::HandleRow(const PRow& Row)

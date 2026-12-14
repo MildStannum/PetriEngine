@@ -6,20 +6,12 @@
 #include "Core/CoreTypes.h"
 #include "Core/Misc/Guid.h"
 #include "Core/Result.h"
-#include "RHI/Texture.h"
+#include "Thumbnail.h"
 
 #include <condition_variable>
 #include <mutex>
 
 class PEngine;
-
-struct PThumbnail
-{
-    // Invalid without a picture. The size is of the part that has the picture, from the top left corner.
-    PTextureHandle Texture;
-    int32 Width = 0;
-    int32 Height = 0;
-};
 
 // Small pictures of texture assets, made in the background from their cache files. The assets are not loaded.
 class PTextureThumbnails

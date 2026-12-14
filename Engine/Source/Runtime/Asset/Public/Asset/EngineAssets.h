@@ -19,6 +19,10 @@ public:
     // A gray material for meshes without one.
     static constexpr PGuid DefaultMaterial = {0x6b1f0e93d27a4c58, 0x95c4a8e07d316fb2};
 
+    // A ball with a radius of 50 cm, and its only material slot.
+    static constexpr PGuid SphereMesh = {0x2e8d5b07c4f1693a, 0xb60c97e1583ad24f};
+    static constexpr const char* SphereSlot = "Material";
+
     // Call it once, before anything else uses the manager.
     static void Create(PAssetManager& AssetManager);
 };

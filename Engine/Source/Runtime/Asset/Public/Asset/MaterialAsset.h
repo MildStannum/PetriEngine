@@ -23,6 +23,9 @@ struct PMaterialAsset
     // Grows each time the material is loaded again or gets another shading model.
     uint32 Revision = 0;
 
+    // Grows with every change of the members above.
+    uint32 ChangeCount = 0;
+
     // What PAssetManager::SaveMaterial() wrote, until it is loaded again. Empty if nothing was saved since.
     PString SavedText;
 };

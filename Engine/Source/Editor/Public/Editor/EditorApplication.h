@@ -21,6 +21,7 @@ public:
     bool CanClose(PEngine& Engine) override;
     void UpdatePlay(PEngine& Engine, float DeltaSeconds) override;
     void Update(PEngine& Engine, float DeltaSeconds) override;
+    void Upload(PEngine& Engine, PCommandList& List) override;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph) override;
 
 private:

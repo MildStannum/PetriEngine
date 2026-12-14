@@ -548,6 +548,57 @@ const PShader* PRenderer::FindSurfaceShader(const PString& SurfacePath) const
     return Found;
 }
 
+bool PRenderer::UsesMesh(const PGuid& Mesh) const
+{
+    const PMeshAssetHandle Handle = AssetManager.FindMesh(Mesh);
+    for (const PRenderDraw& Draw : Draws)
+    {
+        if (Draw.Mesh == Handle)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PRenderer::UsesTexture(const PGuid& Texture) const
+{
+    for (const PMaterialAssetHandle Material : UsedMaterials)
+    {
+        for (const PMaterialValue& Value : AssetManager.GetMaterial(Material).Values)
+        {
+            if (Value.Texture.Guid == Texture)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool PRenderer::AreShadersReady() const
+{
+    for (const PMeshPass& Pass : MeshPasses)
+    {
+        if (ShaderLibrary.GetShader(Pass.VertexShader).IsCompiling())
+        {
+            return false;
+        }
+    }
+    if (NeedsSkinning() && ShaderLibrary.GetShader(SkinningShader).IsCompiling())
+    {
+        return false;
+    }
+    for (const PSurfaceShader& Shader : SurfaceShaders)
+    {
+        if (Shader.bUsed && Shader.PixelShader.IsValid() && ShaderLibrary.GetShader(Shader.PixelShader).IsCompiling())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool PRenderer::IsSurfaceShader(const PShaderDesc& Desc)
 {
     for (const PShaderDefine& Define : Desc.Defines)

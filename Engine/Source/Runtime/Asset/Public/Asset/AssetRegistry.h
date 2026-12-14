@@ -21,6 +21,9 @@ struct PAssetInfo
 
     // The virtual path of the source file. Empty for an asset made by code.
     PString SourcePath;
+
+    // Another value each time the source is imported. 0 for an asset made by code.
+    uint64 Revision = 0;
 };
 
 // Knows every asset of the engine and the project by GUID and by virtual path.

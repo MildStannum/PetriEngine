@@ -3,6 +3,7 @@
 #include "Core/CoreTypes.h"
 #include "Core/Result.h"
 
+class PCommandList;
 class PEngine;
 class PRenderGraph;
 
@@ -61,6 +62,12 @@ public:
     // Called every frame before BuildRenderGraph(), also while the editor stops the time. ImGui functions can be called
     // here. DeltaSeconds is 0 in the first frame and at most PEngine::MaxDeltaSeconds.
     virtual void Update(PEngine&, float /*DeltaSeconds*/)
+    {
+    }
+
+    // Called every frame between Update() and BuildRenderGraph(), after the engine recorded its copies. Record the ones
+    // that the passes of the application need, such as PRenderer::Upload() of another renderer.
+    virtual void Upload(PEngine&, PCommandList&)
     {
     }
 

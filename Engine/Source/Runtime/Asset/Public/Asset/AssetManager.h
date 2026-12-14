@@ -54,6 +54,7 @@ public:
 
     // Destroys a loaded asset with its GPU resources. Its handle becomes invalid, and the next LoadTexture() or
     // LoadMesh() reads the cache again. What still uses the asset does that in its next frame.
+    // An asset whose source was removed cannot be loaded again.
     // Returns false if the asset is not loaded or was made by code. Do not call these while a frame is recorded.
     bool UnloadTexture(const PGuid& Guid);
     bool UnloadMesh(const PGuid& Guid);
@@ -153,7 +154,7 @@ private:
     // The assets that could not be loaded, and whether they were registered then.
     using PFailedAssets = PMap<PGuid, bool>;
 
-    // True if no file has the asset, so that it cannot be loaded again.
+    // True if the asset is registered without a source file.
     bool IsMadeByCode(const PGuid& Guid) const;
 
     // False if the asset was registered after it failed.

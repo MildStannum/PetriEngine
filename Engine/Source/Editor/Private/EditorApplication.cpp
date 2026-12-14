@@ -109,6 +109,7 @@ PResult<void> PEditorApplication::Initialize(PEngine& Engine)
     const PResult<void> Initialized = Project.Initialize(Engine);
     if (Initialized.IsOk())
     {
+        State->ContentBrowser.GetRenderedThumbnails().Initialize(Engine);
         State->Viewport.Initialize(Engine, State->Selection);
         State->Camera.Reset(Engine);
     }
@@ -167,11 +168,22 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     UpdateFrame(Engine, DeltaSeconds);
     Project.Update(Engine, DeltaSeconds);
     DrawPanels(Engine);
+
+    // After everything that can change or unload assets.
+    PE_CPU_SCOPE("Editor");
+    State->ContentBrowser.GetRenderedThumbnails().Extract(Engine);
+}
+
+void PEditorApplication::Upload(PEngine& Engine, PCommandList& List)
+{
+    Project.Upload(Engine, List);
+    State->ContentBrowser.GetRenderedThumbnails().Upload(List);
 }
 
 void PEditorApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
     Project.BuildRenderGraph(Engine, Graph);
+    State->ContentBrowser.GetRenderedThumbnails().AddPasses(Graph);
 }
 
 void PEditorApplication::UpdateFrame(PEngine& Engine, float DeltaSeconds)

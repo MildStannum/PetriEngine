@@ -6,6 +6,7 @@
 #include "Core/CoreTypes.h"
 #include "Core/Misc/Name.h"
 #include "Core/Misc/Path.h"
+#include "RenderedThumbnails.h"
 #include "TextureThumbnails.h"
 
 #include <imgui.h>
@@ -35,6 +36,8 @@ public:
         PEditorActions& Actions,
         PSceneFileMenu& SceneFileMenu,
         bool& bOpen);
+
+    PRenderedThumbnails& GetRenderedThumbnails();
 
 private:
     // A row of the list or a tile.
@@ -75,6 +78,9 @@ private:
     void DrawNewFolder();
     void DrawNotices();
 
+    // Without a picture if the type has none, or not yet.
+    PThumbnail FindThumbnail(PEngine& Engine, const PContentItem& Item);
+
     void UpdateRows();
     void AddRows(const PContentFolder& Folder);
     void ShowFolder(const PString& VirtualPath);
@@ -89,7 +95,8 @@ private:
     bool bRevealFolder = false;
 
     bool bShowTiles = true;
-    PTextureThumbnails Thumbnails;
+    PTextureThumbnails TextureThumbnails;
+    PRenderedThumbnails RenderedThumbnails;
 
     ImGuiTextFilter Filter;
 

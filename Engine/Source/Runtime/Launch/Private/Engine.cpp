@@ -62,12 +62,6 @@ struct POutputConstants
     uint32 SourceIndex;
 };
 
-// A luminance of 1.2 * 2^EV100 nit becomes 1.
-float GetExposure(float Ev100)
-{
-    return 1.0f / (1.2f * PMath::Pow(2.0f, Ev100));
-}
-
 // Makes the transient descendants of the entity roots.
 void DetachTransient(PScene& Scene, PEntityHandle Entity)
 {
@@ -549,7 +543,7 @@ PViewConstants PEngine::MakeViewConstants(int32 Width, int32 Height) const
         PMatrix::MakePerspective(VerticalFov, AspectRatio, NearPlane),
         Constants.ViewSize,
         NearPlane,
-        GetExposure(Lens.Ev100));
+        Lens.GetExposure());
 }
 
 void PEngine::RunFrames()
@@ -745,6 +739,7 @@ void PEngine::RenderFrame()
     {
         PE_CPU_SCOPE("Upload");
         Renderer->Upload(List);
+        Application->Upload(*this, List);
     }
     const PTextureHandle Output = GetOutputTexture();
     List.Transition(Output, PTextureState::RenderTarget);

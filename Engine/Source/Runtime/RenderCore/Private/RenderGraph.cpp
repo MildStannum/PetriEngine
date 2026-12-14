@@ -2,6 +2,7 @@
 
 #include "Core/Assert.h"
 #include "Core/Misc/SimilarName.h"
+#include "RenderCore/FrameConstants.h"
 #include "RenderCore/PipelineCache.h"
 #include "RenderCore/RenderCoreLog.h"
 #include "RenderCore/ViewConstants.h"
@@ -128,6 +129,11 @@ bool PRenderGraphContext::HasContent(PName Name) const
 void PRenderGraphContext::SetViewConstants(const PViewConstants& Constants) const
 {
     CommandList.SetViewConstants(UploadConstants(&Constants, sizeof(Constants)));
+}
+
+void PRenderGraphContext::SetFrameConstants(const PFrameConstants& Constants) const
+{
+    CommandList.SetFrameConstants(UploadConstants(&Constants, sizeof(Constants)));
 }
 
 uint64 PRenderGraphContext::UploadConstants(const void* Data, uint64 Size) const

@@ -26,6 +26,7 @@ class PCommandList;
 class PDevice;
 class PRenderGraphContext;
 class PScene;
+struct PGuid;
 
 struct PShadingModel
 {
@@ -141,6 +142,14 @@ public:
     // A pixel shader with the surface file, whose parameters the materials of the surface set. They are the same with
     // each shading model. nullptr if the last Extract() did not use the surface. SurfacePath is virtual.
     const PShader* FindSurfaceShader(const PString& SurfacePath) const;
+
+    // Whether the last Extract() draws the mesh, or uses a material that has the texture. Both search everything that
+    // it draws.
+    bool UsesMesh(const PGuid& Mesh) const;
+    bool UsesTexture(const PGuid& Texture) const;
+
+    // False while a shader that the last Extract() needs is compiled. Draw() replaces the ones with an error.
+    bool AreShadersReady() const;
 
     // Whether a surface file is compiled into the shader. Its parameters come from materials.
     static bool IsSurfaceShader(const PShaderDesc& Desc);

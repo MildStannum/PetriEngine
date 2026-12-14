@@ -22,6 +22,7 @@ class PDevice;
 class PRenderGraph;
 class PRenderGraphContext;
 class PRenderGraphPass;
+struct PFrameConstants;
 struct PGraphicsPipelineKey;
 struct PViewConstants;
 
@@ -77,6 +78,9 @@ public:
 
     // Draws from another view until the function of the pass ends.
     void SetViewConstants(const PViewConstants& Constants) const;
+
+    // Draws with other lights until the function of the pass ends.
+    void SetFrameConstants(const PFrameConstants& Constants) const;
 
     // For the shaders of the pass that read PE_REGISTER_PASS_CONSTANTS. Valid until the function of the pass ends. The
     // layout must be the one of the struct in HLSL, where a member does not cross a multiple of 16 bytes.
