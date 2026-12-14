@@ -571,6 +571,7 @@ int32 PRenderer::AddSkinnedObject(const PScene& Scene, PObjectRecord& Record, PM
         }
         return IndexNone;
     }
+    Record.ReportedSkin = PBufferHandle();
 
     PSkinnedObject Object;
     if (WasDrawn(Record) && Record.SkinIndex != IndexNone)
