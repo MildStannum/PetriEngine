@@ -267,6 +267,11 @@ PResult<void> PBenchmark::CreateSkinnedModels(PEngine& Engine)
     constexpr int32 ColumnCount = 10;
     constexpr float Spacing = 150.0f;
 
+    // The editor does not start to play by itself.
+    if (!Engine.IsPlaying())
+    {
+        return PError{"The benchmark plays animations, so it needs -game"};
+    }
     const PAssetInfo* Model = Engine.GetAssetRegistry().FindByPath(SkinnedModelPath);
     if (!Model)
     {
