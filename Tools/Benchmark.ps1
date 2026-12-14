@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File Tools/Benchmark.ps1 -Before <directory>
 #>
 param(
     # Separated by commas. "None" runs nothing.
-    [string[]]$Scenes = 'Default,DefaultNoTaa,Boxes1000,Boxes10000,Boxes10000Moving,Lights256,Skinned50',
+    [string[]]$Scenes = 'Default,DefaultNoTaa,Boxes1000,Boxes10000,Boxes10000Moving,Lights256,Skinned50,Skinned50Paused',
 
     # The ones that also run in the editor.
     [string[]]$EditorScenes = 'Default,Boxes1000',
@@ -232,18 +232,32 @@ function Add-GpuState($Run, $Samples)
     }
 }
 
-# One row for each scene and value, with the rounds in their order.
+# One row for each scene and value, with all rounds in their order. The median is the one of the rounds that count, or
+# null if there are none.
 function Get-Rows($Runs)
 {
     foreach ($Group in $Runs | Group-Object Scene)
     {
+        $Counted = @($Group.Group | Where-Object { -not (Test-Disturbed $_) })
         $Names = [ordered]@{}
         $Group.Group | ForEach-Object { $_.Values.Keys } | ForEach-Object { $Names[$_] = $true }
         foreach ($Name in $Names.Keys)
         {
             $Values = @($Group.Group | Where-Object { $_.Values.Contains($Name) } | ForEach-Object { $_.Values[$Name] })
-            [pscustomobject]@{ Scene = $Group.Name; Value = $Name; Median = (Get-Median $Values); Rounds = $Values }
+            $CountedValues = @($Counted | Where-Object { $_.Values.Contains($Name) } |
+                ForEach-Object { $_.Values[$Name] })
+            $Median = if ($CountedValues.Count -gt 0) { Get-Median $CountedValues } else { $null }
+            [pscustomobject]@{ Scene = $Group.Name; Value = $Name; Median = $Median; Rounds = $Values }
         }
+    }
+}
+
+function Write-LeftOut([string]$Scene, [int]$LeftOut, [int]$Count)
+{
+    if ($LeftOut -gt 0)
+    {
+        Write-Warning ("${Scene}: $LeftOut of $Count rounds do not count, " +
+            "because other programs used more than $OtherUseLimit% of the GPU")
     }
 }
 
@@ -267,12 +281,7 @@ function Get-PairRows($Runs, $OtherRuns)
             }
         })
         $Pairs = @($AllPairs | Where-Object { -not $_.Disturbed })
-        $LeftOut = $AllPairs.Count - $Pairs.Count
-        if ($LeftOut -gt 0)
-        {
-            Write-Warning ("$($Group.Name): $LeftOut of $($AllPairs.Count) rounds do not count, " +
-                "because other programs used more than $OtherUseLimit% of the GPU")
-        }
+        Write-LeftOut $Group.Name ($AllPairs.Count - $Pairs.Count) $AllPairs.Count
         if ($Pairs.Count -lt $WantedPairs)
         {
             Write-Warning "$($Group.Name): Only $($Pairs.Count) rounds count. Small changes need $WantedPairs"
@@ -418,8 +427,8 @@ function Compare-Results([string]$BeforeDirectory, [string]$AfterDirectory)
         [pscustomobject]@{
             Scene = $Row.Scene
             Value = $Row.Value
-            Before = '{0:F4}' -f $Row.Median
-            After = if ($null -ne $Median) { '{0:F4}' -f $Median } else { '-' }
+            Before = Format-Milliseconds $Row.Median
+            After = Format-Milliseconds $Median
             Change = $Change
         }
     })
@@ -428,7 +437,7 @@ function Compare-Results([string]$BeforeDirectory, [string]$AfterDirectory)
             Scene = $_.Scene
             Value = $_.Value
             Before = '-'
-            After = '{0:F4}' -f $_.Median
+            After = Format-Milliseconds $_.Median
             Change = ''
         }
     })
@@ -634,7 +643,12 @@ if ($OtherProgram)
 }
 else
 {
-    $Rows | Format-Table Scene, Value, @{ Label = 'Median'; Expression = { '{0:F4}' -f $_.Median }; Align = 'Right' },
+    foreach ($Group in $ThisRuns | Group-Object Scene)
+    {
+        Write-LeftOut $Group.Name @($Group.Group | Where-Object { Test-Disturbed $_ }).Count $Group.Count
+    }
+    $Rows | Format-Table Scene, Value,
+        @{ Label = 'Median'; Expression = { Format-Milliseconds $_.Median }; Align = 'Right' },
         @{ Label = 'Rounds'; Expression = { ($_.Rounds | ForEach-Object { '{0:F4}' -f $_ }) -join '  ' } } |
         Out-String -Width 200 | Write-Host
 }

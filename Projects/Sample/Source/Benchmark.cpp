@@ -27,6 +27,7 @@ constexpr const char* Boxes10000Name = "Boxes10000";
 constexpr const char* Boxes10000MovingName = "Boxes10000Moving";
 constexpr const char* Lights256Name = "Lights256";
 constexpr const char* Skinned50Name = "Skinned50";
+constexpr const char* Skinned50PausedName = "Skinned50Paused";
 
 constexpr const char* SceneNames[] = {
     DefaultName,
@@ -36,6 +37,7 @@ constexpr const char* SceneNames[] = {
     Boxes10000MovingName,
     Lights256Name,
     Skinned50Name,
+    Skinned50PausedName,
 };
 
 // Not in the repository.
@@ -123,7 +125,7 @@ PResult<void> PBenchmark::CreateScene(PEngine& Engine, PSampleRendering& Renderi
     {
         Features.bTaa = Name == DefaultName;
     }
-    else if (Name == Skinned50Name)
+    else if (Name == Skinned50Name || Name == Skinned50PausedName)
     {
         PlaceCamera(Scene, Camera, {-1300.0f, 0.0f, 700.0f}, -25.0f);
         const PResult<void> Created = CreateSkinnedModels(Engine);
@@ -131,6 +133,7 @@ PResult<void> PBenchmark::CreateScene(PEngine& Engine, PSampleRendering& Renderi
         {
             return Created;
         }
+        Engine.SetPlayPaused(Name == Skinned50PausedName);
     }
     else
     {
