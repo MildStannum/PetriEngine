@@ -103,15 +103,25 @@ PEntityHandle FindChild(const PScene& Scene, PEntityHandle Parent, const PString
     return {};
 }
 
-// The bone of each node of the clip.
-PArray<int32> FindBones(const PAnimationData& Data, const PSkeletonData& Skeleton)
+// The bone of each node of the clip, or nothing if none has one. Targets has the entities of the nodes, Owner is the
+// one above them, and SkeletonParent is the one above the entity of the skeleton.
+PArray<int32> FindBones(
+    const PAnimationData& Data,
+    const PSkeletonData& Skeleton,
+    const PArray<PEntityHandle>& Targets,
+    PEntityHandle Owner,
+    PEntityHandle SkeletonParent)
 {
     PArray<int32> Found;
-    for (const PAnimationNode& Node : Data.Nodes)
+    bool bFound = false;
+    for (int32 NodeIndex = 0; NodeIndex < Data.Nodes.Num(); ++NodeIndex)
     {
-        const int32 Parent = Node.Parent >= 0 ? Found[Node.Parent] : -1;
+        const PAnimationNode& Node = Data.Nodes[NodeIndex];
+        const PEntityHandle ParentEntity = Node.Parent >= 0 ? Targets[Node.Parent] : Owner;
+        const bool bRoot = ParentEntity == SkeletonParent;
+        const int32 Parent = bRoot ? -1 : (Node.Parent >= 0 ? Found[Node.Parent] : IndexNone);
         int32 Bone = IndexNone;
-        if (Node.Parent < 0 || Parent != IndexNone)
+        if (!Targets[NodeIndex].IsValid() && (bRoot || Parent != IndexNone))
         {
             for (int32 Index = 0; Index < Skeleton.Bones.Num() && Bone == IndexNone; ++Index)
             {
@@ -122,9 +132,10 @@ PArray<int32> FindBones(const PAnimationData& Data, const PSkeletonData& Skeleto
                 }
             }
         }
+        bFound |= Bone != IndexNone;
         Found.Add(Bone);
     }
-    return Found;
+    return bFound ? Found : PArray<int32>();
 }
 
 void ApplyValue(PAnimationProperty Property, const float* Value, PTransform& Transform)
@@ -186,6 +197,7 @@ void PAnimationSystem::UpdatePlayer(
         Component.Time = Advance(Component, Asset.Data.Duration, DeltaSeconds);
     }
 
+    SkeletonsFound.Clear();
     FindSkeletons(Scene, Assets, Entity);
     PBinding& Binding = FindOrAddBinding(Entity);
     if (!IsBound(Binding, Scene, Asset.Guid, Asset.Revision))
@@ -230,17 +242,14 @@ PAnimationSystem::PBinding& PAnimationSystem::FindOrAddBinding(PEntityHandle Own
     return Bindings[Index];
 }
 
-void PAnimationSystem::FindSkeletons(const PScene& Scene, PAssetManager& Assets, PEntityHandle Owner)
+void PAnimationSystem::FindSkeletons(const PScene& Scene, PAssetManager& Assets, PEntityHandle Parent)
 {
-    SkeletonsFound.Clear();
-    for (const PEntityHandle Child : Scene.GetChildren(Owner))
+    for (const PEntityHandle Child : Scene.GetChildren(Parent))
     {
         const PSkeletonComponent* Component = Scene.FindComponent<PSkeletonComponent>(Child);
-        if (!Component || !Component->Skeleton.IsValid())
-        {
-            continue;
-        }
-        const PSkeletonAssetHandle Skeleton = Assets.LoadSkeleton(Component->Skeleton);
+        const PSkeletonAssetHandle Skeleton = Component && Component->Skeleton.IsValid()
+                                                  ? Assets.LoadSkeleton(Component->Skeleton)
+                                                  : PSkeletonAssetHandle();
         if (Skeleton.IsValid())
         {
             PSkeletonBinding& Found = SkeletonsFound.Emplace();
@@ -248,6 +257,7 @@ void PAnimationSystem::FindSkeletons(const PScene& Scene, PAssetManager& Assets,
             Found.Skeleton = Skeleton;
             Found.Revision = Assets.GetSkeleton(Skeleton).Revision;
         }
+        FindSkeletons(Scene, Assets, Child);
     }
 }
 
@@ -265,7 +275,7 @@ bool PAnimationSystem::IsBound(const PBinding& Binding, const PScene& Scene, con
         // A component that was added again has no pose.
         const PSkeletonComponent* Component = Scene.FindComponent<PSkeletonComponent>(Found.Entity);
         if (Bound.Entity != Found.Entity || Bound.Skeleton != Found.Skeleton || Bound.Revision != Found.Revision ||
-            Component->SkinMatrices.Num() != Bound.Locals.Num())
+            (!Bound.Bones.IsEmpty() && Component->SkinMatrices.Num() != Bound.Locals.Num()))
         {
             return false;
         }
@@ -283,28 +293,35 @@ bool PAnimationSystem::IsBound(const PBinding& Binding, const PScene& Scene, con
 void PAnimationSystem::Bind(
     PBinding& Binding, const PScene& Scene, const PAssetManager& Assets, const PAnimationData& Data) const
 {
-    Binding.Skeletons = SkeletonsFound;
-    for (PSkeletonBinding& Skeleton : Binding.Skeletons)
-    {
-        Skeleton.Bones = FindBones(Data, Assets.GetSkeleton(Skeleton.Skeleton).Data);
-    }
     Binding.Targets.Clear();
     Binding.MissingCount = 0;
     const PString* FirstMissing = nullptr;
     for (const PAnimationNode& Node : Data.Nodes)
     {
         const PEntityHandle Parent = Node.Parent >= 0 ? Binding.Targets[Node.Parent] : Binding.Owner;
-        const PEntityHandle Target = Parent.IsValid() ? FindChild(Scene, Parent, Node.Name) : PEntityHandle();
-        const int32 NodeIndex = Binding.Targets.Add(Target);
-        bool bFound = Target.IsValid();
+        Binding.Targets.Add(Parent.IsValid() ? FindChild(Scene, Parent, Node.Name) : PEntityHandle());
+    }
+    Binding.Skeletons = SkeletonsFound;
+    for (PSkeletonBinding& Skeleton : Binding.Skeletons)
+    {
+        Skeleton.Bones = FindBones(
+            Data,
+            Assets.GetSkeleton(Skeleton.Skeleton).Data,
+            Binding.Targets,
+            Binding.Owner,
+            Scene.GetParent(Skeleton.Entity));
+    }
+    for (int32 Node = 0; Node < Data.Nodes.Num(); ++Node)
+    {
+        bool bFound = Binding.Targets[Node].IsValid();
         for (const PSkeletonBinding& Skeleton : Binding.Skeletons)
         {
-            bFound |= Skeleton.Bones[NodeIndex] != IndexNone;
+            bFound |= !Skeleton.Bones.IsEmpty() && Skeleton.Bones[Node] != IndexNone;
         }
         if (!bFound)
         {
             ++Binding.MissingCount;
-            FirstMissing = FirstMissing ? FirstMissing : &Node.Name;
+            FirstMissing = FirstMissing ? FirstMissing : &Data.Nodes[Node].Name;
         }
     }
     if (FirstMissing)
@@ -325,7 +342,10 @@ void PAnimationSystem::Pose(
 {
     for (PSkeletonBinding& Skeleton : Binding.Skeletons)
     {
-        Assets.GetSkeleton(Skeleton.Skeleton).Data.GetReferencePose(Skeleton.Locals);
+        if (!Skeleton.Bones.IsEmpty())
+        {
+            Assets.GetSkeleton(Skeleton.Skeleton).Data.GetReferencePose(Skeleton.Locals);
+        }
     }
     for (const PAnimationTrack& Track : Data.Tracks)
     {
@@ -340,7 +360,7 @@ void PAnimationSystem::Pose(
         }
         for (PSkeletonBinding& Skeleton : Binding.Skeletons)
         {
-            const int32 Bone = Skeleton.Bones[Track.Node];
+            const int32 Bone = !Skeleton.Bones.IsEmpty() ? Skeleton.Bones[Track.Node] : IndexNone;
             if (Bone != IndexNone)
             {
                 ApplyValue(Track.Property, Value, Skeleton.Locals[Bone]);
@@ -349,6 +369,10 @@ void PAnimationSystem::Pose(
     }
     for (const PSkeletonBinding& Skeleton : Binding.Skeletons)
     {
+        if (Skeleton.Bones.IsEmpty())
+        {
+            continue;
+        }
         PSkeletonComponent* Component = Scene.FindComponent<PSkeletonComponent>(Skeleton.Entity);
         Assets.GetSkeleton(Skeleton.Skeleton).Data.MakeSkinMatrices(Skeleton.Locals, Component->SkinMatrices);
     }

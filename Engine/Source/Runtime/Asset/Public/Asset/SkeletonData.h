@@ -35,7 +35,7 @@ struct PSkeletonData
     void GetReferencePose(PArray<PTransform>& OutLocals) const;
 
     // Locals has the transform of each bone relative to its parent. The matrices go from the space of the vertices to
-    // the space of the root bones.
+    // the space of the parent of the root bones, which the entity of the mesh has.
     void MakeSkinMatrices(const PArray<PTransform>& Locals, PArray<PMatrix>& OutMatrices) const;
 
     // The file of the cache: the header of cache files, then the members.

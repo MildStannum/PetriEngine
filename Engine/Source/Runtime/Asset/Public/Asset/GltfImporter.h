@@ -3,8 +3,9 @@
 #include "Asset/AssetImporter.h"
 
 // Makes a mesh asset from each mesh of a .gltf or a .glb, and a model asset from the nodes of its default scene.
-// Makes a skeleton asset from each skin of these nodes. Its bones are the joints and the nodes above them, which are
-// then not in the model. A mesh can only have one skeleton and four bones for a vertex.
+// Makes a skeleton asset from each skin of these nodes. Its bones are the joints and the nodes between them, which are
+// then not in the model. A mesh with a skeleton is a child of the node above the bones. It can only have one skeleton
+// and four bones for a vertex.
 // Makes an animation asset from each animation that moves these nodes. Leaves out the weights of morph targets, and
 // the nodes of meshes that bones move.
 // "Materials" in the settings gives the slots of the meshes their default materials, by the name of the slot.
@@ -13,7 +14,7 @@
 class PGltfImporter : public PAssetImporter
 {
 public:
-    static constexpr int32 Version = 14;
+    static constexpr int32 Version = 15;
 
     PName GetName() const override;
     int32 GetVersion() const override;

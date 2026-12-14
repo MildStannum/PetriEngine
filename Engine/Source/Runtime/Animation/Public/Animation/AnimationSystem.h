@@ -25,8 +25,8 @@ struct PAnimationStats
     int32 MissingNodeCount = 0;
 };
 
-// Moves the entities below each PAnimationComponent as its clip tells, and the bones of the PSkeletonComponent of its
-// children.
+// Moves the entities below each PAnimationComponent as its clip tells, and the bones of each PSkeletonComponent below
+// it. The root bones of a skeleton are found like siblings of its entity.
 class PAnimationSystem
 {
 public:
@@ -46,10 +46,10 @@ private:
         PSkeletonAssetHandle Skeleton;
         uint32 Revision = 0;
 
-        // One for each node of the clip. IndexNone for the ones that were not found.
+        // One for each node of the clip. IndexNone for the ones that were not found. Empty if none was found.
         PArray<int32> Bones;
 
-        // The pose, relative to the parents.
+        // The pose, relative to the parents. Empty if the clip moves no bones.
         PArray<PTransform> Locals;
     };
 
@@ -78,8 +78,8 @@ private:
     // Makes it the one at PlayerCount.
     PBinding& FindOrAddBinding(PEntityHandle Owner);
 
-    // Looks for the skeletons of the children of Owner, which is in SkeletonsFound then.
-    void FindSkeletons(const PScene& Scene, PAssetManager& Assets, PEntityHandle Owner);
+    // Adds the skeletons of the entities below Parent to SkeletonsFound.
+    void FindSkeletons(const PScene& Scene, PAssetManager& Assets, PEntityHandle Parent);
     bool IsBound(const PBinding& Binding, const PScene& Scene, const PGuid& Clip, uint32 Revision) const;
     void Bind(PBinding& Binding, const PScene& Scene, const PAssetManager& Assets, const PAnimationData& Data) const;
     static void
