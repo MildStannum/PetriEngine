@@ -150,17 +150,17 @@ bool DrawNumbers(const char* Label, const PFieldDisplay& Display, float* Values,
     return bChanged;
 }
 
-// Returns true if another asset, or none, was chosen.
+// Returns true if another asset, or none, was chosen or dropped on it.
 bool DrawAsset(const char* Label, const PAssetRegistry& Registry, PName Type, PGuid& Guid)
 {
     const PAssetInfo* Current = Registry.Find(Guid);
+    const PGuid Old = Guid;
     const PString Missing = Guid.ToString() + " (missing)";
     const char* Preview = Current ? Current->Name.CStr() : (Guid.IsValid() ? Missing.CStr() : "None");
     if (!ImGui::BeginCombo(Label, Preview, ImGuiComboFlags_HeightLarge))
     {
-        return false;
+        return PEditorWidget::DropAsset(Type, Guid) && !(Guid == Old);
     }
-    const PGuid Old = Guid;
     if (ImGui::Selectable("None", !Old.IsValid()))
     {
         Guid = PGuid();

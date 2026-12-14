@@ -12,6 +12,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Private\ContentBrowserPanel.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\ContentTree.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
     <ClCompile Include="Private\DetailsPanel.cpp">
       <Filter>Private</Filter>
     </ClCompile>
@@ -53,6 +59,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\ContentBrowserPanel.h">
+      <Filter>Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Private\ContentTree.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Private\DetailsPanel.h">
       <Filter>Private</Filter>
     </ClInclude>

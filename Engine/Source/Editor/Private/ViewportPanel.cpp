@@ -1,17 +1,50 @@
 #include "ViewportPanel.h"
 
+#include "Asset/MeshData.h"
+#include "Asset/ModelData.h"
 #include "Core/Math/Math.h"
+#include "Core/Math/Vector.h"
+#include "Core/Misc/Guid.h"
 #include "EditorActions.h"
 #include "EditorSelection.h"
+#include "EditorWidget.h"
 #include "Gui/Gui.h"
 #include "Launch/Engine.h"
 #include "Launch/FrameNames.h"
 #include "RenderCore/RenderExtensions.h"
 #include "RenderCore/RenderGraph.h"
+#include "RenderCore/ViewConstants.h"
 
 #include <imgui.h>
 
 #include <utility>
+
+namespace
+{
+// Where the ray through the pixel meets the floor, which is at Z = 0. In front of the camera if that is too far or
+// nowhere.
+PVector3 GetDropPosition(const PViewConstants& View, const PVector2& Pixel)
+{
+    constexpr float MaxDistance = 10000.0f;
+    constexpr float DefaultDistance = 500.0f;
+
+    // On the near plane.
+    const PVector2 Clip = {
+        Pixel.X * View.InverseViewSize.X * 2.0f - 1.0f, 1.0f - Pixel.Y * View.InverseViewSize.Y * 2.0f};
+    const PVector4 Point = View.ClipToWorld.Transform({Clip.X, Clip.Y, 1.0f, 1.0f});
+    const PVector3 PointPosition = PVector3(Point.X, Point.Y, Point.Z) / Point.W;
+    const PVector3 Direction = (PointPosition - View.CameraPosition).GetNormalized();
+    const float Distance = Direction.Z != 0.0f ? -View.CameraPosition.Z / Direction.Z : 0.0f;
+    const bool bOnFloor = Distance > 0.0f && Distance <= MaxDistance;
+    PVector3 Position = View.CameraPosition + Direction * (bOnFloor ? Distance : DefaultDistance);
+    if (bOnFloor)
+    {
+        // Without the rounding error.
+        Position.Z = 0.0f;
+    }
+    return Position;
+}
+}
 
 void PViewportPanel::Initialize(PEngine& Engine, const PEditorSelection& Selection)
 {
@@ -67,6 +100,31 @@ bool PViewportPanel::IsDraggingGizmo() const
     return Gizmo.IsDragging();
 }
 
+void PViewportPanel::DrawDropTarget(
+    PEngine& Engine,
+    PEditorSelection& Selection,
+    PEditorActions& Actions,
+    const ImVec2& PictureMin,
+    int32 Width,
+    int32 Height)
+{
+    PGuid Guid;
+    const bool bModel = PEditorWidget::DropAsset(PModelData::TypeName, Guid);
+    if (!bModel && !PEditorWidget::DropAsset(PMeshData::TypeName, Guid))
+    {
+        return;
+    }
+    const ImVec2 Mouse = ImGui::GetMousePos();
+    const PVector3 Position = GetDropPosition(
+        Engine.MakeViewConstants(Width, Height), {Mouse.x - PictureMin.x, Mouse.y - PictureMin.y});
+    const PEntityHandle Entity = bModel ? Actions.PlaceModel(Engine, Guid, Position)
+                                        : Actions.PlaceMesh(Engine, Guid, Position);
+    if (Entity.IsValid())
+    {
+        Selection.Set(Entity);
+    }
+}
+
 void PViewportPanel::DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions)
 {
     // One texel for each pixel.
@@ -79,6 +137,7 @@ void PViewportPanel::DrawPicture(PEngine& Engine, PEditorSelection& Selection, P
         ImVec2(static_cast<float>(Width), static_cast<float>(Height)));
     bPictureHovered = ImGui::IsItemHovered();
     const ImVec2 PictureMin = ImGui::GetItemRectMin();
+    DrawDropTarget(Engine, Selection, Actions, PictureMin, Width, Height);
 
     Gizmo.DrawToolbar(Engine, PictureMin, bPictureHovered);
     const bool bCanStartDrag = bPictureHovered && !Engine.IsMouseCaptured();

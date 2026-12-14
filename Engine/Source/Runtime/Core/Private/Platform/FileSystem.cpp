@@ -193,27 +193,40 @@ PPath PFileSystem::GetPathOnDisk(const PPath& Path)
     return PPath::FromNative(Path.Storage.parent_path() / Data.cFileName);
 }
 
-PArray<PPath> PFileSystem::FindFiles(const PPath& Directory, PStringView Extension)
+PArray<PDirectoryEntry> PFileSystem::FindEntries(const PPath& Directory)
 {
-    PArray<PPath> Files;
+    PArray<PDirectoryEntry> Entries;
     std::error_code Error;
     std::filesystem::recursive_directory_iterator Iterator(
         Directory.Storage, std::filesystem::directory_options::skip_permission_denied, Error);
     while (!Error && Iterator != std::filesystem::recursive_directory_iterator())
     {
-        std::error_code FileError;
-        PPath Path = PPath::FromNative(Iterator->path());
-        if (Iterator->is_regular_file(FileError) && PStringView(Path.GetExtension()).EqualsIgnoreCase(Extension))
+        std::error_code EntryError;
+        const bool bDirectory = Iterator->is_directory(EntryError);
+        if (bDirectory || Iterator->is_regular_file(EntryError))
         {
-            Files.Add(std::move(Path));
+            Entries.Add({PPath::FromNative(Iterator->path()), bDirectory});
         }
         Iterator.increment(Error);
     }
-    Files.Sort(
-        [](const PPath& A, const PPath& B)
+    Entries.Sort(
+        [](const PDirectoryEntry& A, const PDirectoryEntry& B)
         {
-            return A.Storage.native() < B.Storage.native();
+            return A.Path.Storage.native() < B.Path.Storage.native();
         });
+    return Entries;
+}
+
+PArray<PPath> PFileSystem::FindFiles(const PPath& Directory, PStringView Extension)
+{
+    PArray<PPath> Files;
+    for (const PDirectoryEntry& Entry : FindEntries(Directory))
+    {
+        if (!Entry.bDirectory && PStringView(Entry.Path.GetExtension()).EqualsIgnoreCase(Extension))
+        {
+            Files.Add(Entry.Path);
+        }
+    }
     return Files;
 }
 
@@ -224,6 +237,15 @@ PResult<void> PFileSystem::CreateDirectories(const PPath& Path)
     if (Error)
     {
         return MakeError("create directory", Path, Error.value());
+    }
+    return {};
+}
+
+PResult<void> PFileSystem::Copy(const PPath& From, const PPath& To)
+{
+    if (!CopyFileW(From.Storage.c_str(), To.Storage.c_str(), TRUE))
+    {
+        return MakeError("copy", From, GetLastError());
     }
     return {};
 }

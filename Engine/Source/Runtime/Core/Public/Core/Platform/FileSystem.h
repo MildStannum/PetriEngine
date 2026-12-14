@@ -16,6 +16,12 @@ struct PFileInfo
     friend bool operator==(const PFileInfo&, const PFileInfo&) = default;
 };
 
+struct PDirectoryEntry
+{
+    PPath Path;
+    bool bDirectory = false;
+};
+
 class PFileSystem
 {
 public:
@@ -44,8 +50,15 @@ public:
     // extension. In the order of their paths, and without what cannot be accessed.
     static PArray<PPath> FindFiles(const PPath& Directory, PStringView Extension);
 
+    // Every file and directory in the directory and below it. In the order of their paths, and without what cannot be
+    // accessed.
+    static PArray<PDirectoryEntry> FindEntries(const PPath& Directory);
+
     // Succeeds when the directory already exists.
     static PResult<void> CreateDirectories(const PPath& Path);
+
+    // Fails if To exists or its directory does not.
+    static PResult<void> Copy(const PPath& From, const PPath& To);
 
     // Removes a file or an empty directory. Succeeds when there is none.
     static PResult<void> Remove(const PPath& Path);

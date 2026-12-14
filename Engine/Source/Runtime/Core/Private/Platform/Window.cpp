@@ -6,6 +6,7 @@
 #include <Windows.h>
 
 #include <hidusage.h>
+#include <shellapi.h>
 
 #include <utility>
 
@@ -190,6 +191,9 @@ public:
                         return 0;
                     }
                     break;
+                case WM_DROPFILES:
+                    Window->FileDrops.Add(ReadFileDrop(reinterpret_cast<HDROP>(WParam)));
+                    return 0;
                 case WM_CLOSE:
                     Window->bCloseRequested = true;
                     return 0;
@@ -217,6 +221,27 @@ private:
         {
             ReleaseCapture();
         }
+    }
+
+    static PFileDrop ReadFileDrop(HDROP Handle)
+    {
+        constexpr UINT CountQuery = 0xFFFFFFFF;
+        PFileDrop Drop;
+        const UINT Count = DragQueryFileW(Handle, CountQuery, nullptr, 0);
+        for (UINT Index = 0; Index < Count; ++Index)
+        {
+            // Without the null terminator.
+            const UINT Length = DragQueryFileW(Handle, Index, nullptr, 0);
+            PArray<wchar_t> Text;
+            Text.SetNum(static_cast<int32>(Length) + 1);
+            DragQueryFileW(Handle, Index, Text.GetData(), Length + 1);
+            Drop.Paths.Add(PPath(PWideString::ToUtf8(Text.GetData())));
+        }
+        POINT Position = {};
+        DragQueryPoint(Handle, &Position);
+        Drop.Position = {static_cast<float>(Position.x), static_cast<float>(Position.y)};
+        DragFinish(Handle);
+        return Drop;
     }
 
     static void AddMouseDelta(PInput& Input, HRAWINPUT Handle)
@@ -361,6 +386,16 @@ void PWindow::Close()
     {
         DestroyWindow(static_cast<HWND>(NativeHandle));
     }
+}
+
+void PWindow::SetFileDropEnabled(bool bEnabled)
+{
+    DragAcceptFiles(static_cast<HWND>(NativeHandle), bEnabled);
+}
+
+PArray<PFileDrop> PWindow::ConsumeFileDrops()
+{
+    return std::exchange(FileDrops, {});
 }
 
 const PString& PWindow::GetTitle() const

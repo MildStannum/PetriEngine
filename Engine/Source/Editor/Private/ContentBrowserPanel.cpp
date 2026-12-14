@@ -1,0 +1,571 @@
+#include "ContentBrowserPanel.h"
+
+#include "Asset/AssetImportManager.h"
+#include "Asset/AssetWatcher.h"
+#include "Asset/MaterialData.h"
+#include "Asset/MeshData.h"
+#include "Asset/ModelData.h"
+#include "Asset/TextureData.h"
+#include "Core/Math/Math.h"
+#include "Core/Math/Vector.h"
+#include "Core/Misc/Paths.h"
+#include "Core/Platform/FileSystem.h"
+#include "Core/Platform/Window.h"
+#include "EditorActions.h"
+#include "EditorLog.h"
+#include "EditorSelection.h"
+#include "EditorWidget.h"
+#include "Launch/Engine.h"
+#include "SceneFileMenu.h"
+
+// For GetTopMostPopupModal() only.
+#include <imgui_internal.h>
+
+namespace
+{
+constexpr const char* MenuName = "ContentMenu";
+constexpr const char* TypeMenuName = "TypeMenu";
+constexpr const char* NewFolderTitle = "New Folder";
+constexpr const char* NoticeTitle = "Not Added";
+
+struct PTypeColor
+{
+    PName Type;
+    ImU32 Color = 0;
+};
+
+const PArray<PTypeColor>& GetTypeColors()
+{
+    static const PArray<PTypeColor> Colors = {
+        {PModelData::TypeName, IM_COL32(110, 190, 255, 255)},
+        {PMeshData::TypeName, IM_COL32(90, 215, 195, 255)},
+        {PMaterialData::TypeName, IM_COL32(130, 215, 100, 255)},
+        {PTextureData::TypeName, IM_COL32(240, 120, 110, 255)},
+        {PContentItem::SceneType, IM_COL32(245, 190, 90, 255)},
+    };
+    return Colors;
+}
+
+ImU32 GetTypeColor(PName Type)
+{
+    for (const PTypeColor& Item : GetTypeColors())
+    {
+        if (Item.Type == Type)
+        {
+            return Item.Color;
+        }
+    }
+    return ImGui::GetColorU32(ImGuiCol_Text);
+}
+
+// The item is the last one that was drawn.
+bool IsItemMenuRequested()
+{
+    return ImGui::IsMouseReleased(ImGuiMouseButton_Right) && ImGui::IsItemHovered();
+}
+}
+
+void PContentBrowserPanel::Initialize(PEngine& Engine)
+{
+    Engine.GetWindow().SetFileDropEnabled(true);
+}
+
+void PContentBrowserPanel::Update(PEngine& Engine, bool bOpen)
+{
+    for (const PFileDrop& Drop : Engine.GetWindow().ConsumeFileDrops())
+    {
+        if (!bOpen)
+        {
+            ShowFolder(PContentTree::ProjectRoot);
+        }
+        AddFiles(Engine, Drop.Paths);
+    }
+    DrawNewFolder();
+    DrawNotices();
+}
+
+void PContentBrowserPanel::Draw(
+    PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PSceneFileMenu& SceneFileMenu, bool& bOpen)
+{
+    const ImVec2 WorkPos = ImGui::GetMainViewport()->WorkPos;
+    const ImVec2 WorkSize = ImGui::GetMainViewport()->WorkSize;
+    ImGui::SetNextWindowPos(ImVec2(WorkPos.x, WorkPos.y + WorkSize.y * 0.7f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(WorkSize.x * 0.7f, WorkSize.y * 0.3f), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(Title, &bOpen))
+    {
+        if (Tree.Update(Engine))
+        {
+            bRowsChanged = true;
+        }
+        if (Tree.FindFolder(CurrentFolder) == IndexNone)
+        {
+            ShowFolder(PContentTree::ProjectRoot);
+        }
+
+        DrawToolbar(Engine);
+        const float FoldersWidth = ImGui::GetContentRegionAvail().x * 0.25f;
+        if (ImGui::BeginChild("Folders", ImVec2(FoldersWidth, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX))
+        {
+            // A click can change the current folder, but not the tree.
+            for (const int32 Root : Tree.GetRoots())
+            {
+                DrawFolder(Root);
+            }
+            bRevealFolder = false;
+        }
+        ImGui::EndChild();
+        ImGui::SameLine();
+        DrawRows(Engine, Selection, Actions, SceneFileMenu);
+        DrawMenu();
+    }
+    ImGui::End();
+}
+
+void PContentBrowserPanel::AddFiles(PEngine& Engine, const PArray<PPath>& Files)
+{
+    const int32 Current = Tree.FindFolder(CurrentFolder);
+    PPath Directory = Current != IndexNone ? Tree.GetFolders()[Current].Directory : PPath();
+    if (Directory.IsEmpty())
+    {
+        ShowFolder(PContentTree::ProjectRoot);
+        Directory = PPaths::GetProjectContentDir();
+    }
+    const PResult<void> Created = PFileSystem::CreateDirectories(Directory);
+    if (!Created.IsOk())
+    {
+        Notices.Add(Created.GetError());
+        return;
+    }
+    for (const PPath& File : Files)
+    {
+        const PString Name = File.GetFileName();
+        const PPath Target = Directory / PPath(Name);
+        if (PFileSystem::IsDirectory(File))
+        {
+            Notices.Add(PString::Format("{}: Folders cannot be added. Drop the files in it.", Name));
+        }
+        else if (!Engine.GetAssetImportManager().CanImport(File))
+        {
+            Notices.Add(PString::Format("{}: Files of this type cannot be imported.", Name));
+        }
+        else if (PFileSystem::Exists(Target))
+        {
+            Notices.Add(PString::Format("{}: The folder already has a file with this name.", Name));
+        }
+        else
+        {
+            // PAssetWatcher imports it.
+            const PResult<void> Copied = PFileSystem::Copy(File, Target);
+            if (Copied.IsOk())
+            {
+                PE_LOG(LogEditor, Info, "Copied {} to {}", File, Target);
+            }
+            else
+            {
+                Notices.Add(Copied.GetError());
+            }
+        }
+    }
+    Tree.Invalidate();
+}
+
+void PContentBrowserPanel::DrawToolbar(PEngine& Engine)
+{
+    const float FontSize = ImGui::GetFontSize();
+    ImGui::SetNextItemWidth(FontSize * 14.0f);
+    bRowsChanged |= Filter.DrawWithHint("##Search", "Search");
+    ImGui::SameLine();
+    if (ImGui::Button(ShownTypes.IsEmpty() ? "Types: All###Types" : "Types: Some###Types"))
+    {
+        ImGui::OpenPopup(TypeMenuName);
+    }
+    if (ImGui::BeginPopup(TypeMenuName))
+    {
+        if (ImGui::MenuItem("All", nullptr, ShownTypes.IsEmpty()))
+        {
+            ShownTypes.Clear();
+            bRowsChanged = true;
+        }
+        ImGui::Separator();
+        ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
+        for (const PTypeColor& Item : GetTypeColors())
+        {
+            const int32 Index = ShownTypes.IndexOf(Item.Type);
+            if (!ImGui::MenuItem(Item.Type.ToString().CStr(), nullptr, Index != IndexNone))
+            {
+                continue;
+            }
+            bRowsChanged = true;
+            if (Index != IndexNone)
+            {
+                ShownTypes.RemoveAt(Index);
+            }
+            else
+            {
+                ShownTypes.Add(Item.Type);
+            }
+        }
+        ImGui::PopItemFlag();
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(CurrentFolder.CStr());
+    if (Engine.GetAssetWatcher().IsImporting())
+    {
+        ImGui::SameLine(0.0f, FontSize);
+        ImGui::TextDisabled("Importing...");
+    }
+}
+
+void PContentBrowserPanel::DrawFolder(int32 FolderIndex)
+{
+    const PContentFolder& Folder = Tree.GetFolders()[FolderIndex];
+    ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
+                               ImGuiTreeNodeFlags_SpanAvailWidth;
+    Flags |= Folder.Folders.IsEmpty() ? ImGuiTreeNodeFlags_Leaf : ImGuiTreeNodeFlags_None;
+    Flags |= Folder.VirtualPath == CurrentFolder ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None;
+    Flags |= Tree.GetRoots().Contains(FolderIndex) ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+    if (bRevealFolder && PStringView(CurrentFolder).StartsWith(Folder.VirtualPath + "/"))
+    {
+        ImGui::SetNextItemOpen(true);
+    }
+    const bool bOpen = ImGui::TreeNodeEx(Folder.VirtualPath.CStr(), Flags, "%s", Folder.Name.CStr());
+    const bool bMenu = IsItemMenuRequested();
+    if (bMenu || (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()))
+    {
+        CurrentFolder = Folder.VirtualPath;
+        bRowsChanged = true;
+    }
+    if (bMenu)
+    {
+        MenuPath = Folder.VirtualPath;
+        MenuDirectory = Folder.Directory;
+        bOpenMenu = true;
+    }
+    if (bOpen)
+    {
+        for (const int32 Child : Folder.Folders)
+        {
+            DrawFolder(Child);
+        }
+        ImGui::TreePop();
+    }
+}
+
+void PContentBrowserPanel::DrawRows(
+    PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions, PSceneFileMenu& SceneFileMenu)
+{
+    UpdateRows();
+
+    // Each folder has its own table, which keeps the place where it was scrolled to.
+    ImGui::PushID(CurrentFolder.CStr());
+    constexpr ImGuiTableFlags Flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter |
+                                      ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
+    if (ImGui::BeginTable("Items", 2, Flags))
+    {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 4.0f);
+        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableHeadersRow();
+
+        const PContentItem* Opened = nullptr;
+        ImGuiListClipper Clipper;
+        Clipper.Begin(Rows.Num());
+        while (Clipper.Step())
+        {
+            for (int32 Index = Clipper.DisplayStart; Index < Clipper.DisplayEnd; ++Index)
+            {
+                Opened = DrawItem(Rows[Index]) ? Rows[Index].Item : Opened;
+            }
+        }
+        if (!bOpenMenu && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && ImGui::IsWindowHovered())
+        {
+            MenuPath = CurrentFolder;
+            MenuDirectory = Tree.GetFolders()[Tree.FindFolder(CurrentFolder)].Directory;
+            bOpenMenu = true;
+        }
+        ImGui::EndTable();
+
+        if (Opened && Opened->Type == PContentItem::SceneType)
+        {
+            const PResult<PPath> File = PPaths::ToRealPath(Opened->VirtualPath);
+            if (File.IsOk())
+            {
+                SceneFileMenu.Open(File.GetValue());
+            }
+        }
+        else if (Opened && Opened->Type == PModelData::TypeName)
+        {
+            const PEntityHandle Entity = Actions.PlaceModel(Engine, Opened->Guid, PVector3::Zero);
+            if (Entity.IsValid())
+            {
+                Selection.Set(Entity);
+            }
+        }
+    }
+    ImGui::PopID();
+}
+
+bool PContentBrowserPanel::DrawItem(const PRow& Row)
+{
+    const PContentItem& Item = *Row.Item;
+    const bool bSource = !Item.Assets.IsEmpty();
+    ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
+                               ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAllColumns;
+    Flags |= bSource ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_Leaf;
+    Flags |= Item.VirtualPath == SelectedItem ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None;
+
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    const float IndentWidth = ImGui::GetTreeNodeToLabelSpacing();
+    if (Row.bChild)
+    {
+        ImGui::Indent(IndentWidth);
+    }
+    if (bSource)
+    {
+        ImGui::SetNextItemOpen(OpenSources.Contains(Item.VirtualPath));
+    }
+    const bool bWaits = Item.Type.IsNone() && !bSource;
+    if (bWaits)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    }
+    ImGui::TreeNodeEx(Item.VirtualPath.CStr(), Flags, "%s", Item.Name.CStr());
+    if (bWaits)
+    {
+        ImGui::PopStyleColor();
+    }
+    if (ImGui::IsItemToggledOpen())
+    {
+        const int32 Index = OpenSources.IndexOf(Item.VirtualPath);
+        if (Index != IndexNone)
+        {
+            OpenSources.RemoveAt(Index);
+        }
+        else
+        {
+            OpenSources.Add(Item.VirtualPath);
+        }
+        bRowsChanged = true;
+    }
+
+    const bool bMenu = IsItemMenuRequested();
+    if (bMenu || ImGui::IsItemClicked() || ImGui::IsItemFocused())
+    {
+        SelectedItem = Item.VirtualPath;
+    }
+    if (bMenu)
+    {
+        MenuPath = Item.VirtualPath;
+        MenuDirectory = Tree.GetFolders()[Tree.FindFolder(CurrentFolder)].Directory;
+        bOpenMenu = true;
+    }
+    const bool bOpened = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    if (Item.Guid.IsValid())
+    {
+        PEditorWidget::DragAsset(Item.Type, Item.Guid, Item.Name);
+    }
+    if (!ImGui::GetDragDropPayload())
+    {
+        ImGui::SetItemTooltip("%s", Item.VirtualPath.CStr());
+    }
+    if (Row.bChild)
+    {
+        ImGui::Unindent(IndentWidth);
+    }
+
+    ImGui::TableNextColumn();
+    if (!Item.Type.IsNone())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, GetTypeColor(Item.Type));
+        ImGui::TextUnformatted(Item.Type.ToString().CStr());
+        ImGui::PopStyleColor();
+    }
+    else if (bSource)
+    {
+        ImGui::TextDisabled("%d assets", Item.Assets.Num());
+    }
+    else
+    {
+        ImGui::TextDisabled("Not imported");
+    }
+    return bOpened;
+}
+
+void PContentBrowserPanel::DrawMenu()
+{
+    if (bOpenMenu)
+    {
+        ImGui::OpenPopup(MenuName);
+        bOpenMenu = false;
+    }
+    if (!ImGui::BeginPopup(MenuName))
+    {
+        return;
+    }
+    if (ImGui::MenuItem("New Folder...", nullptr, false, !MenuDirectory.IsEmpty()))
+    {
+        NewFolderParent = MenuDirectory;
+        NewFolderName = PString();
+        bOpenNewFolder = true;
+    }
+    if (ImGui::MenuItem("Copy Path"))
+    {
+        ImGui::SetClipboardText(MenuPath.CStr());
+    }
+    ImGui::EndPopup();
+}
+
+void PContentBrowserPanel::DrawNewFolder()
+{
+    if (bOpenNewFolder)
+    {
+        ImGui::OpenPopup(NewFolderTitle);
+        bOpenNewFolder = false;
+    }
+    if (!PEditorWidget::BeginDialog(NewFolderTitle))
+    {
+        return;
+    }
+    if (ImGui::IsWindowAppearing())
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    PEditorWidget::TextField("Name", NewFolderName);
+    const bool bEnter = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
+
+    // Not a path, which could lead out of the folder.
+    const PPath Name(NewFolderName);
+    const bool bValid = !NewFolderName.IsEmpty() && Name.GetFileName() == NewFolderName && !(NewFolderName == ".") &&
+                        !(NewFolderName == "..");
+    ImGui::Spacing();
+    ImGui::BeginDisabled(!bValid);
+    const bool bCreate = ImGui::Button("Create") || (bEnter && bValid);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (bCreate || ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+    if (!bCreate)
+    {
+        return;
+    }
+
+    const PPath Directory = NewFolderParent / Name;
+    const PResult<void> Created = PFileSystem::CreateDirectories(Directory);
+    const PResult<PString> VirtualPath = PPaths::ToVirtualPath(Directory);
+    if (!Created.IsOk())
+    {
+        Notices.Add(Created.GetError());
+    }
+    else if (VirtualPath.IsOk())
+    {
+        Tree.Invalidate();
+        ShowFolder(VirtualPath.GetValue());
+    }
+}
+
+void PContentBrowserPanel::DrawNotices()
+{
+    // Another dialog would be closed.
+    if (!Notices.IsEmpty() && !ImGui::GetTopMostPopupModal())
+    {
+        constexpr int32 MaxLines = 12;
+        ShownNotices = PString();
+        for (int32 Index = 0; Index < Notices.Num(); ++Index)
+        {
+            PE_LOG(LogEditor, Warning, "{}", Notices[Index]);
+            if (Index < MaxLines)
+            {
+                ShownNotices += Notices[Index] + "\n";
+            }
+        }
+        if (Notices.Num() > MaxLines)
+        {
+            ShownNotices += PString::Format("And {} more", Notices.Num() - MaxLines);
+        }
+        Notices.Clear();
+        ImGui::OpenPopup(NoticeTitle);
+    }
+    if (!PEditorWidget::BeginDialog(NoticeTitle))
+    {
+        return;
+    }
+    ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.5f);
+    ImGui::TextUnformatted(ShownNotices.CStr());
+    ImGui::PopTextWrapPos();
+    if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+void PContentBrowserPanel::UpdateRows()
+{
+    if (!bRowsChanged)
+    {
+        return;
+    }
+    bRowsChanged = false;
+    Rows.Clear();
+    AddRows(Tree.GetFolders()[Tree.FindFolder(CurrentFolder)]);
+}
+
+void PContentBrowserPanel::AddRows(const PContentFolder& Folder)
+{
+    const auto AddIfShown = [this](const PContentItem& Item)
+    {
+        const bool bTypeShown = ShownTypes.IsEmpty() || ShownTypes.Contains(Item.Type);
+        if (bTypeShown && (Filter.PassFilter(Item.Name.CStr()) || Filter.PassFilter(Item.FileName.CStr())))
+        {
+            Rows.Add({&Item});
+        }
+    };
+    const bool bFiltered = Filter.IsActive() || !ShownTypes.IsEmpty();
+    for (const PContentItem& Item : Folder.Items)
+    {
+        if (!bFiltered)
+        {
+            Rows.Add({&Item});
+        }
+        else if (Item.Assets.IsEmpty())
+        {
+            AddIfShown(Item);
+        }
+        if (bFiltered || OpenSources.Contains(Item.VirtualPath))
+        {
+            for (const PContentItem& Asset : Item.Assets)
+            {
+                if (bFiltered)
+                {
+                    AddIfShown(Asset);
+                }
+                else
+                {
+                    Rows.Add({&Asset, true});
+                }
+            }
+        }
+    }
+
+    // A search looks below the folder too.
+    if (Filter.IsActive())
+    {
+        for (const int32 Child : Folder.Folders)
+        {
+            AddRows(Tree.GetFolders()[Child]);
+        }
+    }
+}
+
+void PContentBrowserPanel::ShowFolder(const PString& VirtualPath)
+{
+    CurrentFolder = VirtualPath;
+    bRevealFolder = true;
+    bRowsChanged = true;
+}

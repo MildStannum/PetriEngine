@@ -547,6 +547,11 @@ void PAssetImportManager::RegisterImporter(PUniquePtr<PAssetImporter> Importer)
     Importers.Add(std::move(Importer));
 }
 
+bool PAssetImportManager::CanImport(const PPath& File) const
+{
+    return FindImporter(File) != nullptr;
+}
+
 PUniquePtr<PPreparedImports> PAssetImportManager::PrepareDirectory(const PPath& Directory) const
 {
     PUniquePtr<PPreparedImports> Prepared = PUniquePtr<PPreparedImports>::Make();

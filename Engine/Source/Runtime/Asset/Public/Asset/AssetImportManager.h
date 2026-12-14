@@ -58,6 +58,9 @@ public:
 
     void RegisterImporter(PUniquePtr<PAssetImporter> Importer);
 
+    // Whether an importer reads files with this extension. The file does not have to exist.
+    bool CanImport(const PPath& File) const;
+
     // Checks every source file in the directory and below it, and imports the ones whose cache is missing or old.
     // Only writes new cache files, so it can run on any thread while the frame thread calls ReadCache(). Only one call
     // at a time, and not during Commit(). Does nothing if the directory does not exist.

@@ -6,7 +6,9 @@
 #include "Scene/Entity.h"
 
 class PEngine;
+struct PGuid;
 struct PTransform;
+struct PVector3;
 
 // Every change that the editor makes to the scene. Panels do not change the scene in any other way.
 class PEditorActions
@@ -17,6 +19,12 @@ public:
 
     // An invalid Parent makes a root entity.
     PEntityHandle CreateEntity(PEngine& Engine, PEntityHandle Parent);
+
+    // Makes the entities of a model asset. Logs an error and returns an invalid handle if it cannot.
+    PEntityHandle PlaceModel(PEngine& Engine, const PGuid& Model, const PVector3& Position);
+
+    // Makes an entity with the mesh asset.
+    PEntityHandle PlaceMesh(PEngine& Engine, const PGuid& Mesh, const PVector3& Position);
 
     // False for the camera that draws the view, and for its ancestors.
     bool CanDestroyEntity(PEngine& Engine, PEntityHandle Entity) const;
@@ -48,5 +56,7 @@ public:
     PEditorHistory& GetHistory();
 
 private:
+    void AddPlaced(PEngine& Engine, PEntityHandle Entity, const PVector3& Position);
+
     PEditorHistory History;
 };

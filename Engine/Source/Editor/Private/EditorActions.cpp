@@ -1,5 +1,6 @@
 #include "EditorActions.h"
 
+#include "Asset/AssetRegistry.h"
 #include "Core/Assert.h"
 #include "Core/Containers/Array.h"
 #include "Core/Containers/String.h"
@@ -12,6 +13,7 @@
 #include "Scene/Camera.h"
 #include "Scene/ComponentRegistry.h"
 #include "Scene/MeshComponent.h"
+#include "Scene/ModelSpawner.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneFile.h"
 
@@ -70,6 +72,26 @@ PEntityHandle PEditorActions::CreateEntity(PEngine& Engine, PEntityHandle Parent
     PE_ASSERT(CanCreateEntity(Engine, Parent));
     const PEntityHandle Entity = Engine.GetScene().CreateEntity("Entity", Parent);
     History.AddCreated(Engine, Entity, PString::Format("Create {}", GetLabel(Engine, Entity)));
+    return Entity;
+}
+
+PEntityHandle PEditorActions::PlaceModel(PEngine& Engine, const PGuid& Model, const PVector3& Position)
+{
+    const PEntityHandle Entity = PModelSpawner::Spawn(
+        Engine.GetScene(), Engine.GetAssetRegistry(), Engine.GetAssetImportManager(), Model);
+    if (Entity.IsValid())
+    {
+        AddPlaced(Engine, Entity, Position);
+    }
+    return Entity;
+}
+
+PEntityHandle PEditorActions::PlaceMesh(PEngine& Engine, const PGuid& Mesh, const PVector3& Position)
+{
+    const PAssetInfo* Info = Engine.GetAssetRegistry().Find(Mesh);
+    const PEntityHandle Entity = Engine.GetScene().CreateEntity(Info ? Info->Name : "Mesh");
+    Engine.GetScene().AddComponent<PMeshComponent>(Entity, {Mesh});
+    AddPlaced(Engine, Entity, Position);
     return Entity;
 }
 
@@ -171,4 +193,12 @@ void PEditorActions::SetField(
 PEditorHistory& PEditorActions::GetHistory()
 {
     return History;
+}
+
+void PEditorActions::AddPlaced(PEngine& Engine, PEntityHandle Entity, const PVector3& Position)
+{
+    PTransform Transform;
+    Transform.Translation = Position;
+    Engine.GetScene().SetTransform(Entity, Transform);
+    History.AddCreated(Engine, Entity, PString::Format("Place {}", GetLabel(Engine, Entity)));
 }

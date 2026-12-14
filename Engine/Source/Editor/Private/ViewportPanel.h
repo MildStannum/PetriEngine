@@ -5,6 +5,7 @@
 #include "TransformGizmo.h"
 #include "ViewportPicker.h"
 
+struct ImVec2;
 class PEditorActions;
 class PEditorSelection;
 class PEngine;
@@ -23,6 +24,14 @@ public:
     bool IsDraggingGizmo() const;
 
 private:
+    // Makes the last item, which is the picture, a place to drop models and meshes on.
+    void DrawDropTarget(
+        PEngine& Engine,
+        PEditorSelection& Selection,
+        PEditorActions& Actions,
+        const ImVec2& PictureMin,
+        int32 Width,
+        int32 Height);
     void DrawPicture(PEngine& Engine, PEditorSelection& Selection, PEditorActions& Actions);
 
     PViewportPicker Picker;

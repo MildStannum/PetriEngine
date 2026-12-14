@@ -202,6 +202,11 @@ int32 PAssetRegistry::Num() const
     return Assets.Num();
 }
 
+uint64 PAssetRegistry::GetRevision() const
+{
+    return Revision;
+}
+
 PArray<PAssetInfo> PAssetRegistry::GetAssets(PName Type) const
 {
     PArray<PAssetInfo> Result;
@@ -241,6 +246,7 @@ PResult<void> PAssetRegistry::Add(const PAssetInfo& Info)
     {
         return PError{PString::Format("Skipped {}: Another asset already has this path", Info.VirtualPath)};
     }
+    ++Revision;
     const int32 Index = Assets.Add(Info);
     GuidToIndex.Add(Info.Guid, Index);
     PathToIndex.Add(Info.VirtualPath, Index);
@@ -249,6 +255,7 @@ PResult<void> PAssetRegistry::Add(const PAssetInfo& Info)
 
 void PAssetRegistry::RemoveSources(const PArray<PString>& SourcePaths)
 {
+    ++Revision;
     const PArray<PAssetInfo> OldAssets = std::exchange(Assets, {});
     GuidToIndex.Clear();
     PathToIndex.Clear();

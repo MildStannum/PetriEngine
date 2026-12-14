@@ -2,9 +2,9 @@
 
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Misc/Path.h"
 
 class PEngine;
-class PPath;
 
 // The "File" menu with its shortcuts and questions, and the title of the window.
 class PSceneFileMenu
@@ -16,6 +16,9 @@ public:
     void DrawMenu();
     void Update(PEngine& Engine);
 
+    // Like the menu, but without the file dialog.
+    void Open(const PPath& File);
+
     // False if it has to ask about changes first. The program ends later if the answer allows it.
     bool CanClose(PEngine& Engine);
 
@@ -25,6 +28,7 @@ private:
         None,
         New,
         Open,
+        OpenFile,
         Save,
         SaveAs,
         Exit,
@@ -48,6 +52,9 @@ private:
 
     // From the menu or a shortcut.
     PCommand Command = PCommand::None;
+
+    // For PCommand::OpenFile.
+    PPath OpenedFile;
 
     // Waits for the answer to the question.
     PCommand Pending = PCommand::None;

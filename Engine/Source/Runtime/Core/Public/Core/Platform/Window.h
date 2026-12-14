@@ -1,8 +1,11 @@
 #pragma once
 
+#include "Core/Containers/Array.h"
 #include "Core/Containers/String.h"
 #include "Core/Containers/StringView.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Vector.h"
+#include "Core/Misc/Path.h"
 #include "Core/Platform/Input.h"
 
 // Width and Height are the client area in physical pixels.
@@ -11,6 +14,15 @@ struct PWindowDesc
     PString Title = "Petri";
     int32 Width = 1280;
     int32 Height = 720;
+};
+
+// Files and directories that the user dragged from another program, such as the Explorer, and dropped on the window.
+struct PFileDrop
+{
+    PArray<PPath> Paths;
+
+    // In the client area.
+    PVector2 Position;
 };
 
 // Returns true if it handled the message. The window then skips its own handling.
@@ -40,6 +52,12 @@ public:
     // Whether the user tried to close the window since the last call. Only Close() closes it.
     bool ConsumeCloseRequest();
     void Close();
+
+    // Off at first. The cursor shows whether the window takes files.
+    void SetFileDropEnabled(bool bEnabled);
+
+    // The drops since the last call.
+    PArray<PFileDrop> ConsumeFileDrops();
 
     const PString& GetTitle() const;
     void SetTitle(PStringView InTitle);
@@ -78,5 +96,6 @@ private:
     bool bMinimized = false;
     bool bCloseRequested = false;
     bool bMouseCaptured = false;
+    PArray<PFileDrop> FileDrops;
     PInput Input;
 };

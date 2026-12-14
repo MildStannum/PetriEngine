@@ -27,6 +27,8 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Private\ContentBrowserPanel.cpp" />
+    <ClCompile Include="Private\ContentTree.cpp" />
     <ClCompile Include="Private\DetailsPanel.cpp" />
     <ClCompile Include="Private\EditMenu.cpp" />
     <ClCompile Include="Private\EditorActions.cpp" />
@@ -42,6 +44,8 @@
     <ClCompile Include="Private\ViewportPicker.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Private\ContentBrowserPanel.h" />
+    <ClInclude Include="Private\ContentTree.h" />
     <ClInclude Include="Private\DetailsPanel.h" />
     <ClInclude Include="Private\EditMenu.h" />
     <ClInclude Include="Private\EditorActions.h" />

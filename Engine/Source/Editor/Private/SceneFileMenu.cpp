@@ -1,10 +1,10 @@
 #include "SceneFileMenu.h"
 
-#include "Core/Misc/Path.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Platform/FileDialog.h"
 #include "Core/Platform/Window.h"
 #include "EditorLog.h"
+#include "EditorWidget.h"
 #include "Launch/Engine.h"
 #include "Scene/SceneFile.h"
 
@@ -31,12 +31,6 @@ PPath GetDirectory(const PEngine& Engine)
 void ReleaseKeys()
 {
     ImGui::GetIO().ClearInputKeys();
-}
-
-bool BeginDialog(const char* Title)
-{
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    return ImGui::BeginPopupModal(Title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
 }
 }
 
@@ -77,6 +71,12 @@ void PSceneFileMenu::Update(PEngine& Engine)
     DrawQuestion(Engine);
     DrawError();
     UpdateTitle(Engine);
+}
+
+void PSceneFileMenu::Open(const PPath& File)
+{
+    Command = PCommand::OpenFile;
+    OpenedFile = File;
 }
 
 bool PSceneFileMenu::CanClose(PEngine& Engine)
@@ -128,12 +128,14 @@ void PSceneFileMenu::HandleShortcuts()
 
 void PSceneFileMenu::Request(PEngine& Engine, PCommand NewCommand)
 {
+    const bool bReplacesScene = NewCommand == PCommand::New || NewCommand == PCommand::Open ||
+                                NewCommand == PCommand::OpenFile;
     if (NewCommand == PCommand::Exit)
     {
         // CanClose() asks.
         Engine.RequestExit();
     }
-    else if (Engine.IsSceneModified() && (NewCommand == PCommand::New || NewCommand == PCommand::Open))
+    else if (Engine.IsSceneModified() && bReplacesScene)
     {
         Pending = NewCommand;
         bOpenQuestion = true;
@@ -160,6 +162,8 @@ bool PSceneFileMenu::Execute(PEngine& Engine, PCommand Accepted)
             ReleaseKeys();
             return !File.IsEmpty() && OpenFile(Engine, File);
         }
+        case PCommand::OpenFile:
+            return OpenFile(Engine, OpenedFile);
         case PCommand::Save:
             if (!Engine.GetSceneFile().IsEmpty())
             {
@@ -213,7 +217,7 @@ void PSceneFileMenu::DrawQuestion(PEngine& Engine)
         ImGui::OpenPopup(QuestionTitle);
         bOpenQuestion = false;
     }
-    if (!BeginDialog(QuestionTitle))
+    if (!PEditorWidget::BeginDialog(QuestionTitle))
     {
         Pending = PCommand::None;
         return;
@@ -245,7 +249,7 @@ void PSceneFileMenu::DrawError()
         ImGui::OpenPopup(ErrorTitle);
         bOpenError = false;
     }
-    if (!BeginDialog(ErrorTitle))
+    if (!PEditorWidget::BeginDialog(ErrorTitle))
     {
         ErrorText = PString();
         return;

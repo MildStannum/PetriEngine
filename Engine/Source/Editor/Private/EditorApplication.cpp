@@ -1,5 +1,6 @@
 #include "Editor/EditorApplication.h"
 
+#include "ContentBrowserPanel.h"
 #include "DetailsPanel.h"
 #include "EditMenu.h"
 #include "EditorActions.h"
@@ -25,14 +26,17 @@ struct PEditorState
     POutlinerPanel Outliner;
     PDetailsPanel Details;
     PViewportPanel Viewport;
+    PContentBrowserPanel ContentBrowser;
     bool bShowOutliner = true;
     bool bShowDetails = true;
+    bool bShowContentBrowser = true;
 };
 
 namespace
 {
 void BuildDefaultLayout(ImGuiID DockSpace)
 {
+    constexpr float BottomRatio = 0.3f;
     constexpr float LeftRatio = 0.28f;
     constexpr float RightRatio = 0.38f;
     constexpr float OutlinerRatio = 0.4f;
@@ -42,8 +46,10 @@ void BuildDefaultLayout(ImGuiID DockSpace)
     ImGui::DockBuilderSetNodePos(DockSpace, Viewport->WorkPos);
     ImGui::DockBuilderSetNodeSize(DockSpace, Viewport->WorkSize);
 
+    ImGuiID Top = 0;
+    const ImGuiID Bottom = ImGui::DockBuilderSplitNode(DockSpace, ImGuiDir_Down, BottomRatio, nullptr, &Top);
     ImGuiID Center = 0;
-    const ImGuiID Left = ImGui::DockBuilderSplitNode(DockSpace, ImGuiDir_Left, LeftRatio, nullptr, &Center);
+    const ImGuiID Left = ImGui::DockBuilderSplitNode(Top, ImGuiDir_Left, LeftRatio, nullptr, &Center);
     ImGuiID Details = 0;
     const ImGuiID Right = ImGui::DockBuilderSplitNode(Center, ImGuiDir_Right, RightRatio, nullptr, &Center);
     const ImGuiID Outliner = ImGui::DockBuilderSplitNode(Right, ImGuiDir_Up, OutlinerRatio, nullptr, &Details);
@@ -51,6 +57,7 @@ void BuildDefaultLayout(ImGuiID DockSpace)
     ImGui::DockBuilderDockWindow(POutlinerPanel::Title, Outliner);
     ImGui::DockBuilderDockWindow(PDetailsPanel::Title, Details);
     ImGui::DockBuilderDockWindow(PViewportPanel::Title, Center);
+    ImGui::DockBuilderDockWindow(PContentBrowserPanel::Title, Bottom);
     ImGui::DockBuilderFinish(DockSpace);
 }
 }
@@ -68,6 +75,7 @@ PResult<void> PEditorApplication::Initialize(PEngine& Engine)
     // Not the file of a run without the editor, which would undock the windows.
     Engine.GetGui().SetLayoutFile("Editor.ini");
     State->SceneFileMenu.Initialize(Engine);
+    State->ContentBrowser.Initialize(Engine);
 
     // After the project, so that the passes of the editor come last.
     const PResult<void> Initialized = Project.Initialize(Engine);
@@ -107,6 +115,7 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
     DrawMenuBar();
     DrawDockSpace();
     State->SceneFileMenu.Update(Engine);
+    State->ContentBrowser.Update(Engine, State->bShowContentBrowser);
     PEditorHistory& History = State->Actions.GetHistory();
     if (State->EditMenu.Update(Engine, History, State->Selection))
     {
@@ -125,6 +134,11 @@ void PEditorApplication::Update(PEngine& Engine, float DeltaSeconds)
         State->Details.Draw(Engine, ShownSelection, State->Actions, State->bShowDetails);
     }
     State->Viewport.Draw(Engine, State->Selection, State->Actions);
+    if (State->bShowContentBrowser)
+    {
+        State->ContentBrowser.Draw(
+            Engine, State->Selection, State->Actions, State->SceneFileMenu, State->bShowContentBrowser);
+    }
 
     // One drag or one input is one edit. The widgets do not always tell when it ends, such as one that went away.
     if (!ImGui::IsAnyItemActive() && !State->Viewport.IsDraggingGizmo())
@@ -150,6 +164,7 @@ void PEditorApplication::DrawMenuBar()
     {
         ImGui::MenuItem(POutlinerPanel::Title, nullptr, &State->bShowOutliner);
         ImGui::MenuItem(PDetailsPanel::Title, nullptr, &State->bShowDetails);
+        ImGui::MenuItem(PContentBrowserPanel::Title, nullptr, &State->bShowContentBrowser);
         ImGui::Separator();
         bResetLayout = ImGui::MenuItem("Reset Layout");
         ImGui::EndMenu();
@@ -165,6 +180,7 @@ void PEditorApplication::DrawDockSpace()
         BuildDefaultLayout(DockSpace);
         State->bShowOutliner = true;
         State->bShowDetails = true;
+        State->bShowContentBrowser = true;
         bResetLayout = false;
     }
     ImGui::DockSpaceOverViewport(DockSpace);

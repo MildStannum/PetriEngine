@@ -51,6 +51,9 @@ public:
 
     int32 Num() const;
 
+    // Another value after each change of the assets.
+    uint64 GetRevision() const;
+
     // In the order of the virtual paths. An empty Type gives every asset.
     PArray<PAssetInfo> GetAssets(PName Type = PName()) const;
 
@@ -71,6 +74,7 @@ private:
     void RemoveSources(const PArray<PString>& SourcePaths);
 
     PArray<PAssetInfo> Assets;
+    uint64 Revision = 0;
 
     // Indices into Assets.
     PMap<PGuid, int32> GuidToIndex;
