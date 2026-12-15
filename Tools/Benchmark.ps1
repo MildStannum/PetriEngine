@@ -234,12 +234,16 @@ function Add-GpuState($Run, $Samples)
 }
 
 # One row for each scene and value, with all rounds in their order. The median is the one of the rounds that count, or
-# null if there are none.
+# of all rounds if none count.
 function Get-Rows($Runs)
 {
     foreach ($Group in $Runs | Group-Object Scene)
     {
         $Counted = @($Group.Group | Where-Object { -not (Test-Disturbed $_) })
+        if ($Counted.Count -eq 0)
+        {
+            $Counted = $Group.Group
+        }
         $Names = [ordered]@{}
         $Group.Group | ForEach-Object { $_.Values.Keys } | ForEach-Object { $Names[$_] = $true }
         foreach ($Name in $Names.Keys)
@@ -646,7 +650,16 @@ else
 {
     foreach ($Group in $ThisRuns | Group-Object Scene)
     {
-        Write-LeftOut $Group.Name @($Group.Group | Where-Object { Test-Disturbed $_ }).Count $Group.Count
+        $LeftOut = @($Group.Group | Where-Object { Test-Disturbed $_ }).Count
+        if ($LeftOut -lt $Group.Count)
+        {
+            Write-LeftOut $Group.Name $LeftOut $Group.Count
+        }
+        else
+        {
+            Write-Warning ("$($Group.Name): Other programs used more than $OtherUseLimit% of the GPU in all rounds, " +
+                'so the medians are the ones of all rounds')
+        }
     }
     $Rows | Format-Table Scene, Value,
         @{ Label = 'Median'; Expression = { Format-Milliseconds $_.Median }; Align = 'Right' },
