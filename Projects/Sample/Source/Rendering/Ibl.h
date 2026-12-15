@@ -30,8 +30,8 @@ public:
     // Adds the passes that bake, only in the frames that need them.
     void AddBakePasses(PEngine& Engine, PRenderGraph& Graph);
 
-    // Returns false and adds nothing if there is no sky to draw.
-    bool AddSkyPass(PEngine& Engine, PRenderGraph& Graph);
+    // Adds nothing if there is no sky to draw. The pass clears the scene color.
+    void AddSkyPass(PRenderGraph& Graph);
 
     // For the passes that draw with the shading models of the project.
     static void DeclareRead(PRenderGraphPass& Pass);

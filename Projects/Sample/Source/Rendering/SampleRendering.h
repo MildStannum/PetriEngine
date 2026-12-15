@@ -34,8 +34,8 @@ public:
     bool HasPanorama(PEngine& Engine) const;
     void BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph);
 
-    // Also bakes the environment. Returns false if the project has to draw its own background.
-    bool AddSkyPass(PEngine& Engine, PRenderGraph& Graph);
+    // Also bakes the environment. The sky clears the scene color, so a background drawn before it is culled.
+    void AddSkyPass(PEngine& Engine, PRenderGraph& Graph);
 
 private:
     // Draws with the pass constants that the shading models of the project read.

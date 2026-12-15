@@ -305,7 +305,8 @@ bool PPipelineCache::PrepareNext(
         {
             continue;
         }
-        if (Entry.NextVersions != Versions)
+        // A job for the current versions finishes first.
+        if (Entry.NextVersions != Versions && Entry.NextVersions != GetVersions(Key, false))
         {
             AddJob(Key, Entry, true, CreatedPipelines);
         }

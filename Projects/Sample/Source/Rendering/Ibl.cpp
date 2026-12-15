@@ -261,23 +261,21 @@ void PIbl::AddBakePasses(PEngine& Engine, PRenderGraph& Graph)
         });
 }
 
-bool PIbl::AddSkyPass(PEngine& Engine, PRenderGraph& Graph)
+void PIbl::AddSkyPass(PRenderGraph& Graph)
 {
-    const bool bHasShader = Engine.GetShaderLibrary().GetShader(SkyShader).HasBytecode();
-    if (!Graph.HasTexture(EnvironmentName) || !bHasCubes || !bHasShader)
+    if (!Graph.HasTexture(EnvironmentName) || !bHasCubes)
     {
-        return false;
+        return;
     }
     Graph.AddFullscreenPass("Sky", SkyShader)
         .Read(EnvironmentName)
-        .Write(PSceneResource::SceneColor)
+        .Write(PSceneResource::SceneColor, PLoadAction::Clear)
         .Execute(
             [this](PRenderGraphContext& Context)
             {
                 const PSkyConstants Constants = {Context.GetIndex(EnvironmentName), Intensity, GetRotation()};
                 Context.GetCommandList().SetDrawConstants(Constants);
             });
-    return true;
 }
 
 void PIbl::DeclareRead(PRenderGraphPass& Pass)

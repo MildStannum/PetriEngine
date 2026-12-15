@@ -79,10 +79,10 @@ void PSampleRendering::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
     ShadowMap.AddPass(Engine, Graph);
 }
 
-bool PSampleRendering::AddSkyPass(PEngine& Engine, PRenderGraph& Graph)
+void PSampleRendering::AddSkyPass(PEngine& Engine, PRenderGraph& Graph)
 {
     Ibl.AddBakePasses(Engine, Graph);
-    return Ibl.AddSkyPass(Engine, Graph);
+    Ibl.AddSkyPass(Graph);
 }
 
 void PSampleRendering::ReplaceMeshPass(PEngine& Engine, PName Name, bool bTranslucent)

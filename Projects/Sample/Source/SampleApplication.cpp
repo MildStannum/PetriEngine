@@ -450,15 +450,14 @@ void PSampleApplication::Update(PEngine& Engine, float)
 
 void PSampleApplication::BuildRenderGraph(PEngine& Engine, PRenderGraph& Graph)
 {
-    if (!Rendering.AddSkyPass(Engine, Graph))
-    {
-        Graph.AddFullscreenPass("Background", BackgroundShader)
-            .Write(PSceneResource::SceneColor)
-            .Execute(
-                [](PRenderGraphContext&)
-                {
-                });
-    }
+    // The sky clears what the background drew, so the graph culls the background when the sky is drawn.
+    Graph.AddFullscreenPass("Background", BackgroundShader)
+        .Write(PSceneResource::SceneColor)
+        .Execute(
+            [](PRenderGraphContext&)
+            {
+            });
+    Rendering.AddSkyPass(Engine, Graph);
     Graph.AddRasterPass("Scene")
         .Write(PSceneResource::SceneColor)
         .Write(PSceneResource::SceneDepth)
