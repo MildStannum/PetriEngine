@@ -9,6 +9,7 @@
 #include "Core/Math/Transform.h"
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Guid.h"
+#include "EditorLog.h"
 #include "Launch/Engine.h"
 #include "Scene/Camera.h"
 #include "Scene/ComponentRegistry.h"
@@ -77,13 +78,15 @@ PEntityHandle PEditorActions::CreateEntity(PEngine& Engine, PEntityHandle Parent
 
 PEntityHandle PEditorActions::PlaceModel(PEngine& Engine, const PGuid& Model, const PVector3& Position)
 {
-    const PEntityHandle Entity = PModelSpawner::Spawn(
+    const PResult<PEntityHandle> Entity = PModelSpawner::Spawn(
         Engine.GetScene(), Engine.GetAssetRegistry(), Engine.GetAssetImportManager(), Model);
-    if (Entity.IsValid())
+    if (!Entity.IsOk())
     {
-        AddPlaced(Engine, Entity, Position);
+        PE_LOG(LogEditor, Error, "{}", Entity.GetError());
+        return {};
     }
-    return Entity;
+    AddPlaced(Engine, Entity.GetValue(), Position);
+    return Entity.GetValue();
 }
 
 PEntityHandle PEditorActions::PlaceMesh(PEngine& Engine, const PGuid& Mesh, const PVector3& Position)

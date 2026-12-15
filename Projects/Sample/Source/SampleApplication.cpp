@@ -2,6 +2,7 @@
 
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/AssetWatcher.h"
 #include "Asset/EngineAssets.h"
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
@@ -138,18 +139,21 @@ void CreateHolesTexture(PEngine& Engine)
     CreateTexture(Engine, HolesTexture, "Holes", Size, Pixels.GetData());
 }
 
+// Invalid if it is not imported yet.
+PGuid FindImportedChecker(PEngine& Engine)
+{
+    const PAssetInfo* Imported = Engine.GetAssetRegistry().FindByPath(CheckerPath);
+    return Imported && Engine.GetAssetManager().LoadTexture(Imported->Guid).IsValid() ? Imported->Guid : PGuid();
+}
+
+// The imported texture, or else one made by code.
 PGuid LoadChecker(PEngine& Engine)
 {
-    PAssetManager& Assets = Engine.GetAssetManager();
-    if (const PAssetInfo* Imported = Engine.GetAssetRegistry().FindByPath(CheckerPath))
+    const PGuid Imported = FindImportedChecker(Engine);
+    if (Imported.IsValid())
     {
-        const PGuid Guid = Imported->Guid;
-        if (Assets.LoadTexture(Guid).IsValid())
-        {
-            return Guid;
-        }
+        return Imported;
     }
-
     const PGuid Guid = {0x5d0c6f1e9a3b4c27, 0x8e41b7d2f3650a98};
     CreateTexture(Engine, Guid, "Checker", 4, CheckerPixels);
     return Guid;
@@ -330,7 +334,13 @@ void SpawnModels(PEngine& Engine)
     {
         if (PStringView(Info.VirtualPath).StartsWith("/Project/"))
         {
-            PModelSpawner::Spawn(Engine.GetScene(), Registry, Engine.GetAssetImportManager(), Info.Guid);
+            PAssetImportManager& ImportManager = Engine.GetAssetImportManager();
+            PScene& Scene = Engine.GetScene();
+            const PResult<PEntityHandle> Entity = PModelSpawner::Spawn(Scene, Registry, ImportManager, Info.Guid);
+            if (!Entity.IsOk())
+            {
+                PE_LOG(LogSample, Error, "{}", Entity.GetError());
+            }
         }
     }
 }
@@ -351,6 +361,7 @@ PResult<void> PSampleApplication::Initialize(PEngine& Engine)
         }
     }
     CheckerTexture = LoadChecker(Engine);
+    bImportedChecker = FindImportedChecker(Engine).IsValid();
     TriangleMesh = CreateTriangle(Engine);
     CreateBox(Engine);
     CreatePanel(Engine);
@@ -412,6 +423,7 @@ void PSampleApplication::OnSceneChanged(PEngine& Engine, PSceneChange Change)
     if (Change == PSceneChange::Replaced)
     {
         DefaultSceneFile = PPath();
+        bSpawnsModels = false;
     }
 }
 
@@ -441,6 +453,17 @@ void PSampleApplication::Update(PEngine& Engine, float)
     {
         bFollowsCamera = false;
     }
+    if (bSpawnsModels && Engine.GetAssetWatcher().HasCheckedOnce())
+    {
+        bSpawnsModels = false;
+        SpawnModels(Engine);
+    }
+    const uint64 Revision = Engine.GetAssetRegistry().GetRevision();
+    if (std::exchange(FoundRevision, Revision) != Revision)
+    {
+        FindImportedTextures(Engine);
+    }
+
     // Each frame, because the texture can be unloaded at any time.
     Engine.GetAssetManager().LoadTexture(CheckerTexture);
     Benchmark.Update(Engine);
@@ -490,6 +513,7 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
     if (const PAssetInfo* Bump = Engine.GetAssetRegistry().FindByPath(BumpPath))
     {
         GoldData.Values.Add({"NormalTexture", {}, {Bump->Guid, {}}});
+        bFoundBump = true;
     }
     CreateMaterial(Engine, Gold, "Gold", GoldData);
 
@@ -527,6 +551,24 @@ void PSampleApplication::CreateMaterials(PEngine& Engine)
         CheckerMaterial,
         "Checker",
         {StandardSurface, {{"BaseColor", {1.0, 0.8, 0.3, 1.0}}, {"BaseColorTexture", {}, {CheckerTexture, {}}}}});
+}
+
+void PSampleApplication::FindImportedTextures(PEngine& Engine)
+{
+    PAssetManager& Assets = Engine.GetAssetManager();
+    const PGuid Checker = bImportedChecker ? PGuid() : FindImportedChecker(Engine);
+    if (Checker.IsValid())
+    {
+        bImportedChecker = true;
+        CheckerTexture = Checker;
+        Assets.SetMaterialTexture(Assets.FindMaterial(CheckerMaterial), "BaseColorTexture", Checker);
+    }
+    const PAssetInfo* Bump = bFoundBump ? nullptr : Engine.GetAssetRegistry().FindByPath(BumpPath);
+    if (Bump)
+    {
+        bFoundBump = true;
+        Assets.SetMaterialTexture(Assets.FindMaterial(Gold), "NormalTexture", Bump->Guid);
+    }
 }
 
 void PSampleApplication::CreateScene(PEngine& Engine)
@@ -601,7 +643,12 @@ void PSampleApplication::CreateDefaultScene(PEngine& Engine)
         HalfSize);
     if (!Benchmark.IsEnabled())
     {
-        SpawnModels(Engine);
+        // The models can be imported after the start.
+        bSpawnsModels = !Engine.GetAssetWatcher().HasCheckedOnce();
+        if (!bSpawnsModels)
+        {
+            SpawnModels(Engine);
+        }
     }
     SpawnLights(Scene);
 }

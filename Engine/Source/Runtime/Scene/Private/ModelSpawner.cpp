@@ -16,7 +16,7 @@
 #include "Scene/Scene.h"
 #include "Scene/SkeletonComponent.h"
 
-PEntityHandle PModelSpawner::Spawn(
+PResult<PEntityHandle> PModelSpawner::Spawn(
     PScene& Scene,
     const PAssetRegistry& Registry,
     const PAssetImportManager& ImportManager,
@@ -26,32 +26,23 @@ PEntityHandle PModelSpawner::Spawn(
     const PAssetInfo* Info = Registry.Find(Model);
     if (!Info)
     {
-        PE_LOG(LogAsset, Error, "Failed to spawn a model: No asset has the GUID {}", Model.ToString());
-        return {};
+        return PError{PString::Format("Failed to spawn a model: No asset has the GUID {}", Model.ToString())};
     }
     if (Info->Type != PModelData::TypeName)
     {
-        PE_LOG(
-            LogAsset,
-            Error,
-            "Failed to spawn {}: Its type is {}, not {}",
-            Info->VirtualPath,
-            Info->Type,
-            PModelData::TypeName);
-        return {};
+        return PError{PString::Format(
+            "Failed to spawn {}: Its type is {}, not {}", Info->VirtualPath, Info->Type, PModelData::TypeName)};
     }
 
     const PResult<PArray<uint8>> Bytes = ImportManager.ReadCache(*Info);
     if (!Bytes.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to spawn {}: {}", Info->VirtualPath, Bytes.GetError());
-        return {};
+        return PError{PString::Format("Failed to spawn {}: {}", Info->VirtualPath, Bytes.GetError())};
     }
     const PResult<PModelData> Data = PModelData::Deserialize(Bytes.GetValue());
     if (!Data.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to spawn {}: {}", Info->VirtualPath, Data.GetError());
-        return {};
+        return PError{PString::Format("Failed to spawn {}: {}", Info->VirtualPath, Data.GetError())};
     }
 
     const PEntityHandle Root = Scene.CreateEntity(Info->Name, Parent);

@@ -24,7 +24,8 @@ public:
     // slow.
     PJsonValue MakeDefaultSettings(const PPath& SourceFile) const override;
     PName GetSingleAssetType() const override;
-    PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const override;
+    PResult<PImportResult>
+    Import(const PPath& SourceFile, const PJsonValue& Settings, const std::atomic<bool>& bStop) const override;
 
     // Settings with only the usage, for PSettingsSuggestion.
     static PJsonValue MakeUsageSettings(PTextureContent Content);

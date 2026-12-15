@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Core/Containers/Array.h"
+#include "Core/Containers/String.h"
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Path.h"
 #include "Core/Platform/FileWatcher.h"
 
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 
@@ -14,7 +16,20 @@ class PAssetRegistry;
 class PJobQueue;
 struct PPreparedImports;
 
-// Imports again in the background when a file under the content directories changes. A directory can be created later.
+// What a check of the sources has done.
+struct PImportProgress
+{
+    // The source that is imported now. Empty while the sources are checked.
+    PString Source;
+
+    // The sources that were imported, and the ones that need an import.
+    int32 DoneCount = 0;
+    int32 Count = 0;
+};
+
+// Imports in the background the sources under the content directories: once after the first frame, and again when a
+// file changes. Commits each source that was imported before it imports the next one. A directory can be created
+// later.
 class PAssetWatcher
 {
 public:
@@ -24,31 +39,47 @@ public:
     // Between two checks whether the directories exist.
     static constexpr double RetryOpenSeconds = 1.0;
 
-    // Everything must outlive the watcher.
+    // Everything must outlive the watcher. bImported tells that the directories were imported before, so that
+    // HasCheckedOnce() is true from the start.
     PAssetWatcher(
         PJobQueue& InJobQueue,
         PAssetImportManager& InImportManager,
         PAssetRegistry& InRegistry,
         PAssetManager& InAssetManager,
-        const PArray<PPath>& InDirectories);
+        const PArray<PPath>& InDirectories,
+        bool bImported);
 
-    // Waits for the running import and drops its result.
+    // Stops the running import soon, and drops what is not committed.
     ~PAssetWatcher();
 
     PAssetWatcher(const PAssetWatcher&) = delete;
     PAssetWatcher& operator=(const PAssetWatcher&) = delete;
 
     // Call once per frame on the frame thread, outside PDevice::BeginFrame() and EndFrame() and before the application
-    // updates. Seconds is the current time.
+    // updates. Seconds is the current time. The first call does not start the first check, so that it does not delay
+    // the first frame.
     void Tick(double Seconds);
 
+    // Also true until the first check starts.
     bool IsImporting() const;
+
+    // Whether the first check has ended. Until then, an asset can be missing from the registry, or its cache.
+    bool HasCheckedOnce() const;
+
+    // Of the running check.
+    PImportProgress GetProgress() const;
+
+    // "Importing 3/12: Wood.png", or "Importing..." while the sources are checked. Empty if IsImporting() is false.
+    PString GetStatusText() const;
 
 private:
     void StartImport();
 
-    // Does nothing while the import is running.
-    void FinishImport();
+    // Commits what the job prepared, and lets it go on.
+    void CommitPrepared();
+
+    // Waits on the job until the frame thread has committed what was prepared. Returns false if the watcher stops.
+    bool WaitForCommit();
 
     bool HasChanges() const;
 
@@ -67,17 +98,24 @@ private:
     PArray<PUniquePtr<PFileWatcher>> Watchers;
     double LastOpenSeconds = 0.0;
 
-    // Something changed after the last import started. The first Tick() checks what changed during the startup.
+    // Something changed after the last import started. The first check finds what changed while the engine was off.
     bool bChanged = true;
     double LastChangeSeconds = -SettleSeconds;
+    bool bTicked = false;
 
     bool bImporting = false;
+    bool bCheckedOnce = false;
+    double StartSeconds = 0.0;
 
-    // One for each directory. Written by the job.
+    // One for each directory. Written by the job, and by the frame thread while the job waits.
     PArray<PUniquePtr<PPreparedImports>> Prepared;
 
-    // Guards bPrepared.
-    std::mutex Mutex;
-    std::condition_variable PreparedChanged;
+    std::atomic<bool> bStopping = false;
+
+    // Guards what follows.
+    mutable std::mutex Mutex;
+    std::condition_variable Changed;
     bool bPrepared = false;
+    bool bJobDone = false;
+    PImportProgress Progress;
 };

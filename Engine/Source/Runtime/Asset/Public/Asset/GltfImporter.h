@@ -21,5 +21,6 @@ public:
     PArray<PString> GetExtensions() const override;
     PJsonValue MakeDefaultSettings(const PPath& SourceFile) const override;
     bool AffectsOtherSources() const override;
-    PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const override;
+    PResult<PImportResult>
+    Import(const PPath& SourceFile, const PJsonValue& Settings, const std::atomic<bool>& bStop) const override;
 };

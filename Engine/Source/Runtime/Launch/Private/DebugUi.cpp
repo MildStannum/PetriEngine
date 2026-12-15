@@ -448,8 +448,10 @@ void PDebugUi::DrawPassFiles(const PEngine& Engine)
 void PDebugUi::DrawAssets(PEngine& Engine)
 {
     const PAssetRegistry& Registry = Engine.GetAssetRegistry();
-    const char* Status = Engine.GetAssetWatcher().IsImporting() ? " (importing)" : "";
-    if (!ImGui::CollapsingHeader(PString::Format("Assets: {}{}###Assets", Registry.Num(), Status).CStr()))
+    const PString Status = Engine.GetAssetWatcher().GetStatusText();
+    const PString Header = Status.IsEmpty() ? PString::Format("Assets: {}###Assets", Registry.Num())
+                                            : PString::Format("Assets: {} ({})###Assets", Registry.Num(), Status);
+    if (!ImGui::CollapsingHeader(Header.CStr()))
     {
         return;
     }

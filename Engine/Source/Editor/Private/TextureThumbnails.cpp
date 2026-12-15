@@ -3,6 +3,7 @@
 #include "Asset/AssetImportManager.h"
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/AssetWatcher.h"
 #include "Core/Async/JobQueue.h"
 #include "Core/Math/Math.h"
 #include "EditorLog.h"
@@ -165,7 +166,11 @@ void PTextureThumbnails::FinishRead(PEngine& Engine, PReadResult& Result)
     }
     if (!Result.Data.IsOk())
     {
-        PE_LOG(LogEditor, Warning, "No thumbnail: {}", Result.Data.GetError());
+        // The cache can be missing while the sources are imported.
+        if (!Engine.GetAssetWatcher().IsImporting())
+        {
+            PE_LOG(LogEditor, Warning, "No thumbnail: {}", Result.Data.GetError());
+        }
         return;
     }
 

@@ -89,7 +89,8 @@ PJsonValue PTextureImporter::MakeDefaultSettings(const PPath& SourceFile) const
     return Settings;
 }
 
-PResult<PImportResult> PTextureImporter::Import(const PPath& SourceFile, const PJsonValue& Settings) const
+PResult<PImportResult>
+PTextureImporter::Import(const PPath& SourceFile, const PJsonValue& Settings, const std::atomic<bool>& bStop) const
 {
     const PContentInfo* Info = FindContentInfo(Settings[UsageKey].GetString());
     if (!Info)
@@ -121,7 +122,8 @@ PResult<PImportResult> PTextureImporter::Import(const PPath& SourceFile, const P
         Settings[CompressKey].GetBool(),
         Info->Content == PTextureContent::NormalMap && Settings[FlipGreenKey].GetBool(),
         SourceFile.ToString(),
-        JobQueue);
+        JobQueue,
+        bStop);
     if (!Texture.IsOk())
     {
         return PError{Texture.GetError()};

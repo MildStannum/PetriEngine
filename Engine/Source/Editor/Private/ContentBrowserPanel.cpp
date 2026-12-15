@@ -293,10 +293,11 @@ void PContentBrowserPanel::DrawToolbar(PEngine& Engine)
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(CurrentFolder.CStr());
-    if (Engine.GetAssetWatcher().IsImporting())
+    const PString Status = Engine.GetAssetWatcher().GetStatusText();
+    if (!Status.IsEmpty())
     {
         ImGui::SameLine(0.0f, FontSize);
-        ImGui::TextDisabled("Importing...");
+        ImGui::TextDisabled("%s", Status.CStr());
     }
 }
 

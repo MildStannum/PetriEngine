@@ -5,6 +5,8 @@
 #include "Core/CoreTypes.h"
 #include "Core/Result.h"
 
+#include <atomic>
+
 class PJobQueue;
 
 enum class PImageFileType : uint8
@@ -24,7 +26,7 @@ public:
 
     // Decodes an image file, makes the mips and compresses them on the threads of the queue.
     // bFlipGreen turns the green channel around, for normal maps made for the other direction of Y.
-    // Logs a warning that starts with LogName if the size does not allow compression.
+    // Logs a warning that starts with LogName if the size does not allow compression. Fails soon after bStop is set.
     static PResult<PTextureData> Compile(
         const uint8* FileBytes,
         uint64 FileSize,
@@ -33,5 +35,6 @@ public:
         bool bCompress,
         bool bFlipGreen,
         const PString& LogName,
-        PJobQueue& JobQueue);
+        PJobQueue& JobQueue,
+        const std::atomic<bool>& bStop);
 };

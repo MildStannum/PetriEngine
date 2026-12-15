@@ -3,6 +3,7 @@
 #include "Asset/AssetImportManager.h"
 #include "Asset/AssetManager.h"
 #include "Asset/AssetRegistry.h"
+#include "Asset/AssetWatcher.h"
 #include "Asset/EngineAssets.h"
 #include "Asset/MaterialData.h"
 #include "Asset/MeshData.h"
@@ -13,6 +14,7 @@
 #include "Core/Math/Quaternion.h"
 #include "Core/Math/Transform.h"
 #include "Core/Math/Vector.h"
+#include "EditorLog.h"
 #include "Launch/Engine.h"
 #include "RenderCore/FrameConstants.h"
 #include "RenderCore/PipelineCache.h"
@@ -144,7 +146,8 @@ PThumbnail PRenderedThumbnails::Get(PEngine& Engine, const PGuid& Guid)
         Entry.NewSourceFrame = Frame;
     }
     const bool bChanged = Source != Entry.Source && Entry.NewSourceFrame + SettleFrameCount <= Frame;
-    const bool bTryAgain = Entry.bFailed && Entry.FailedRevision != Engine.GetAssetRegistry().GetRevision();
+    const bool bIncomplete = Entry.bFailed || Entry.bMissingAssets;
+    const bool bTryAgain = bIncomplete && Entry.StartRevision != Engine.GetAssetRegistry().GetRevision();
     if ((!Entry.bStarted || bChanged || bTryAgain) && !Requested.IsValid())
     {
         Requested = Guid;
@@ -291,10 +294,10 @@ void PRenderedThumbnails::Start(PEngine& Engine)
     PEntry& Entry = *Entries.Find(Current);
     Entry.bStarted = true;
     Entry.Source = FindSource(Engine, Current);
+    Entry.StartRevision = Engine.GetAssetRegistry().GetRevision();
     Entry.bFailed = !Place(Engine);
     if (Entry.bFailed)
     {
-        Entry.FailedRevision = Engine.GetAssetRegistry().GetRevision();
         Clear();
         return;
     }
@@ -311,7 +314,19 @@ bool PRenderedThumbnails::Place(PEngine& Engine)
     }
     if (Info->Type == PModelData::TypeName)
     {
-        Root = PModelSpawner::Spawn(*Scene, Engine.GetAssetRegistry(), Engine.GetAssetImportManager(), Current);
+        const PAssetRegistry& Registry = Engine.GetAssetRegistry();
+        PAssetImportManager& ImportManager = Engine.GetAssetImportManager();
+        const PResult<PEntityHandle> Spawned = PModelSpawner::Spawn(*Scene, Registry, ImportManager, Current);
+        if (!Spawned.IsOk())
+        {
+            // The cache can be missing while the sources are imported.
+            if (!Engine.GetAssetWatcher().IsImporting())
+            {
+                PE_LOG(LogEditor, Error, "{}", Spawned.GetError());
+            }
+            return false;
+        }
+        Root = Spawned.GetValue();
     }
     else if (Info->Type == PMaterialData::TypeName)
     {
@@ -433,6 +448,7 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
 {
     PAssetManager& AssetManager = Engine.GetAssetManager();
     UsedAssets.Clear();
+    bMissingAssets = false;
     PArray<PGuid> Materials;
     Scene->ForEachComponent<PMeshComponent>(
         [this, &AssetManager, &Materials](PEntityHandle, const PMeshComponent& Component)
@@ -441,6 +457,7 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
             const PMeshAssetHandle Mesh = AssetManager.LoadMesh(Component.Mesh);
             if (!Mesh.IsValid())
             {
+                bMissingAssets = true;
                 return;
             }
             UsedAssets.Add(Component.Mesh);
@@ -462,6 +479,7 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
         const PMaterialAssetHandle Material = Guid.IsValid() ? AssetManager.LoadMaterial(Guid) : PMaterialAssetHandle();
         if (!Material.IsValid())
         {
+            bMissingAssets |= Guid.IsValid();
             continue;
         }
         for (const PMaterialValue& Value : AssetManager.GetMaterial(Material).Values)
@@ -472,9 +490,17 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
                 continue;
             }
             UsedAssets.Add(Texture);
-            if (!AssetManager.FindTexture(Texture).IsValid() && AssetManager.LoadTexture(Texture).IsValid())
+            if (AssetManager.FindTexture(Texture).IsValid())
+            {
+                continue;
+            }
+            if (AssetManager.LoadTexture(Texture).IsValid())
             {
                 LoadedAssets.Add(Texture);
+            }
+            else
+            {
+                bMissingAssets = true;
             }
         }
     }
@@ -569,6 +595,7 @@ void PRenderedThumbnails::Finish(PEngine& Engine)
         }
     }
     Entry.Texture = std::exchange(Target, {});
+    Entry.bMissingAssets = bMissingAssets;
     bDrawn = false;
     ++TextureCount;
     NewPicture = Entry.Texture;

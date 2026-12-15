@@ -6,6 +6,7 @@
 #include "Asset/AssetRegistry.h"
 #include "Core/Async/JobQueue.h"
 #include "Core/Platform/FileSystem.h"
+#include "Core/Platform/PlatformTime.h"
 
 #include <utility>
 
@@ -14,12 +15,14 @@ PAssetWatcher::PAssetWatcher(
     PAssetImportManager& InImportManager,
     PAssetRegistry& InRegistry,
     PAssetManager& InAssetManager,
-    const PArray<PPath>& InDirectories)
+    const PArray<PPath>& InDirectories,
+    bool bImported)
     : JobQueue(InJobQueue),
       ImportManager(InImportManager),
       Registry(InRegistry),
       AssetManager(InAssetManager),
-      Directories(InDirectories)
+      Directories(InDirectories),
+      bCheckedOnce(bImported)
 {
     for (const PPath& Directory : Directories)
     {
@@ -29,20 +32,27 @@ PAssetWatcher::PAssetWatcher(
             PE_LOG(LogAsset, Info, "Not watching {} until it exists", Directory);
         }
     }
+    AssetManager.SetImporting(!bCheckedOnce);
 }
 
 PAssetWatcher::~PAssetWatcher()
 {
+    bStopping = true;
     std::unique_lock Lock(Mutex);
-    while (bImporting && !bPrepared)
+    Changed.notify_all();
+    while (bImporting && !bJobDone)
     {
-        PreparedChanged.wait(Lock);
+        Changed.wait(Lock);
     }
 }
 
 void PAssetWatcher::Tick(double Seconds)
 {
-    FinishImport();
+    CommitPrepared();
+    if (!std::exchange(bTicked, true))
+    {
+        return;
+    }
     bool bFound = HasChanges();
     if (Seconds - LastOpenSeconds >= RetryOpenSeconds)
     {
@@ -63,37 +73,131 @@ void PAssetWatcher::Tick(double Seconds)
 
 bool PAssetWatcher::IsImporting() const
 {
-    return bImporting;
+    return bImporting || !bCheckedOnce;
+}
+
+bool PAssetWatcher::HasCheckedOnce() const
+{
+    return bCheckedOnce;
+}
+
+PImportProgress PAssetWatcher::GetProgress() const
+{
+    const std::scoped_lock Lock(Mutex);
+    return Progress;
+}
+
+PString PAssetWatcher::GetStatusText() const
+{
+    if (!IsImporting())
+    {
+        return {};
+    }
+    const PImportProgress Current = GetProgress();
+    if (Current.Source.IsEmpty())
+    {
+        return "Importing...";
+    }
+    return PString::Format("Importing {}/{}: {}", Current.DoneCount + 1, Current.Count, Current.Source);
 }
 
 void PAssetWatcher::StartImport()
 {
     bImporting = true;
+    AssetManager.SetImporting(true);
+    StartSeconds = PPlatformTime::GetSeconds();
+    {
+        const std::scoped_lock Lock(Mutex);
+        Progress = {};
+    }
     JobQueue.Add(
         [this]()
         {
+            int32 Count = 0;
             for (const PPath& Directory : Directories)
             {
-                Prepared.Add(ImportManager.PrepareDirectory(Directory));
+                Count += Prepared.Emplace(ImportManager.CheckDirectory(Directory))->ImportCount;
+            }
+            {
+                const std::scoped_lock Lock(Mutex);
+                Progress.Count = Count;
+            }
+
+            // Commits the sources that are gone before the others.
+            if (Count > 0)
+            {
+                WaitForCommit();
+            }
+            for (const PUniquePtr<PPreparedImports>& Imports : Prepared)
+            {
+                while (!bStopping)
+                {
+                    const PPath* Next = ImportManager.FindNextImport(*Imports);
+                    {
+                        const std::scoped_lock Lock(Mutex);
+                        Progress.Source = Next ? Next->GetFileName() : PString();
+                    }
+
+                    // Without imports left, it goes past the sources that are up to date.
+                    if (!ImportManager.PrepareNext(*Imports, bStopping))
+                    {
+                        break;
+                    }
+                    {
+                        const std::scoped_lock Lock(Mutex);
+                        ++Progress.DoneCount;
+                    }
+                    WaitForCommit();
+                }
+            }
+            if (!bStopping)
+            {
+                WaitForCommit();
             }
 
             // The watcher can be destroyed as soon as the lock is released.
             const std::scoped_lock Lock(Mutex);
-            bPrepared = true;
-            PreparedChanged.notify_one();
+            bJobDone = true;
+            Changed.notify_all();
         });
 }
 
-void PAssetWatcher::FinishImport()
+bool PAssetWatcher::WaitForCommit()
 {
+    std::unique_lock Lock(Mutex);
+    bPrepared = true;
+    while (bPrepared && !bStopping)
+    {
+        Changed.wait(Lock);
+    }
+    return !bStopping;
+}
+
+void PAssetWatcher::CommitPrepared()
+{
+    bool bDone = false;
     {
         const std::scoped_lock Lock(Mutex);
-        if (!std::exchange(bPrepared, false))
+        bDone = !bPrepared && std::exchange(bJobDone, false);
+        if (!bPrepared && !bDone)
         {
             return;
         }
     }
-    bImporting = false;
+    if (bDone)
+    {
+        bImporting = false;
+        const int32 Count = GetProgress().Count;
+        Prepared.Clear();
+        if (Count > 0)
+        {
+            const double Seconds = PPlatformTime::GetSeconds() - StartSeconds;
+            PE_LOG(LogAsset, Info, "Checked the sources and imported {} in {:.1f} s", Count, Seconds);
+        }
+        bCheckedOnce = true;
+        AssetManager.SetImporting(false);
+        return;
+    }
 
     // A source can move from one directory to another.
     PArray<PPath> RemovedMetaFiles;
@@ -112,9 +216,12 @@ void PAssetWatcher::FinishImport()
             }
         }
     }
-    Prepared.Clear();
     Registry.UpdateSources(RemovedMetaFiles, ChangedMetaFiles);
     AssetManager.Reload(Assets);
+
+    const std::scoped_lock Lock(Mutex);
+    bPrepared = false;
+    Changed.notify_all();
 }
 
 bool PAssetWatcher::HasChanges() const

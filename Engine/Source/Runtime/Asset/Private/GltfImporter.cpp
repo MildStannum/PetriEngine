@@ -2186,7 +2186,8 @@ bool PGltfImporter::AffectsOtherSources() const
     return true;
 }
 
-PResult<PImportResult> PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings) const
+PResult<PImportResult>
+PGltfImporter::Import(const PPath& SourceFile, const PJsonValue& Settings, const std::atomic<bool>&) const
 {
     const PResult<PMap<PString, PAssetReference>> Materials = ReadMaterials(Settings[MaterialsKey]);
     if (!Materials.IsOk())

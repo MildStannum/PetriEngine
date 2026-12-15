@@ -316,8 +316,12 @@ struct PNewFile
 
 struct PPreparedSource
 {
+    const PAssetImporter* Importer = nullptr;
     PPath File;
     PString VirtualPath;
+
+    // Found by the check.
+    bool bNeedsImport = false;
 
     // Has no files if the source was not imported before.
     PImportRecord OldRecord;
@@ -346,7 +350,44 @@ struct PPreparedSource
     PArray<PGeneratedMaterial> Materials;
 };
 
-PPreparedImports::PPreparedImports() = default;
+// The cache files of a GUID. More than one source can have the same GUID, if a source was copied with its .pmeta.
+struct PGuidFiles
+{
+    // Whether a source with the GUID was imported, so that there can be old files.
+    bool bImported = false;
+
+    // The names of the files that the records of the sources refer to.
+    PArray<PString> InUse;
+};
+
+struct PCacheUsage
+{
+    void AddRecord(const PImportRecord& Record)
+    {
+        for (const PCachedAsset& Asset : Record.Assets)
+        {
+            Files.FindOrAdd(Asset.Guid).InUse.Add(GetCacheFileName(Asset.Guid, Record.Key, Asset.Extension));
+            AddExtension(Asset.Extension);
+        }
+    }
+
+    void AddExtension(const PString& Extension)
+    {
+        if (!Extensions.Contains(Extension))
+        {
+            Extensions.Add(Extension);
+        }
+    }
+
+    PMap<PGuid, PGuidFiles> Files;
+
+    // Of the files that can be old.
+    PArray<PString> Extensions;
+};
+
+PPreparedImports::PPreparedImports() : Usage(PUniquePtr<PCacheUsage>::Make())
+{
+}
 
 PPreparedImports::~PPreparedImports()
 {
@@ -522,23 +563,6 @@ private:
 };
 }
 
-void PAssetImportManager::PCacheUsage::AddRecord(const PImportRecord& Record)
-{
-    for (const PCachedAsset& Asset : Record.Assets)
-    {
-        Files.FindOrAdd(Asset.Guid).InUse.Add(GetCacheFileName(Asset.Guid, Record.Key, Asset.Extension));
-        AddExtension(Asset.Extension);
-    }
-}
-
-void PAssetImportManager::PCacheUsage::AddExtension(const PString& Extension)
-{
-    if (!Extensions.Contains(Extension))
-    {
-        Extensions.Add(Extension);
-    }
-}
-
 PAssetImportManager::PAssetImportManager(const PPath& InCacheDirectory) : CacheDirectory(InCacheDirectory)
 {
 }
@@ -554,30 +578,71 @@ bool PAssetImportManager::CanImport(const PPath& File) const
     return FindImporter(File) != nullptr;
 }
 
-PUniquePtr<PPreparedImports> PAssetImportManager::PrepareDirectory(const PPath& Directory) const
+PUniquePtr<PPreparedImports> PAssetImportManager::CheckDirectory(const PPath& Directory) const
 {
     PUniquePtr<PPreparedImports> Prepared = PUniquePtr<PPreparedImports>::Make();
     Prepared->Directory = Directory;
     for (const PSourceFile& Source : FindSources(Directory))
     {
-        Prepared->Sources.Add(PrepareSource(*Source.Importer, Source.Path));
+        const PPreparedSource& Checked = Prepared->Sources.Emplace(CheckSource(*Source.Importer, Source.Path));
+        Prepared->ImportCount += Checked.bNeedsImport ? 1 : 0;
     }
     return Prepared;
+}
+
+bool PAssetImportManager::PrepareNext(PPreparedImports& Prepared, const std::atomic<bool>& bStop) const
+{
+    while (Prepared.NextSource < Prepared.Sources.Num() && !bStop)
+    {
+        PPreparedSource& Source = Prepared.Sources[Prepared.NextSource];
+        if (!Source.bNeedsImport)
+        {
+            ++Prepared.NextSource;
+            continue;
+        }
+        ImportCheckedSource(Source, bStop);
+        if (bStop)
+        {
+            return false;
+        }
+        ++Prepared.NextSource;
+        ++Prepared.PreparedCount;
+        return true;
+    }
+    return false;
+}
+
+const PPath* PAssetImportManager::FindNextImport(const PPreparedImports& Prepared) const
+{
+    for (int32 Index = Prepared.NextSource; Index < Prepared.Sources.Num(); ++Index)
+    {
+        if (Prepared.Sources[Index].bNeedsImport)
+        {
+            return &Prepared.Sources[Index].File;
+        }
+    }
+    return nullptr;
 }
 
 PImportChanges PAssetImportManager::Commit(PPreparedImports& Prepared)
 {
     PImportChanges Changes;
-    CommitSourceList(Prepared, Changes);
 
-    PCacheUsage Usage;
-    for (PPreparedSource& Source : Prepared.Sources)
+    // First, so that a source that was moved or copied does not meet the old one, and so that the sources that are
+    // imported later are registered already. Their cache can be missing until then.
+    if (!std::exchange(Prepared.bSourceListCommitted, true))
     {
-        CommitSource(Prepared.Directory, Source, Usage, Changes);
+        CommitSourceList(Prepared, Changes);
     }
-    if (Changes.ImportedSources > 0)
+    for (; Prepared.CommittedSources < Prepared.NextSource; ++Prepared.CommittedSources)
     {
-        RemoveOldFiles(Usage);
+        CommitSource(Prepared.Directory, Prepared.Sources[Prepared.CommittedSources], *Prepared.Usage, Changes);
+    }
+    Prepared.CommittedImports += Changes.ImportedSources;
+    if (Prepared.CommittedSources == Prepared.Sources.Num() && Prepared.CommittedImports > 0)
+    {
+        RemoveOldFiles(*Prepared.Usage);
+        Prepared.CommittedImports = 0;
     }
     return Changes;
 }
@@ -663,9 +728,10 @@ PArray<PAssetImportManager::PSourceFile> PAssetImportManager::FindSources(const 
     return Sources;
 }
 
-PPreparedSource PAssetImportManager::PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const
+PPreparedSource PAssetImportManager::CheckSource(const PAssetImporter& Importer, const PPath& SourceFile) const
 {
     PPreparedSource Source;
+    Source.Importer = &Importer;
     Source.File = SourceFile;
     const PResult<PString> VirtualPath = PPaths::ToVirtualPath(SourceFile);
     if (!VirtualPath.IsOk())
@@ -701,22 +767,42 @@ PPreparedSource PAssetImportManager::PrepareSource(const PAssetImporter& Importe
     {
         Source.bMetaChanged = true;
     }
+    Source.bNeedsImport = true;
+    return Source;
+}
 
+void PAssetImportManager::ImportCheckedSource(PPreparedSource& Source, const std::atomic<bool>& bStop) const
+{
     const double StartSeconds = PPlatformTime::GetSeconds();
-    const PResult<PString> Imported = ImportSource(Importer, Source);
+    const PResult<PString> Imported = ImportSource(Source, bStop);
+    if (bStop)
+    {
+        PE_LOG(LogAsset, Info, "Stopped the import of {}", Source.VirtualPath);
+        return;
+    }
     if (!Imported.IsOk())
     {
         PE_LOG(LogAsset, Error, "Failed to import {}: {}", Source.VirtualPath, Imported.GetError());
-        return Source;
+        return;
     }
     if (HaveChanged(Source.Record.Files))
     {
         PE_LOG(LogAsset, Info, "{} changed while it was imported. Dropped the result", Source.VirtualPath);
-        return Source;
+        return;
     }
     Source.bImported = true;
     const double Milliseconds = (PPlatformTime::GetSeconds() - StartSeconds) * 1000.0;
     PE_LOG(LogAsset, Info, "Imported {}: {}, {:.1f} ms", Source.VirtualPath, Imported.GetValue(), Milliseconds);
+}
+
+PPreparedSource PAssetImportManager::PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const
+{
+    static const std::atomic<bool> bNeverStop = false;
+    PPreparedSource Source = CheckSource(Importer, SourceFile);
+    if (Source.bNeedsImport)
+    {
+        ImportCheckedSource(Source, bNeverStop);
+    }
     return Source;
 }
 
@@ -790,8 +876,9 @@ bool PAssetImportManager::IsUpToDate(const PAssetImporter& Importer, PPreparedSo
     return true;
 }
 
-PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importer, PPreparedSource& Source) const
+PResult<PString> PAssetImportManager::ImportSource(PPreparedSource& Source, const std::atomic<bool>& bStop) const
 {
+    const PAssetImporter& Importer = *Source.Importer;
     const PResult<PFileInfo> Info = PFileSystem::GetFileInfo(Source.File);
     if (!Info.IsOk())
     {
@@ -805,7 +892,7 @@ PResult<PString> PAssetImportManager::ImportSource(const PAssetImporter& Importe
     {
         Source.bMetaChanged = true;
     }
-    PResult<PImportResult> Result = Importer.Import(Source.File, Meta.Settings);
+    PResult<PImportResult> Result = Importer.Import(Source.File, Meta.Settings, bStop);
     if (!Result.IsOk())
     {
         return PError{Result.GetError()};

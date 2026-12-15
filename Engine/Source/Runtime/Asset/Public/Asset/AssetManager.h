@@ -100,6 +100,10 @@ public:
     // Do not call it while a frame is recorded.
     void Reload(const PArray<PGuid>& Assets);
 
+    // While the sources are imported, the cache file of a registered asset can be missing, so a failed load is not an
+    // error. Ending it loads again the assets that failed.
+    void SetImporting(bool bInImporting);
+
     // Invalid if the asset is not loaded.
     PTextureAssetHandle FindTexture(const PGuid& Guid) const;
 
@@ -167,6 +171,9 @@ private:
     // Logs an error and returns nullptr if the asset is not registered or has another type.
     const PAssetInfo* FindInfo(const PGuid& Guid, PName Type) const;
 
+    // An error, unless the sources are imported.
+    void LogFailedLoad(const PString& Text) const;
+
     PResult<PTextureData> ReadTexture(const PAssetInfo& Info) const;
     PResult<PMeshData> ReadMesh(const PAssetInfo& Info) const;
 
@@ -213,6 +220,7 @@ private:
     // Without the changes of the registry.
     uint64 OwnRevision = 0;
     uint64 OwnTextureRevision = 0;
+    bool bImporting = false;
     PHandlePool<PTextureAsset> Textures;
     PMap<PGuid, PTextureAssetHandle> GuidToTexture;
     PArray<PPendingTexture> PendingTextures;

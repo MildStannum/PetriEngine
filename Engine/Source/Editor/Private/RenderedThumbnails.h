@@ -85,9 +85,11 @@ private:
         uint64 NewSourceFrame = 0;
         uint64 LastUsedFrame = 0;
 
-        // PAssetRegistry::GetRevision() when the asset could not be loaded.
-        uint64 FailedRevision = 0;
+        // Whether the asset could not be loaded, or some of what the picture shows. Tried again after
+        // PAssetRegistry::GetRevision() changed from the one when the picture was started.
         bool bFailed = false;
+        bool bMissingAssets = false;
+        uint64 StartRevision = 0;
     };
 
     struct PMeshNode
@@ -154,6 +156,9 @@ private:
     // Meshes and textures that only the pictures needed, and the ones that Current needs.
     PArray<PGuid> LoadedAssets;
     PArray<PGuid> UsedAssets;
+
+    // Set by LoadAssets().
+    bool bMissingAssets = false;
 
     // What Current is drawn to. Invalid while it waits for shaders.
     PTextureHandle Target;

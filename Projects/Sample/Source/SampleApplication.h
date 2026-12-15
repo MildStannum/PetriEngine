@@ -38,6 +38,9 @@ private:
 
     // Only those that are gone, because the others can have a new name.
     void FindEntities(const PScene& Scene);
+
+    // Looks again for the textures that were not imported at the start.
+    void FindImportedTextures(PEngine& Engine);
     void SaveScene(PEngine& Engine);
     void MoveBoxes(PScene& Scene, float DeltaSeconds);
     void ShowUi(PEngine& Engine);
@@ -46,6 +49,12 @@ private:
 
     PBenchmark Benchmark;
     PGuid CheckerTexture;
+    bool bImportedChecker = false;
+    bool bFoundBump = false;
+    uint64 FoundRevision = 0;
+
+    // Spawns the models of the project once the first check of the sources has ended.
+    bool bSpawnsModels = false;
     PMeshAssetHandle TriangleMesh;
     PMaterialAssetHandle MovingStripes;
     float StripesOffset = 0.0f;

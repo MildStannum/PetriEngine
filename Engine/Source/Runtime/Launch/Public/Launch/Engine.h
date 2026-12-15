@@ -52,6 +52,10 @@ struct PEngineDesc
     // For a program that calls StartBenchmark(). The window opens off the screen and does not take the focus, and
     // RenderDoc is not loaded.
     bool bBenchmark = false;
+
+    // Imports in the constructor the sources whose cache is missing or old, so that every asset can be loaded at once.
+    // Otherwise PAssetWatcher imports them after the first frame. For runs whose frames are compared.
+    bool bImportBeforeStart = false;
 };
 
 // Owns the window and the device, and runs the frame loop. Create only one in a process.

@@ -168,7 +168,8 @@ HRESULT CompressChunk(const DirectX::ScratchImage& Source, const PCompressChunk&
     return Result;
 }
 
-HRESULT CompressImage(DirectX::ScratchImage& Image, DXGI_FORMAT Format, PJobQueue& JobQueue)
+HRESULT
+CompressImage(DirectX::ScratchImage& Image, DXGI_FORMAT Format, PJobQueue& JobQueue, const std::atomic<bool>& bStop)
 {
     const DirectX::TexMetadata& Metadata = Image.GetMetadata();
     DirectX::ScratchImage Compressed;
@@ -191,8 +192,13 @@ HRESULT CompressImage(DirectX::ScratchImage& Image, DXGI_FORMAT Format, PJobQueu
     std::atomic<HRESULT> ChunkError = S_OK;
     JobQueue.ParallelFor(
         Chunks.Num(),
-        [&Image, &Chunks, &Compressed, &ChunkError](int32 Index)
+        [&Image, &Chunks, &Compressed, &ChunkError, &bStop](int32 Index)
         {
+            if (bStop)
+            {
+                ChunkError = E_ABORT;
+                return;
+            }
             const HRESULT ChunkResult = CompressChunk(Image, Chunks[Index], Compressed);
             if (FAILED(ChunkResult))
             {
@@ -216,7 +222,8 @@ PResult<PTextureData> PTextureCompiler::Compile(
     bool bCompress,
     bool bFlipGreen,
     const PString& LogName,
-    PJobQueue& JobQueue)
+    PJobQueue& JobQueue,
+    const std::atomic<bool>& bStop)
 {
     DirectX::ScratchImage Image;
     HRESULT Result = DecodeImage(FileBytes, FileSize, FileType, Image);
@@ -258,7 +265,7 @@ PResult<PTextureData> PTextureCompiler::Compile(
     }
     else if (bCompress)
     {
-        Result = CompressImage(Image, PTextureConvert::ToFormat(GetFormat(Content, true)), JobQueue);
+        Result = CompressImage(Image, PTextureConvert::ToFormat(GetFormat(Content, true)), JobQueue, bStop);
         if (FAILED(Result))
         {
             return MakeError("compress the image", Result);

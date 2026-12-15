@@ -86,7 +86,7 @@ PTextureAssetHandle PAssetManager::LoadTexture(const PGuid& Guid)
     PResult<PTextureData> Data = ReadTexture(*Info);
     if (!Data.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        LogFailedLoad(PString::Format("Failed to load {}: {}", Info->VirtualPath, Data.GetError()));
         FailedTextures.Add(Guid, true);
         return {};
     }
@@ -141,7 +141,7 @@ PMeshAssetHandle PAssetManager::LoadMesh(const PGuid& Guid)
     PResult<PMeshData> Data = ReadMesh(*Info);
     if (!Data.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        LogFailedLoad(PString::Format("Failed to load {}: {}", Info->VirtualPath, Data.GetError()));
         FailedMeshes.Add(Guid, true);
         return {};
     }
@@ -223,7 +223,7 @@ PMaterialAssetHandle PAssetManager::LoadMaterial(const PGuid& Guid)
     PResult<PMaterialData> Data = ReadMaterial(*Info);
     if (!Data.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        LogFailedLoad(PString::Format("Failed to load {}: {}", Info->VirtualPath, Data.GetError()));
         FailedMaterials.Add(Guid, true);
         return {};
     }
@@ -266,7 +266,7 @@ PAnimationAssetHandle PAssetManager::LoadAnimation(const PGuid& Guid)
     PResult<PAnimationData> Data = ReadAnimation(*Info);
     if (!Data.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        LogFailedLoad(PString::Format("Failed to load {}: {}", Info->VirtualPath, Data.GetError()));
         FailedAnimations.Add(Guid, true);
         return {};
     }
@@ -299,7 +299,7 @@ PSkeletonAssetHandle PAssetManager::LoadSkeleton(const PGuid& Guid)
     PResult<PSkeletonData> Data = ReadSkeleton(*Info);
     if (!Data.IsOk())
     {
-        PE_LOG(LogAsset, Error, "Failed to load {}: {}", Info->VirtualPath, Data.GetError());
+        LogFailedLoad(PString::Format("Failed to load {}: {}", Info->VirtualPath, Data.GetError()));
         FailedSkeletons.Add(Guid, true);
         return {};
     }
@@ -459,12 +459,32 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
                                                            : ReloadSkeleton(Skeleton, *Info);
         if (!Result.IsOk())
         {
-            PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Result.GetError());
+            LogFailedLoad(PString::Format("Failed to load {} again: {}", Info->VirtualPath, Result.GetError()));
             continue;
         }
         PE_LOG(LogAsset, Info, "Loaded {} again", Info->VirtualPath);
     }
     ResolveMissing();
+}
+
+void PAssetManager::SetImporting(bool bInImporting)
+{
+    if (!std::exchange(bImporting, bInImporting) || bImporting)
+    {
+        return;
+    }
+    const bool bAllLoaded = FailedTextures.IsEmpty() && FailedMeshes.IsEmpty() && FailedMaterials.IsEmpty();
+    if (bAllLoaded && FailedAnimations.IsEmpty() && FailedSkeletons.IsEmpty())
+    {
+        return;
+    }
+    ++OwnRevision;
+    ++OwnTextureRevision;
+    FailedTextures.Clear();
+    FailedMeshes.Clear();
+    FailedMaterials.Clear();
+    FailedAnimations.Clear();
+    FailedSkeletons.Clear();
 }
 
 PTextureAssetHandle PAssetManager::FindTexture(const PGuid& Guid) const
@@ -596,12 +616,24 @@ bool PAssetManager::HasFailed(const PFailedAssets& Failed, const PGuid& Guid) co
     return bWasRegistered && (*bWasRegistered || !Registry.Find(Guid));
 }
 
+void PAssetManager::LogFailedLoad(const PString& Text) const
+{
+    if (bImporting)
+    {
+        PE_LOG(LogAsset, Verbose, "{}", Text);
+    }
+    else
+    {
+        PE_LOG(LogAsset, Error, "{}", Text);
+    }
+}
+
 const PAssetInfo* PAssetManager::FindInfo(const PGuid& Guid, PName Type) const
 {
     const PAssetInfo* Info = Registry.Find(Guid);
     if (!Info)
     {
-        PE_LOG(LogAsset, Error, "Failed to load a {}: No asset has the GUID {}", Type, Guid.ToString());
+        LogFailedLoad(PString::Format("Failed to load a {}: No asset has the GUID {}", Type, Guid.ToString()));
         return nullptr;
     }
     if (Info->Type != Type)

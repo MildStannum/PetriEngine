@@ -10,6 +10,8 @@
 #include "Core/Platform/FileSystem.h"
 #include "Core/Result.h"
 
+#include <atomic>
+
 struct PImportedAsset
 {
     // No two assets of a source have the same type and name.
@@ -127,5 +129,7 @@ public:
         return false;
     }
 
-    virtual PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const = 0;
+    // Another thread can set bStop to end the import soon. The result does not matter then.
+    virtual PResult<PImportResult>
+    Import(const PPath& SourceFile, const PJsonValue& Settings, const std::atomic<bool>& bStop) const = 0;
 };

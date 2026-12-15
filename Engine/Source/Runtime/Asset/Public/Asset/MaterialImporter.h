@@ -13,5 +13,6 @@ public:
     int32 GetVersion() const override;
     PArray<PString> GetExtensions() const override;
     PName GetSingleAssetType() const override;
-    PResult<PImportResult> Import(const PPath& SourceFile, const PJsonValue& Settings) const override;
+    PResult<PImportResult>
+    Import(const PPath& SourceFile, const PJsonValue& Settings, const std::atomic<bool>& bStop) const override;
 };

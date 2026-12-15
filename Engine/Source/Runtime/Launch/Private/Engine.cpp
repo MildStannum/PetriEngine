@@ -157,8 +157,11 @@ PEngine::PEngine(const PEngineDesc& Desc)
     AssetImportManager->RegisterImporter(PUniquePtr<PGltfImporter>::Make());
     AssetImportManager->RegisterImporter(PUniquePtr<PMaterialImporter>::Make());
     AssetImportManager->RegisterImporter(PUniquePtr<PTextureImporter>::Make(*JobQueue));
-    AssetImportManager->ImportDirectory(PPaths::GetEngineContentDir());
-    AssetImportManager->ImportDirectory(PPaths::GetProjectContentDir());
+    if (Desc.bImportBeforeStart)
+    {
+        AssetImportManager->ImportDirectory(PPaths::GetEngineContentDir());
+        AssetImportManager->ImportDirectory(PPaths::GetProjectContentDir());
+    }
     AssetRegistry = PUniquePtr<PAssetRegistry>::Make();
     AssetRegistry->ScanDirectory(PPaths::GetEngineContentDir());
     AssetRegistry->ScanDirectory(PPaths::GetProjectContentDir());
@@ -166,7 +169,7 @@ PEngine::PEngine(const PEngineDesc& Desc)
     PEngineAssets::Create(*AssetManager);
     const PArray<PPath> ContentDirectories = {PPaths::GetEngineContentDir(), PPaths::GetProjectContentDir()};
     AssetWatcher = PUniquePtr<PAssetWatcher>::Make(
-        *JobQueue, *AssetImportManager, *AssetRegistry, *AssetManager, ContentDirectories);
+        *JobQueue, *AssetImportManager, *AssetRegistry, *AssetManager, ContentDirectories, Desc.bImportBeforeStart);
     Renderer = PUniquePtr<PRenderer>::Make(*Device, *ShaderLibrary, *PipelineCache, *AssetManager);
     ShaderParameters->SetDefaultTextures(Renderer->GetDefaultTextures(), PShaderParameters::DefaultTextureCount);
 

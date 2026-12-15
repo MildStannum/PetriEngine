@@ -9,9 +9,11 @@
 // -game: without the editor.
 // -benchmark <scene>: measures a scene of PBenchmark and exits, with or without the editor.
 // -output <file>: where the benchmark goes.
+// -importfirst: imports the sources before the window opens, as the benchmark does.
 int wmain(int ArgumentCount, wchar_t** Arguments) // NOLINT(readability-identifier-naming)
 {
     bool bGame = false;
+    bool bImportFirst = false;
     PString BenchmarkName;
     PPath OutputFile;
     for (int Index = 1; Index < ArgumentCount; ++Index)
@@ -21,6 +23,10 @@ int wmain(int ArgumentCount, wchar_t** Arguments) // NOLINT(readability-identifi
         if (Argument == "-game")
         {
             bGame = true;
+        }
+        else if (Argument == "-importfirst")
+        {
+            bImportFirst = true;
         }
         else if (Argument == "-benchmark")
         {
@@ -38,6 +44,7 @@ int wmain(int ArgumentCount, wchar_t** Arguments) // NOLINT(readability-identifi
     Desc.ProjectDir = PE_PROJECT_DIR;
     Desc.WindowTitle = "Petri 샘플";
     Desc.bBenchmark = !BenchmarkName.IsEmpty();
+    Desc.bImportBeforeStart = Desc.bBenchmark || bImportFirst;
     PEngine Engine(Desc);
 
     PSampleApplication Application(PBenchmark(BenchmarkName, OutputFile));

@@ -24,7 +24,8 @@ PName PMaterialImporter::GetSingleAssetType() const
     return PMaterialData::TypeName;
 }
 
-PResult<PImportResult> PMaterialImporter::Import(const PPath& SourceFile, const PJsonValue&) const
+PResult<PImportResult>
+PMaterialImporter::Import(const PPath& SourceFile, const PJsonValue&, const std::atomic<bool>&) const
 {
     const PResult<PJsonValue> Json = PJson::Load(SourceFile);
     if (!Json.IsOk())

@@ -11,16 +11,18 @@
 #include "Core/Misc/Path.h"
 #include "Core/Result.h"
 
+#include <atomic>
 #include <mutex>
 
 struct PAssetInfo;
 struct PAssetMeta;
 struct PAssetReference;
+struct PCacheUsage;
 struct PGeneratedMaterial;
 struct PImportRecord;
 struct PPreparedSource;
 
-// What PAssetImportManager::PrepareDirectory() made. Opaque outside the manager.
+// What PAssetImportManager::CheckDirectory() found and PrepareNext() made. Opaque outside the manager.
 struct PPreparedImports
 {
     PPreparedImports();
@@ -33,8 +35,19 @@ struct PPreparedImports
 
     PPath Directory;
 
-    // Every source in the directory, also the ones that were up to date.
+    // Every source in the directory, also the ones that are up to date.
     PArray<PPreparedSource> Sources;
+
+    // The sources that need an import, and the ones of them that PrepareNext() imported or failed to import.
+    int32 ImportCount = 0;
+    int32 PreparedCount = 0;
+
+    // The sources before NextSource were prepared, and the ones before CommittedSources were committed.
+    int32 NextSource = 0;
+    int32 CommittedSources = 0;
+    bool bSourceListCommitted = false;
+    int32 CommittedImports = 0;
+    PUniquePtr<PCacheUsage> Usage;
 };
 
 // What changed when prepared imports were committed.
@@ -63,18 +76,27 @@ public:
     // Whether an importer reads files with this extension. The file does not have to exist.
     bool CanImport(const PPath& File) const;
 
-    // Checks every source file in the directory and below it, and imports the ones whose cache is missing or old.
-    // Only writes new cache files, so it can run on any thread while the frame thread calls ReadCache(). Only one call
-    // at a time, and not during Commit(). Does nothing if the directory does not exist.
-    PUniquePtr<PPreparedImports> PrepareDirectory(const PPath& Directory) const;
+    // Finds every source file in the directory and below it, and checks which ones have a missing or old cache. The
+    // sources that affect others come first. Finds none if the directory does not exist.
+    // CheckDirectory() and PrepareNext() only write new cache files, so they can run on any thread while the frame
+    // thread calls ReadCache(). Only one call at a time, and not during Commit().
+    PUniquePtr<PPreparedImports> CheckDirectory(const PPath& Directory) const;
 
-    // On the frame thread. Writes the .pmeta files, the records and the files extracted from the sources, and removes
-    // the cache files that are no longer used. Needs another PrepareDirectory() to import the extracted files.
+    // Imports the next source that needs it. Returns false if none is left, or if bStop was set: then an import that
+    // runs stops soon.
+    bool PrepareNext(PPreparedImports& Prepared, const std::atomic<bool>& bStop) const;
+
+    // The source that PrepareNext() imports next. nullptr if none is left.
+    const PPath* FindNextImport(const PPreparedImports& Prepared) const;
+
+    // On the frame thread. Writes the .pmeta files, the records and the files extracted from the sources that were
+    // prepared since the last call. Once PrepareNext() returned false without bStop, removes the cache files that are
+    // no longer used. Needs another check to import the extracted files.
     PImportChanges Commit(PPreparedImports& Prepared);
 
-    // PrepareDirectory() and Commit(), but commits each source before it prepares the next one, so that a long import
-    // can be interrupted. Also imports the files that were extracted or generated, and once more the sources that got
-    // default materials. Call it before PAssetRegistry::ScanDirectory(). Returns the number of imports.
+    // Checks, prepares and commits each source before it prepares the next one. Also imports the files that were
+    // extracted or generated, and once more the sources that got default materials. Call it before
+    // PAssetRegistry::ScanDirectory(). Returns the number of imports.
     int32 ImportDirectory(const PPath& Directory);
 
     // The cache file of an asset. Fails if the source was not imported or the file is damaged. A damaged file is
@@ -83,27 +105,6 @@ public:
     PResult<PArray<uint8>> ReadCache(const PAssetInfo& Asset) const;
 
 private:
-    // The cache files of a GUID. More than one source can have the same GUID, if a source was copied with its .pmeta.
-    struct PGuidFiles
-    {
-        // Whether a source with the GUID was imported, so that there can be old files.
-        bool bImported = false;
-
-        // The names of the files that the records of the sources refer to.
-        PArray<PString> InUse;
-    };
-
-    struct PCacheUsage
-    {
-        void AddRecord(const PImportRecord& Record);
-        void AddExtension(const PString& Extension);
-
-        PMap<PGuid, PGuidFiles> Files;
-
-        // Of the files that can be old.
-        PArray<PString> Extensions;
-    };
-
     struct PSourceFile
     {
         const PAssetImporter* Importer = nullptr;
@@ -112,12 +113,19 @@ private:
 
     // The sources that affect others come first.
     PArray<PSourceFile> FindSources(const PPath& Directory) const;
+    // Finds whether the source needs an import.
+    PPreparedSource CheckSource(const PAssetImporter& Importer, const PPath& SourceFile) const;
+
+    // Imports a source that CheckSource() found to need it.
+    void ImportCheckedSource(PPreparedSource& Source, const std::atomic<bool>& bStop) const;
+
+    // CheckSource() and ImportCheckedSource().
     PPreparedSource PrepareSource(const PAssetImporter& Importer, const PPath& SourceFile) const;
 
     bool IsUpToDate(const PAssetImporter& Importer, PPreparedSource& Source) const;
 
     // Runs the importer and writes the new cache files. Returns what was made, for the log.
-    PResult<PString> ImportSource(const PAssetImporter& Importer, PPreparedSource& Source) const;
+    PResult<PString> ImportSource(PPreparedSource& Source, const std::atomic<bool>& bStop) const;
 
     // Directory is the one that was prepared.
     void

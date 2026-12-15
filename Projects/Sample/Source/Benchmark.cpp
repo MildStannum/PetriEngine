@@ -356,15 +356,15 @@ PResult<void> PBenchmark::CreateSkinnedModels(PEngine& Engine)
     PScene& Scene = Engine.GetScene();
     for (int32 Index = 0; Index < RowCount * ColumnCount; ++Index)
     {
-        const PEntityHandle Entity = PModelSpawner::Spawn(
+        const PResult<PEntityHandle> Entity = PModelSpawner::Spawn(
             Scene, Engine.GetAssetRegistry(), Engine.GetAssetImportManager(), ModelGuid);
-        if (!Entity.IsValid())
+        if (!Entity.IsOk())
         {
-            return PError{"The model cannot be placed"};
+            return PError{Entity.GetError()};
         }
-        PTransform Transform = Scene.GetTransform(Entity);
+        PTransform Transform = Scene.GetTransform(Entity.GetValue());
         Transform.Translation = GetGridLocation(Index, RowCount, ColumnCount, Spacing);
-        Scene.SetTransform(Entity, Transform);
+        Scene.SetTransform(Entity.GetValue(), Transform);
     }
     SpawnFloor(Scene, 50.0f);
     SpawnSun(Scene);
