@@ -147,7 +147,9 @@ PThumbnail PRenderedThumbnails::Get(PEngine& Engine, const PGuid& Guid)
     }
     const bool bChanged = Source != Entry.Source && Entry.NewSourceFrame + SettleFrameCount <= Frame;
     const bool bIncomplete = Entry.bFailed || Entry.bMissingAssets;
-    const bool bTryAgain = bIncomplete && Entry.StartRevision != Engine.GetAssetRegistry().GetRevision();
+    const bool bImportEnded = Entry.bStartedWhileImporting && !Engine.GetAssetWatcher().IsImporting();
+    const bool bNewRevision = Entry.StartRevision != Engine.GetAssetRegistry().GetRevision();
+    const bool bTryAgain = bIncomplete && (bNewRevision || bImportEnded);
     if ((!Entry.bStarted || bChanged || bTryAgain) && !Requested.IsValid())
     {
         Requested = Guid;
@@ -295,6 +297,7 @@ void PRenderedThumbnails::Start(PEngine& Engine)
     Entry.bStarted = true;
     Entry.Source = FindSource(Engine, Current);
     Entry.StartRevision = Engine.GetAssetRegistry().GetRevision();
+    Entry.bStartedWhileImporting = Engine.GetAssetWatcher().IsImporting();
     Entry.bFailed = !Place(Engine);
     if (Entry.bFailed)
     {

@@ -86,10 +86,12 @@ private:
         uint64 LastUsedFrame = 0;
 
         // Whether the asset could not be loaded, or some of what the picture shows. Tried again after
-        // PAssetRegistry::GetRevision() changed from the one when the picture was started.
+        // PAssetRegistry::GetRevision() changed from the one when the picture was started, or after the import that
+        // ran then ended.
         bool bFailed = false;
         bool bMissingAssets = false;
         uint64 StartRevision = 0;
+        bool bStartedWhileImporting = false;
     };
 
     struct PMeshNode

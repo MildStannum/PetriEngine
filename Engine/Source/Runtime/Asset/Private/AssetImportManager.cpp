@@ -595,6 +595,13 @@ bool PAssetImportManager::PrepareNext(PPreparedImports& Prepared, const std::ato
     while (Prepared.NextSource < Prepared.Sources.Num() && !bStop)
     {
         PPreparedSource& Source = Prepared.Sources[Prepared.NextSource];
+        if (Source.bNeedsImport)
+        {
+            // A commit can have written its .pmeta, and it can be gone. The next check commits that.
+            Source = CheckSource(*Source.Importer, Source.File);
+            Source.bNeedsImport = Source.bNeedsImport && PFileSystem::Exists(Source.File);
+            Prepared.ImportCount -= Source.bNeedsImport ? 0 : 1;
+        }
         if (!Source.bNeedsImport)
         {
             ++Prepared.NextSource;
@@ -645,6 +652,20 @@ PImportChanges PAssetImportManager::Commit(PPreparedImports& Prepared)
         Prepared.CommittedImports = 0;
     }
     return Changes;
+}
+
+void PAssetImportManager::RemoveOldFiles(PPreparedImports& Prepared) const
+{
+    if (Prepared.CommittedImports == 0)
+    {
+        return;
+    }
+    for (int32 Index = Prepared.CommittedSources; Index < Prepared.Sources.Num(); ++Index)
+    {
+        Prepared.Usage->AddRecord(Prepared.Sources[Index].OldRecord);
+    }
+    RemoveOldFiles(*Prepared.Usage);
+    Prepared.CommittedImports = 0;
 }
 
 int32 PAssetImportManager::ImportDirectory(const PPath& Directory)

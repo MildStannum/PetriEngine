@@ -41,6 +41,9 @@ private:
         uint64 LastUsedFrame = 0;
         bool bRead = false;
         bool bReading = false;
+
+        // A thumbnail that could not be read while the sources were imported is read again after the import.
+        bool bReadWhileImporting = false;
     };
 
     struct PReadResult

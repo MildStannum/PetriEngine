@@ -37,6 +37,11 @@ PAssetWatcher::PAssetWatcher(
 
 PAssetWatcher::~PAssetWatcher()
 {
+    Stop();
+}
+
+void PAssetWatcher::Stop()
+{
     bStopping = true;
     std::unique_lock Lock(Mutex);
     Changed.notify_all();
@@ -44,6 +49,11 @@ PAssetWatcher::~PAssetWatcher()
     {
         Changed.wait(Lock);
     }
+    for (const PUniquePtr<PPreparedImports>& Imports : Prepared)
+    {
+        ImportManager.RemoveOldFiles(*Imports);
+    }
+    Prepared.Clear();
 }
 
 void PAssetWatcher::Tick(double Seconds)
@@ -113,11 +123,11 @@ void PAssetWatcher::StartImport()
     JobQueue.Add(
         [this]()
         {
-            int32 Count = 0;
             for (const PPath& Directory : Directories)
             {
-                Count += Prepared.Emplace(ImportManager.CheckDirectory(Directory))->ImportCount;
+                Prepared.Emplace(ImportManager.CheckDirectory(Directory));
             }
+            const int32 Count = CountImports();
             {
                 const std::scoped_lock Lock(Mutex);
                 Progress.Count = Count;
@@ -139,13 +149,15 @@ void PAssetWatcher::StartImport()
                     }
 
                     // Without imports left, it goes past the sources that are up to date.
-                    if (!ImportManager.PrepareNext(*Imports, bStopping))
-                    {
-                        break;
-                    }
+                    const bool bImported = ImportManager.PrepareNext(*Imports, bStopping);
                     {
                         const std::scoped_lock Lock(Mutex);
-                        ++Progress.DoneCount;
+                        Progress.Count = CountImports();
+                        Progress.DoneCount += bImported ? 1 : 0;
+                    }
+                    if (!bImported)
+                    {
+                        break;
                     }
                     WaitForCommit();
                 }
@@ -222,6 +234,16 @@ void PAssetWatcher::CommitPrepared()
     const std::scoped_lock Lock(Mutex);
     bPrepared = false;
     Changed.notify_all();
+}
+
+int32 PAssetWatcher::CountImports() const
+{
+    int32 Count = 0;
+    for (const PUniquePtr<PPreparedImports>& Imports : Prepared)
+    {
+        Count += Imports->ImportCount;
+    }
+    return Count;
 }
 
 bool PAssetWatcher::HasChanges() const

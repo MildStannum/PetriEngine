@@ -453,7 +453,9 @@ void PSampleApplication::Update(PEngine& Engine, float)
     {
         bFollowsCamera = false;
     }
-    if (bSpawnsModels && Engine.GetAssetWatcher().HasCheckedOnce())
+    // A play in the editor runs on a copy of the scene, which the stop drops.
+    const bool bPlayingInEditor = Engine.IsPlaying() && Engine.GetViewportTexture().IsValid();
+    if (bSpawnsModels && Engine.GetAssetWatcher().HasCheckedOnce() && !bPlayingInEditor)
     {
         bSpawnsModels = false;
         SpawnModels(Engine);

@@ -459,7 +459,7 @@ void PAssetManager::Reload(const PArray<PGuid>& Assets)
                                                            : ReloadSkeleton(Skeleton, *Info);
         if (!Result.IsOk())
         {
-            LogFailedLoad(PString::Format("Failed to load {} again: {}", Info->VirtualPath, Result.GetError()));
+            PE_LOG(LogAsset, Error, "Failed to load {} again: {}", Info->VirtualPath, Result.GetError());
             continue;
         }
         PE_LOG(LogAsset, Info, "Loaded {} again", Info->VirtualPath);

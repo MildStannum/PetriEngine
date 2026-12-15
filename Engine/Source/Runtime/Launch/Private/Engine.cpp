@@ -217,6 +217,7 @@ int32 PEngine::Run(PApplication& InApplication)
     {
         PE_LOG(LogLaunch, Error, "Failed to initialize the application: {}", Initialized.GetError());
     }
+    AssetWatcher->Stop();
     Application->Shutdown(*this);
     Application = nullptr;
     if (Benchmark)

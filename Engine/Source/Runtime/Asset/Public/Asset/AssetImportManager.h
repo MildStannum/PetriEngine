@@ -82,8 +82,8 @@ public:
     // thread calls ReadCache(). Only one call at a time, and not during Commit().
     PUniquePtr<PPreparedImports> CheckDirectory(const PPath& Directory) const;
 
-    // Imports the next source that needs it. Returns false if none is left, or if bStop was set: then an import that
-    // runs stops soon.
+    // Imports the next source that needs it. Checks it again first, as a commit can have changed its .pmeta. Returns
+    // false if none is left, or if bStop was set: then an import that runs stops soon.
     bool PrepareNext(PPreparedImports& Prepared, const std::atomic<bool>& bStop) const;
 
     // The source that PrepareNext() imports next. nullptr if none is left.
@@ -93,6 +93,10 @@ public:
     // prepared since the last call. Once PrepareNext() returned false without bStop, removes the cache files that are
     // no longer used. Needs another check to import the extracted files.
     PImportChanges Commit(PPreparedImports& Prepared);
+
+    // On the frame thread, for imports that stopped before every source was committed. Removes the cache files that
+    // the committed sources no longer use.
+    void RemoveOldFiles(PPreparedImports& Prepared) const;
 
     // Checks, prepares and commits each source before it prepares the next one. Also imports the files that were
     // extracted or generated, and once more the sources that got default materials. Call it before

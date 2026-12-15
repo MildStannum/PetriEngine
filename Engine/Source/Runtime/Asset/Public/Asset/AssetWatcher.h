@@ -49,7 +49,7 @@ public:
         const PArray<PPath>& InDirectories,
         bool bImported);
 
-    // Stops the running import soon, and drops what is not committed.
+    // Calls Stop().
     ~PAssetWatcher();
 
     PAssetWatcher(const PAssetWatcher&) = delete;
@@ -59,6 +59,10 @@ public:
     // updates. Seconds is the current time. The first call does not start the first check, so that it does not delay
     // the first frame.
     void Tick(double Seconds);
+
+    // Stops the running import soon, waits for it, and drops what is not committed. Call it before what waits on the
+    // jobs of the queue, as an import can hold a thread of the queue. Tick() must not be called after it.
+    void Stop();
 
     // Also true until the first check starts.
     bool IsImporting() const;
@@ -80,6 +84,9 @@ private:
 
     // Waits on the job until the frame thread has committed what was prepared. Returns false if the watcher stops.
     bool WaitForCommit();
+
+    // Of the prepared imports.
+    int32 CountImports() const;
 
     bool HasChanges() const;
 

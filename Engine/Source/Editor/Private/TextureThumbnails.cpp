@@ -81,7 +81,9 @@ PThumbnail PTextureThumbnails::Get(PEngine& Engine, const PGuid& Guid)
 
     PEntry& Entry = Entries.FindOrAdd(Guid);
     Entry.LastUsedFrame = Frame;
-    const bool bOld = !Entry.bRead || Entry.Revision != Engine.GetAssetRegistry().GetRevision();
+    const bool bImportEnded = Entry.bReadWhileImporting && !Engine.GetAssetWatcher().IsImporting();
+    const bool bMissing = bImportEnded && !Entry.Thumbnail.Texture.IsValid();
+    const bool bOld = !Entry.bRead || Entry.Revision != Engine.GetAssetRegistry().GetRevision() || bMissing;
     if (bOld && !Entry.bReading && ReadCount < MaxReadCount)
     {
         StartRead(Engine, Guid, Entry);
@@ -116,6 +118,7 @@ void PTextureThumbnails::StartRead(PEngine& Engine, const PGuid& Guid, PEntry& E
     ++ReadCount;
     Entry.bReading = true;
     Entry.Revision = Engine.GetAssetRegistry().GetRevision();
+    Entry.bReadWhileImporting = Engine.GetAssetWatcher().IsImporting();
     const PAssetImportManager& ImportManager = Engine.GetAssetImportManager();
     Engine.GetJobQueue().Add(
         [this, &ImportManager, Info = *Engine.GetAssetRegistry().Find(Guid)]()
