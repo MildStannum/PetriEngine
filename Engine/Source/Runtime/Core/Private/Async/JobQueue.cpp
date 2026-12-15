@@ -11,6 +11,8 @@
 
 namespace
 {
+thread_local const PJobQueue* CurrentQueue = nullptr;
+
 // Shared by the threads of one ParallelFor(). A job can start after ParallelFor() has returned, so the jobs keep it
 // alive. Such a job finds no index left and does not touch Function.
 struct PParallelForState
@@ -83,7 +85,8 @@ void PJobQueue::ParallelFor(int32 Count, const PFunction<void(int32)>& Function)
 {
     PE_ASSERT(Count >= 0 && Function);
     const std::shared_ptr<PParallelForState> State = std::make_shared<PParallelForState>(Count, Function);
-    const int32 JobCount = std::min(Count - 1, GetThreadCount());
+    const int32 HelperCount = CurrentQueue == this ? std::max(0, GetThreadCount() - 2) : GetThreadCount();
+    const int32 JobCount = std::min(Count - 1, HelperCount);
     for (int32 Index = 0; Index < JobCount; ++Index)
     {
         Add(
@@ -111,6 +114,7 @@ int32 PJobQueue::GetDefaultThreadCount()
 void PJobQueue::RunThread(int32 Index)
 {
     PPlatformThread::SetCurrentThreadName(PString::Format("Job {}", Index));
+    CurrentQueue = this;
     while (const PFunction<void()> Job = TakeJob())
     {
         Job();

@@ -27,7 +27,8 @@ public:
     void Add(PFunction<void()> Job);
 
     // Calls Function(Index) for every index from 0 to Count - 1, on the threads of the queue and on the calling thread,
-    // and returns when all calls have returned. Can be called inside a job.
+    // and returns when all calls have returned. Can be called inside a job: then it leaves one thread of the queue to
+    // the other jobs, such as the ones that are added later.
     void ParallelFor(int32 Count, const PFunction<void(int32)>& Function);
 
     int32 GetThreadCount() const;
