@@ -253,7 +253,8 @@ private:
         bool bUsed = false;
 
         // PMaterialAsset::ChangeCount, the RegistrationCount and PAssetManager::GetTextureRevision() when the last
-        // Extract() used it. The members below are made again when one of them changes.
+        // Extract() used it. The shaders are found again when one of the first two changes, and the textures and the
+        // parameters when any of them changes.
         uint32 ChangeCount = 0;
         uint32 RegistrationCount = 0;
         uint64 TextureRevision = 0;

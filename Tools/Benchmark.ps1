@@ -12,6 +12,7 @@ the other one in its own directory, because shaders compile from the sources of 
     git worktree add <directory> <commit>
     Copy what the scenes need and git ignores, such as Projects/Sample/Content.
     Build Projects/Sample/Sample.sln there, and run it once to fill its shader cache.
+    A scene that the other build does not have fails, so pick the scenes of both with -Scenes.
 A change is the one from this build to the other. Each round compares the two runs next to each other, and a range of the
 changes of all rounds with 0 in it is no difference. With three rounds, one value of four that did not change still has
 the same sign in all, so use five rounds or more. Rounds in which other programs used much of the GPU do not count.
