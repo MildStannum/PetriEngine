@@ -346,6 +346,7 @@ private:
 
         // Whether the mesh changed since its bounds were found, and the bounds of the mesh in object space.
         bool bNewBounds = true;
+        bool bSkinnedMesh = false;
         PVector3 MeshCenter;
         PVector3 MeshExtent;
 

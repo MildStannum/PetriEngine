@@ -710,6 +710,7 @@ PMeshAssetHandle PRenderer::FindMesh(PObjectRecord& Record, const PGuid& Guid)
         Record.bNewSections = true;
         Record.bNewBounds = true;
         const PMeshAsset& MeshAsset = AssetManager.GetMesh(Mesh);
+        Record.bSkinnedMesh = MeshAsset.SkinBuffer.IsValid();
         Record.MeshCenter = (MeshAsset.BoundsMin + MeshAsset.BoundsMax) * 0.5f;
         Record.MeshExtent = (MeshAsset.BoundsMax - MeshAsset.BoundsMin) * 0.5f;
     }
@@ -796,13 +797,13 @@ void PRenderer::UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld
     {
         UpdateBounds(Record);
     }
-    else if (Record.bMoved)
+    if (!bNew && !bMoved)
     {
+        if (!Record.bMoved)
+        {
+            return;
+        }
         Object.PrevObjectToWorld = Object.ObjectToWorld;
-    }
-    else
-    {
-        return;
     }
     Record.bMoved = bMoved;
     const bool bFirst = FirstChangedObject == EndChangedObject;
@@ -814,9 +815,10 @@ void PRenderer::UpdateBounds(PObjectRecord& Record)
 {
     Record.bNewBounds = false;
     PBoundingBox& Bounds = ObjectBounds[Record.ObjectIndex];
-    if (Record.SkinIndex != IndexNone)
+    if (Record.SkinIndex != IndexNone || Record.bSkinnedMesh)
     {
-        // The bounds of the mesh are the ones of its bind pose without morphs.
+        // The bounds of the mesh are the ones of its bind pose without morphs. Without its bones, it is drawn in
+        // another pose.
         Bounds.Extent = {-1.0f, 0.0f, 0.0f};
         return;
     }
