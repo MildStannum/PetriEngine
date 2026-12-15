@@ -246,12 +246,6 @@ void PRenderer::Extract(const PScene& Scene)
             Object.bNeedsSkinning = true;
         }
     }
-    Draws.Clear();
-    for (const PMaterialAssetHandle Material : UsedMaterials)
-    {
-        Materials[static_cast<int32>(Material.Index)].bUsed = false;
-    }
-    UsedMaterials.Clear();
     for (PSurfaceShader& Shader : SurfaceShaders)
     {
         Shader.bUsed = false;
@@ -262,9 +256,11 @@ void PRenderer::Extract(const PScene& Scene)
     const int32 LastObjectCount = ObjectCount;
     ObjectCount = 0;
     KeptObjectCount = 0;
+    int32 DrawCount = 0;
+    bool bDrawsChanged = false;
 
     Scene.ForEachComponent<PMeshComponent>(
-        [this, &Scene](PEntityHandle Entity, const PMeshComponent& Component)
+        [this, &Scene, &DrawCount, &bDrawsChanged](PEntityHandle Entity, const PMeshComponent& Component)
         {
             if (!Component.Mesh.IsValid())
             {
@@ -276,27 +272,69 @@ void PRenderer::Extract(const PScene& Scene)
             {
                 return;
             }
+            const bool bKept = WasDrawn(Record) && Record.FirstDraw == DrawCount;
+            const int32 LastSkinIndex = Record.SkinIndex;
+            const bool bLastMirrored = Record.bMirrored;
             const int32 SkinIndex = AddSkinnedObject(Scene, Record, Mesh);
             UpdateObject(Record, Scene.GetWorldMatrix(Entity), SkinIndex);
-            for (const PRenderSection& Section : FindSections(Record, Component.Materials))
+            const PArray<PRenderSection>& Sections = FindSections(Record, Component.Materials);
+            if (bKept && !Record.bNewSections && SkinIndex == LastSkinIndex && Record.bMirrored == bLastMirrored)
             {
-                UseMaterial(Section.Material);
-                Draws.Add(
-                    {Record.ObjectIndex,
-                     Mesh,
-                     Section.FirstIndex,
-                     Section.IndexCount,
-                     Section.Material,
-                     Section.BlendMode,
-                     Record.bMirrored,
-                     SkinIndex});
+                DrawCount += Record.DrawCount;
+                return;
+            }
+            bDrawsChanged = true;
+            Record.bNewSections = false;
+            Record.FirstDraw = DrawCount;
+            Record.DrawCount = Sections.Num();
+            DrawCount += Sections.Num();
+            if (ObjectDraws.Num() < DrawCount)
+            {
+                ObjectDraws.SetNum(DrawCount);
+            }
+            int32 DrawIndex = Record.FirstDraw;
+            for (const PRenderSection& Section : Sections)
+            {
+                ObjectDraws[DrawIndex++] = {
+                    Record.ObjectIndex,
+                    Mesh,
+                    Section.FirstIndex,
+                    Section.IndexCount,
+                    Section.Material,
+                    Section.BlendMode,
+                    Record.bMirrored,
+                    SkinIndex};
             }
         });
     if (KeptObjectCount != LastObjectCount)
     {
         RemoveOldObjects();
     }
-    SortDraws();
+    if (ObjectDraws.Num() != DrawCount)
+    {
+        ObjectDraws.SetNum(DrawCount);
+        bDrawsChanged = true;
+    }
+    if (bDrawsChanged)
+    {
+        for (const PMaterialAssetHandle Material : UsedMaterials)
+        {
+            Materials[static_cast<int32>(Material.Index)].bUsed = false;
+        }
+        UsedMaterials.Clear();
+        for (const PRenderDraw& Draw : ObjectDraws)
+        {
+            UseMaterial(Draw.Material);
+        }
+        SortDraws();
+    }
+    else
+    {
+        for (const PMaterialAssetHandle Material : UsedMaterials)
+        {
+            UpdateMaterial(Material);
+        }
+    }
     for (const PSkinnedObject& Object : PrevSkinnedObjects)
     {
         DestroySkinnedBuffers(Object);
@@ -647,6 +685,7 @@ PMeshAssetHandle PRenderer::FindMesh(PObjectRecord& Record, const PGuid& Guid)
         Record.Mesh = Mesh;
         Record.AssetRevision = AssetRevision;
         Record.Sections.Clear();
+        Record.bNewSections = true;
     }
     return Record.Mesh;
 }
@@ -660,9 +699,14 @@ PRenderer::FindSections(PObjectRecord& Record, const PArray<PMaterialOverride>& 
         {
             Record.Overrides = Overrides;
             MakeSections(Record.Sections, Record.Mesh, Overrides);
+            Record.bNewSections = true;
         }
+        Record.bNewSections |= !Record.bOwnSections;
+        Record.bOwnSections = true;
         return Record.Sections;
     }
+    Record.bNewSections |= Record.bOwnSections;
+    Record.bOwnSections = false;
 
     const int32 Index = static_cast<int32>(Record.Mesh.Index);
     if (Index >= Meshes.Num())
@@ -675,6 +719,7 @@ PRenderer::FindSections(PObjectRecord& Record, const PArray<PMaterialOverride>& 
         Mesh.Mesh = Record.Mesh;
         Mesh.AssetRevision = AssetRevision;
         MakeSections(Mesh.Sections, Record.Mesh, Overrides);
+        Record.bNewSections = true;
     }
     return Mesh.Sections;
 }
@@ -924,13 +969,13 @@ void PRenderer::SortDraws()
         return Value & ((1ull << Bits) - 1);
     };
 
-    DrawOrder.SetNum(Draws.Num());
+    DrawOrder.SetNum(ObjectDraws.Num());
     bool bSorted = true;
     uint64 LastKey = 0;
     uint64 ChangedBits = 0;
-    for (int32 Index = 0; Index < Draws.Num(); ++Index)
+    for (int32 Index = 0; Index < ObjectDraws.Num(); ++Index)
     {
-        const PRenderDraw& Draw = Draws[Index];
+        const PRenderDraw& Draw = ObjectDraws[Index];
         const uint64 Mirrored = Draw.bMirrored ? 1 : 0;
         const uint64 Key = Mirrored << MirroredShift | Cut(Draw.Material.Index, MaterialBits) << MaterialShift |
                            Cut(Draw.Mesh.Index, MeshBits) << MeshShift |
@@ -942,13 +987,14 @@ void PRenderer::SortDraws()
     }
     if (bSorted)
     {
+        Draws = ObjectDraws;
         return;
     }
 
     // Keeps the order of equal keys, and takes time in proportion to the draws, for the few digits that differ.
     constexpr uint64 DigitBits = 8;
     constexpr int32 DigitCount = 1 << DigitBits;
-    NextDrawOrder.SetNum(Draws.Num());
+    NextDrawOrder.SetNum(ObjectDraws.Num());
     for (uint64 Shift = 0; Shift < sizeof(uint64) * 8; Shift += DigitBits)
     {
         if (Cut(ChangedBits >> Shift, DigitBits) == 0)
@@ -971,12 +1017,11 @@ void PRenderer::SortDraws()
         std::swap(DrawOrder, NextDrawOrder);
     }
 
-    SortedDraws.SetNum(Draws.Num());
-    for (int32 Index = 0; Index < Draws.Num(); ++Index)
+    Draws.SetNum(ObjectDraws.Num());
+    for (int32 Index = 0; Index < ObjectDraws.Num(); ++Index)
     {
-        SortedDraws[Index] = Draws[DrawOrder[Index].Index];
+        Draws[Index] = ObjectDraws[DrawOrder[Index].Index];
     }
-    std::swap(Draws, SortedDraws);
 }
 
 void PRenderer::SetVertexBuffers(PCommandList& List, const PRenderDraw& Draw) const
@@ -1112,6 +1157,12 @@ void PRenderer::UseMaterial(PMaterialAssetHandle Handle)
     }
     Material.bUsed = true;
     UsedMaterials.Add(Handle);
+    UpdateMaterial(Handle);
+}
+
+void PRenderer::UpdateMaterial(PMaterialAssetHandle Handle)
+{
+    PRenderMaterial& Material = Materials[static_cast<int32>(Handle.Index)];
 
     // A new one still has the RegistrationCount 0.
     const PMaterialAsset& Asset = AssetManager.GetMaterial(Handle);

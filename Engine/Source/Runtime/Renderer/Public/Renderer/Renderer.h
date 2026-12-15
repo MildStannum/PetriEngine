@@ -331,6 +331,14 @@ private:
         // Into SkinnedObjects. IndexNone if Skin() does not move the object.
         int32 SkinIndex = IndexNone;
 
+        // Where its draws are in ObjectDraws.
+        int32 FirstDraw = 0;
+        int32 DrawCount = 0;
+
+        // Whether the sections changed since its draws were written, and whether they are the ones of the record.
+        bool bNewSections = true;
+        bool bOwnSections = false;
+
         // The last ones that were logged because they do not match.
         PBufferHandle ReportedSkin;
         PSkeletonAssetHandle ReportedSkeleton;
@@ -404,7 +412,8 @@ private:
     void CreateSkinnedBuffers(PSkinnedObject& Object, const PMeshAsset& Mesh, PStringView Name);
     void DestroySkinnedBuffers(const PSkinnedObject& Object);
 
-    // Puts the draws with the same pipeline, parameters and buffers together, for all passes.
+    // Makes Draws from ObjectDraws, with the draws of the same pipeline, parameters and buffers together, for all
+    // passes.
     void SortDraws();
     void SetVertexBuffers(PCommandList& List, const PRenderDraw& Draw) const;
     void ExtractLights(const PScene& Scene);
@@ -431,8 +440,11 @@ private:
     // Returns an invalid handle for an invalid GUID.
     PMaterialAssetHandle LoadMaterial(const PGuid& Guid);
 
-    // Adds the material to the ones of the frame, with its shaders and textures.
+    // Adds the material to the ones of the frame, and updates it.
     void UseMaterial(PMaterialAssetHandle Handle);
+
+    // Makes what changed of the material again, and adds its shaders to the ones of the frame.
+    void UpdateMaterial(PMaterialAssetHandle Handle);
 
     // Fills what PRenderMaterial has of the shaders.
     void FindSurfaceShaders(PRenderMaterial& Material, const PMaterialAsset& Asset, bool bDefaultMaterial);
@@ -500,12 +512,16 @@ private:
     // The range of ObjectData that changed since the last Upload().
     int32 FirstChangedObject = 0;
     int32 EndChangedObject = 0;
+
+    // Sorted by SortDraws().
     PArray<PRenderDraw> Draws;
+
+    // The same draws in the order of the scene. They stay while the objects and their sections are the same.
+    PArray<PRenderDraw> ObjectDraws;
 
     // Used by SortDraws().
     PArray<PDrawOrder> DrawOrder;
     PArray<PDrawOrder> NextDrawOrder;
-    PArray<PRenderDraw> SortedDraws;
 
     // By PEntityHandle::Index.
     PArray<PObjectRecord> ObjectRecords;
