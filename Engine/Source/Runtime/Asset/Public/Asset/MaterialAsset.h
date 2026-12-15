@@ -26,6 +26,9 @@ struct PMaterialAsset
     // Grows with every change of the members above.
     uint32 ChangeCount = 0;
 
+    // ChangeCount when the members above were the ones of the file: when it was loaded or saved.
+    uint32 SavedChangeCount = 0;
+
     // What PAssetManager::SaveMaterial() wrote, until it is loaded again. Empty if nothing was saved since.
     PString SavedText;
 };

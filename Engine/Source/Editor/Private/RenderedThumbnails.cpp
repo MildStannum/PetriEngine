@@ -9,11 +9,16 @@
 #include "Asset/MeshData.h"
 #include "Asset/ModelData.h"
 #include "Asset/SkeletonData.h"
+#include "Asset/TextureData.h"
+#include "Core/Async/JobQueue.h"
 #include "Core/Math/Math.h"
 #include "Core/Math/Matrix.h"
 #include "Core/Math/Quaternion.h"
 #include "Core/Math/Transform.h"
 #include "Core/Math/Vector.h"
+#include "Core/Misc/BinaryStream.h"
+#include "Core/Misc/Paths.h"
+#include "Core/Platform/FileSystem.h"
 #include "EditorLog.h"
 #include "Launch/Engine.h"
 #include "RenderCore/FrameConstants.h"
@@ -63,6 +68,36 @@ struct POutputConstants
     uint32 SourceIndex;
 };
 
+// Matches PDrawConstants in ThumbnailRead.hlsl.
+struct PReadConstants
+{
+    uint32 SourceIndex;
+    uint32 ResultIndex;
+    uint32 Size;
+};
+
+// "PTHB" at the start of a file.
+constexpr uint32 FileMagic = 0x42485450;
+constexpr int32 PixelByteCount = PRenderedThumbnails::Size * PRenderedThumbnails::Size * 4;
+
+// Their files are the same in every project, so FileVersion stands for them.
+bool IsEngineAsset(const PGuid& Guid)
+{
+    for (const PGuid& Asset :
+         {PEngineAssets::WhiteTexture,
+          PEngineAssets::BlackTexture,
+          PEngineAssets::NormalTexture,
+          PEngineAssets::DefaultMaterial,
+          PEngineAssets::SphereMesh})
+    {
+        if (Asset == Guid)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The rotation of something that looks back from there.
 PQuaternion MakeRotation(float YawDegrees, float PitchDegrees)
 {
@@ -78,6 +113,14 @@ PRenderedThumbnails::~PRenderedThumbnails() = default;
 void PRenderedThumbnails::Initialize(PEngine& Engine)
 {
     PipelineCache = &Engine.GetPipelineCache();
+    Device = &Engine.GetDevice();
+    JobQueue = &Engine.GetJobQueue();
+    Directory = PPaths::GetSavedDir() / PPath("Thumbnails");
+    const PResult<void> Created = PFileSystem::CreateDirectories(Directory);
+    if (!Created.IsOk())
+    {
+        PE_LOG(LogEditor, Warning, "Thumbnails are not kept: {}", Created.GetError());
+    }
     Renderer = PUniquePtr<PRenderer>::Make(
         Engine.GetDevice(), Engine.GetShaderLibrary(), Engine.GetPipelineCache(), Engine.GetAssetManager());
     for (const PShadingModel& Model : Engine.GetRenderer().GetShadingModels())
@@ -90,6 +133,23 @@ void PRenderedThumbnails::Initialize(PEngine& Engine)
     Output.EntryPoint = "PixelMain";
     Output.Stage = PShaderStage::Pixel;
     OutputShader = Engine.GetShaderLibrary().Load(Output);
+
+    PShaderDesc Read;
+    Read.VirtualPath = "/Engine/Shaders/Private/Editor/ThumbnailRead.hlsl";
+    Read.EntryPoint = "ComputeMain";
+    Read.Stage = PShaderStage::Compute;
+    ReadShader = Engine.GetShaderLibrary().Load(Read);
+
+    PBufferDesc Buffer;
+    Buffer.Size = PixelByteCount;
+    Buffer.Usage = PBufferUsage::UnorderedAccess;
+    ResultBuffer = Device->CreateBuffer(Buffer, "Thumbnail Pixels");
+    Buffer.Usage = PBufferUsage::None;
+    Buffer.bCpuReadable = true;
+    for (int32 Index = 0; Index < MaxWriteCount; ++Index)
+    {
+        FreeReadbackBuffers.Add(Device->CreateBuffer(Buffer, "Thumbnail Readback"));
+    }
 
     Scene = PUniquePtr<PScene>::Make();
     const PEntityHandle Light = Scene->CreateEntity("Light");
@@ -106,11 +166,28 @@ void PRenderedThumbnails::Shutdown(PEngine& Engine)
     {
         if (Entry.Texture.IsValid())
         {
-            Engine.GetDevice().DestroyTexture(Entry.Texture);
+            Engine.GetAssetManager().DestroyUnregisteredTexture(Entry.Texture);
         }
     }
     Entries.Clear();
     TextureCount = 0;
+
+    // The pictures that are read back are drawn again in the next run.
+    for (const PWrite& Write : Writes)
+    {
+        FreeReadbackBuffers.Add(Write.Buffer);
+    }
+    Writes.Clear();
+    for (const PBufferHandle Buffer : FreeReadbackBuffers)
+    {
+        Engine.GetDevice().DestroyBuffer(Buffer);
+    }
+    FreeReadbackBuffers.Clear();
+    if (ResultBuffer.IsValid())
+    {
+        Engine.GetDevice().DestroyBuffer(ResultBuffer);
+        ResultBuffer = {};
+    }
     if (Target.IsValid())
     {
         Engine.GetDevice().DestroyTexture(Target);
@@ -129,10 +206,12 @@ void PRenderedThumbnails::Update(PEngine& Engine)
 {
     ++Frame;
     Requested = {};
+    FileReadCount = 0;
     if (bDrawn)
     {
         Finish(Engine);
     }
+    UpdateWrites(Engine);
 }
 
 PThumbnail PRenderedThumbnails::Get(PEngine& Engine, const PGuid& Guid)
@@ -146,11 +225,19 @@ PThumbnail PRenderedThumbnails::Get(PEngine& Engine, const PGuid& Guid)
         Entry.NewSourceFrame = Frame;
     }
     const bool bChanged = Source != Entry.Source && Entry.NewSourceFrame + SettleFrameCount <= Frame;
+    const uint64 Revision = Engine.GetAssetRegistry().GetRevision();
+    if (Entry.UsedAssetsCheckRevision != Revision)
+    {
+        Entry.UsedAssetsCheckRevision = Revision;
+        Entry.bUsedAssetChanged |= HasNewRevision(Engine, Entry.UsedAssets);
+    }
     const bool bIncomplete = Entry.bFailed || Entry.bMissingAssets;
     const bool bImportEnded = Entry.bStartedWhileImporting && !Engine.GetAssetWatcher().IsImporting();
-    const bool bNewRevision = Entry.StartRevision != Engine.GetAssetRegistry().GetRevision();
+    const bool bNewRevision = Entry.StartRevision != Revision;
     const bool bTryAgain = bIncomplete && (bNewRevision || bImportEnded);
-    if ((!Entry.bStarted || bChanged || bTryAgain) && !Requested.IsValid())
+    const bool bCheckEnded = Entry.bStartedBeforeCheck && Engine.GetAssetWatcher().HasCheckedOnce();
+    const bool bNeedsPicture = !Entry.bStarted || bChanged || bTryAgain || bCheckEnded || Entry.bUsedAssetChanged;
+    if (bNeedsPicture && !UseStoredPicture(Engine, Guid, Entry, Source) && !Requested.IsValid())
     {
         Requested = Guid;
     }
@@ -274,6 +361,35 @@ void PRenderedThumbnails::AddPasses(PRenderGraph& Graph)
                 // Until then, it can have the default material.
                 bDrawn = PipelineCache->GetCreatingCount() == 0;
             });
+    if (!bStoresCurrent)
+    {
+        return;
+    }
+    Graph.AddComputePass("EditorThumbnailRead", ReadShader)
+        .Read(TargetTexture)
+        .AlwaysRun()
+        .Execute(
+            [this](PRenderGraphContext& Context)
+            {
+                if (!bDrawn || bMissingAssets || FreeReadbackBuffers.IsEmpty())
+                {
+                    return;
+                }
+                PReadConstants Constants;
+                Constants.SourceIndex = Context.GetIndex(TargetTexture);
+                Constants.ResultIndex = Device->GetBuffer(ResultBuffer).GetUnorderedAccessIndex();
+                Constants.Size = Size;
+                PCommandList& List = Context.GetCommandList();
+                List.SetDrawConstants(Constants);
+                List.Dispatch(Size / 8, Size / 8);
+                PWrite& Write = Writes.Emplace();
+                Write.Guid = Current;
+                Write.Assets = CurrentAssets;
+                Write.Buffer = FreeReadbackBuffers.Pop();
+                Write.FramesLeft = PDevice::FrameCount + 1;
+                List.CopyBuffer(Write.Buffer, 0, ResultBuffer, 0, PixelByteCount);
+                bWriteQueued = true;
+            });
 }
 
 PRenderedThumbnails::PSource PRenderedThumbnails::FindSource(PEngine& Engine, const PGuid& Guid)
@@ -298,12 +414,18 @@ void PRenderedThumbnails::Start(PEngine& Engine)
     Entry.Source = FindSource(Engine, Current);
     Entry.StartRevision = Engine.GetAssetRegistry().GetRevision();
     Entry.bStartedWhileImporting = Engine.GetAssetWatcher().IsImporting();
+    Entry.bStartedBeforeCheck = !Engine.GetAssetWatcher().HasCheckedOnce();
+    Entry.bUsedAssetChanged = false;
     Entry.bFailed = !Place(Engine);
     if (Entry.bFailed)
     {
         Clear();
         return;
     }
+    bWriteQueued = false;
+
+    // Before the first check, the next one can import the assets again.
+    bStoresCurrent = Engine.GetAssetWatcher().HasCheckedOnce() && FindPictureAssets(Engine, CurrentAssets);
     PlaceView(Engine);
 }
 
@@ -451,11 +573,18 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
 {
     PAssetManager& AssetManager = Engine.GetAssetManager();
     UsedAssets.Clear();
+    PictureAssets.Clear();
     bMissingAssets = false;
     PArray<PGuid> Materials;
+    Scene->ForEachComponent<PSkeletonComponent>(
+        [this](PEntityHandle, const PSkeletonComponent& Component)
+        {
+            PictureAssets.Add(Component.Skeleton);
+        });
     Scene->ForEachComponent<PMeshComponent>(
         [this, &AssetManager, &Materials](PEntityHandle, const PMeshComponent& Component)
         {
+            PictureAssets.Add(Component.Mesh);
             const bool bWasLoaded = AssetManager.FindMesh(Component.Mesh).IsValid();
             const PMeshAssetHandle Mesh = AssetManager.LoadMesh(Component.Mesh);
             if (!Mesh.IsValid())
@@ -485,6 +614,7 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
             bMissingAssets |= Guid.IsValid();
             continue;
         }
+        PictureAssets.Add(Guid);
         for (const PMaterialValue& Value : AssetManager.GetMaterial(Material).Values)
         {
             const PGuid& Texture = Value.Texture.Guid;
@@ -493,6 +623,7 @@ void PRenderedThumbnails::LoadAssets(PEngine& Engine)
                 continue;
             }
             UsedAssets.Add(Texture);
+            PictureAssets.Add(Texture);
             if (AssetManager.FindTexture(Texture).IsValid())
             {
                 continue;
@@ -586,9 +717,207 @@ void PRenderedThumbnails::PlaceView(PEngine& Engine)
 void PRenderedThumbnails::Finish(PEngine& Engine)
 {
     PEntry& Entry = *Entries.Find(Current);
+    SetTexture(Engine, Entry, std::exchange(Target, {}));
+    Entry.bMissingAssets = bMissingAssets;
+    Entry.UsedAssets.Clear();
+    for (const PGuid& Guid : PictureAssets)
+    {
+        AddUsedAsset(Engine, Entry, Guid);
+    }
+    Entry.Assets.Clear();
+    if (std::exchange(bWriteQueued, false))
+    {
+        // The assets can have changed while it was drawn.
+        if (FindSource(Engine, Current) == Entry.Source)
+        {
+            Entry.Assets = CurrentAssets;
+        }
+        else
+        {
+            Writes.Last().bCancelled = true;
+        }
+    }
+    bDrawn = false;
+    NewPicture = Entry.Texture;
+    Clear();
+}
+
+void PRenderedThumbnails::AddUsedAsset(PEngine& Engine, PEntry& Entry, const PGuid& Guid)
+{
+    const PAssetInfo* Info = Engine.GetAssetRegistry().Find(Guid);
+    Entry.UsedAssets.Add({Guid, Info ? Info->Revision : 0});
+}
+
+bool PRenderedThumbnails::HasNewRevision(PEngine& Engine, const PArray<PUsedAsset>& Assets)
+{
+    for (const PUsedAsset& Asset : Assets)
+    {
+        const PAssetInfo* Info = Engine.GetAssetRegistry().Find(Asset.Guid);
+        if ((Info ? Info->Revision : 0) != Asset.Revision)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PRenderedThumbnails::UseStoredPicture(PEngine& Engine, const PGuid& Guid, PEntry& Entry, const PSource& Source)
+{
+    const uint64 Revision = Engine.GetAssetRegistry().GetRevision();
+    if (Entry.Assets.IsEmpty() || !HasSameKeys(Engine, Entry.Assets))
+    {
+        if (!Engine.GetAssetWatcher().HasCheckedOnce())
+        {
+            // Until then, the keys can be old. Waits instead of drawing what the file may have.
+            if (!std::exchange(Entry.bLookedForFile, true))
+            {
+                Entry.bHasFile = PFileSystem::Exists(GetFile(Guid));
+            }
+            return Entry.bHasFile;
+        }
+        if (Entry.bFileOld && Entry.FileRevision == Revision)
+        {
+            return false;
+        }
+        if (FileReadCount >= MaxFileReadCount)
+        {
+            // Reads it in a later frame.
+            return true;
+        }
+        ++FileReadCount;
+        if (!ReadFile(Engine, Guid, Entry))
+        {
+            Entry.bFileOld = true;
+            Entry.FileRevision = Revision;
+            return false;
+        }
+    }
+    Entry.bStarted = true;
+    Entry.Source = Source;
+    Entry.bFailed = false;
+    Entry.bMissingAssets = false;
+    Entry.StartRevision = Revision;
+    Entry.bStartedWhileImporting = false;
+    Entry.bStartedBeforeCheck = false;
+    Entry.bUsedAssetChanged = false;
+    Entry.bFileOld = false;
+    return true;
+}
+
+bool PRenderedThumbnails::ReadFile(PEngine& Engine, const PGuid& Guid, PEntry& Entry)
+{
+    const PPath File = GetFile(Guid);
+    const PResult<PArray<uint8>> Bytes = PFileSystem::ReadBytes(File);
+    if (!Bytes.IsOk())
+    {
+        return false;
+    }
+    PBinaryReader Reader(Bytes.GetValue().GetData(), Bytes.GetValue().Num());
+    uint32 Magic = 0;
+    uint32 Version = 0;
+    PArray<PPictureAsset> Assets;
+    PTextureData Data;
+    const bool bRead = Reader.ReadValue(Magic) && Reader.ReadValue(Version) && Reader.ReadArray(Assets) &&
+                       Reader.ReadArray(Data.Bytes);
+    if (!bRead || Magic != FileMagic || Version != FileVersion || Data.Bytes.Num() != PixelByteCount)
+    {
+        // Damaged, or of another version.
+        PFileSystem::Remove(File);
+        return false;
+    }
+    if (!HasSameKeys(Engine, Assets))
+    {
+        return false;
+    }
+
+    // The stored values, like the texture that was drawn.
+    Data.Width = Size;
+    Data.Height = Size;
+    Data.Format = PPixelFormat::R8G8B8A8Unorm;
+    Data.Mips.Add({Size, Size, Size * 4, 0, PixelByteCount});
+    const PTextureHandle Texture = Engine.GetAssetManager().CreateUnregisteredTexture("Thumbnail", std::move(Data));
+    SetTexture(Engine, Entry, Texture);
+    Entry.UsedAssets.Clear();
+    for (const PPictureAsset& Asset : Assets)
+    {
+        AddUsedAsset(Engine, Entry, Asset.Guid);
+    }
+    Entry.Assets = std::move(Assets);
+    return true;
+}
+
+bool PRenderedThumbnails::HasSameKeys(PEngine& Engine, const PArray<PPictureAsset>& Assets)
+{
+    for (const PPictureAsset& Asset : Assets)
+    {
+        uint64 Key = 0;
+        if (!FindKey(Engine, Asset.Guid, Key) || Key != Asset.Key)
+        {
+            return false;
+        }
+    }
+    return !Assets.IsEmpty();
+}
+
+bool PRenderedThumbnails::FindKey(PEngine& Engine, const PGuid& Guid, uint64& OutKey)
+{
+    const PAssetInfo* Info = Engine.GetAssetRegistry().Find(Guid);
+    if (!Info)
+    {
+        return false;
+    }
+    const PAssetManager& AssetManager = Engine.GetAssetManager();
+    const PMaterialAssetHandle Material = AssetManager.FindMaterial(Guid);
+    if (Material.IsValid())
+    {
+        const PMaterialAsset& Asset = AssetManager.GetMaterial(Material);
+        if (Asset.ChangeCount != Asset.SavedChangeCount)
+        {
+            return false;
+        }
+    }
+    if (IsEngineAsset(Guid))
+    {
+        OutKey = 0;
+        return true;
+    }
+    OutKey = Engine.GetAssetImportManager().FindImportKey(*Info);
+    return OutKey != 0;
+}
+
+bool PRenderedThumbnails::FindPictureAssets(PEngine& Engine, PArray<PPictureAsset>& OutAssets) const
+{
+    OutAssets.Clear();
+    PArray<PGuid> Guids = {Current};
+    for (const PGuid& Guid : PictureAssets)
+    {
+        if (!Guids.Contains(Guid))
+        {
+            Guids.Add(Guid);
+        }
+    }
+    for (const PGuid& Guid : Guids)
+    {
+        uint64 Key = 0;
+        if (!FindKey(Engine, Guid, Key))
+        {
+            return false;
+        }
+        OutAssets.Add({Guid, Key});
+    }
+    return true;
+}
+
+PPath PRenderedThumbnails::GetFile(const PGuid& Guid) const
+{
+    return Directory / PPath(Guid.ToString() + ".pthumbnail");
+}
+
+void PRenderedThumbnails::SetTexture(PEngine& Engine, PEntry& Entry, PTextureHandle Texture)
+{
     if (Entry.Texture.IsValid())
     {
-        Engine.GetDevice().DestroyTexture(Entry.Texture);
+        Engine.GetAssetManager().DestroyUnregisteredTexture(Entry.Texture);
         --TextureCount;
     }
     else
@@ -597,12 +926,41 @@ void PRenderedThumbnails::Finish(PEngine& Engine)
         {
         }
     }
-    Entry.Texture = std::exchange(Target, {});
-    Entry.bMissingAssets = bMissingAssets;
-    bDrawn = false;
+    Entry.Texture = Texture;
     ++TextureCount;
-    NewPicture = Entry.Texture;
-    Clear();
+}
+
+void PRenderedThumbnails::UpdateWrites(PEngine& Engine)
+{
+    for (int32 Index = Writes.Num() - 1; Index >= 0; --Index)
+    {
+        PWrite& Write = Writes[Index];
+        if (--Write.FramesLeft > 0)
+        {
+            continue;
+        }
+        if (!Write.bCancelled)
+        {
+            PBinaryWriter Writer;
+            Writer.WriteValue(FileMagic);
+            Writer.WriteValue(FileVersion);
+            Writer.WriteArray(Write.Assets);
+            Writer.WriteValue(static_cast<uint32>(PixelByteCount));
+            Writer.Write(Engine.GetDevice().GetBuffer(Write.Buffer).GetMappedData(), PixelByteCount);
+            JobQueue->Add(
+                [File = GetFile(Write.Guid), Bytes = std::move(Writer.Bytes)]()
+                {
+                    const uint64 ByteCount = static_cast<uint64>(Bytes.Num());
+                    const PResult<void> Written = PFileSystem::WriteBytesAtomic(File, Bytes.GetData(), ByteCount);
+                    if (!Written.IsOk())
+                    {
+                        PE_LOG(LogEditor, Warning, "Failed to keep a thumbnail: {}", Written.GetError());
+                    }
+                });
+        }
+        FreeReadbackBuffers.Add(Write.Buffer);
+        Writes.RemoveAt(Index);
+    }
 }
 
 void PRenderedThumbnails::Clear()
@@ -652,7 +1010,7 @@ bool PRenderedThumbnails::RemoveOldest(PEngine& Engine)
     {
         return false;
     }
-    Engine.GetDevice().DestroyTexture(Entries.Find(Oldest)->Texture);
+    Engine.GetAssetManager().DestroyUnregisteredTexture(Entries.Find(Oldest)->Texture);
     Entries.Remove(Oldest);
     --TextureCount;
     return true;

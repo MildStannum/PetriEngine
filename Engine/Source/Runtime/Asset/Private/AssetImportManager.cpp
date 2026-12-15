@@ -726,6 +726,23 @@ PResult<PArray<uint8>> PAssetImportManager::ReadCache(const PAssetInfo& Asset) c
     return Bytes;
 }
 
+uint64 PAssetImportManager::FindImportKey(const PAssetInfo& Asset) const
+{
+    if (Asset.SourcePath.IsEmpty())
+    {
+        return 0;
+    }
+    const std::scoped_lock Lock(RecordMutex);
+    if (const uint64* Key = ImportKeys.Find(Asset.SourcePath))
+    {
+        return *Key;
+    }
+    const PResult<PImportRecord> Record = PImportRecord::Load(GetRecordFile(Asset.SourcePath), Asset.SourcePath);
+    const uint64 Key = Record.IsOk() ? Record.GetValue().Key : 0;
+    ImportKeys.FindOrAdd(Asset.SourcePath) = Key;
+    return Key;
+}
+
 PArray<PAssetImportManager::PSourceFile> PAssetImportManager::FindSources(const PPath& Directory) const
 {
     PArray<PSourceFile> Sources;
@@ -1325,7 +1342,9 @@ void PAssetImportManager::RemoveOldFiles(const PCacheUsage& Usage) const
 PResult<void> PAssetImportManager::SaveRecord(const PImportRecord& Record, const PString& SourcePath) const
 {
     const std::scoped_lock Lock(RecordMutex);
-    return Record.Save(GetRecordFile(SourcePath));
+    PResult<void> Saved = Record.Save(GetRecordFile(SourcePath));
+    ImportKeys.Remove(SourcePath);
+    return Saved;
 }
 
 PPath PAssetImportManager::GetRecordFile(const PString& SourcePath) const

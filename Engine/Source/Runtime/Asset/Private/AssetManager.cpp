@@ -412,6 +412,7 @@ PResult<void> PAssetManager::SaveMaterial(PMaterialAssetHandle Handle)
     if (Written.IsOk())
     {
         Asset.SavedText = std::move(Text);
+        Asset.SavedChangeCount = Asset.ChangeCount;
     }
     return Written;
 }
@@ -769,6 +770,7 @@ PResult<void> PAssetManager::ReloadMaterial(PMaterialAssetHandle Handle, const P
     Asset.bTwoSided = Data.GetValue().bTwoSided;
     ++Asset.Revision;
     ++Asset.ChangeCount;
+    Asset.SavedChangeCount = Asset.ChangeCount;
     return {};
 }
 
@@ -837,12 +839,14 @@ void PAssetManager::ResolveMissing()
     Materials.ForEach(
         [this](PMaterialAsset& Asset)
         {
+            const bool bSaved = Asset.SavedChangeCount == Asset.ChangeCount;
             for (PMaterialValue& Value : Asset.Values)
             {
                 const PGuid OldTexture = Value.Texture.Guid;
                 Resolve(Value.Texture);
                 Asset.ChangeCount += Value.Texture.Guid != OldTexture ? 1 : 0;
             }
+            Asset.SavedChangeCount = bSaved ? Asset.ChangeCount : Asset.SavedChangeCount;
         });
 }
 

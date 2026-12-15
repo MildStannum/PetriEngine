@@ -7,13 +7,17 @@
 #include "Core/Memory/UniquePtr.h"
 #include "Core/Misc/Guid.h"
 #include "Core/Misc/Name.h"
+#include "Core/Misc/Path.h"
 #include "RenderCore/ShaderLibrary.h"
 #include "RenderCore/ViewConstants.h"
+#include "RHI/Buffer.h"
 #include "RHI/Texture.h"
 #include "Scene/Entity.h"
 #include "Thumbnail.h"
 
 class PCommandList;
+class PDevice;
+class PJobQueue;
 class PEngine;
 class PPipelineCache;
 class PRenderer;
@@ -22,12 +26,22 @@ class PScene;
 struct PAssetInfo;
 
 // Small pictures of meshes, materials and models, drawn one after another in a scene of their own. What only a picture
-// needs is loaded for it and unloaded again, except materials and skeletons.
+// needs is loaded for it and unloaded again, except materials and skeletons. A picture is also kept in a file, with the
+// import keys of the assets it shows, and read from there while they stay the same.
 class PRenderedThumbnails
 {
 public:
     static constexpr int32 Size = 128;
     static constexpr int32 MaxCount = 256;
+
+    // Of the files. Grows when the pictures look different, such as with another light or view.
+    static constexpr uint32 FileVersion = 1;
+
+    // Files read in one frame.
+    static constexpr int32 MaxFileReadCount = 4;
+
+    // Pictures that are read back from the GPU at the same time.
+    static constexpr int32 MaxWriteCount = 4;
 
     // A material can change in every frame. Its new picture waits until it stays the same for this many frames.
     static constexpr uint64 SettleFrameCount = 15;
@@ -60,6 +74,23 @@ public:
     void AddPasses(PRenderGraph& Graph);
 
 private:
+    // An asset that a picture shows, and PAssetImportManager::FindImportKey() then. 0 for assets of PEngineAssets.
+    struct PPictureAsset
+    {
+        PGuid Guid;
+        uint64 Key = 0;
+    };
+
+    // A picture that is read back from the GPU to be written to its file.
+    struct PWrite
+    {
+        PGuid Guid;
+        PArray<PPictureAsset> Assets;
+        PBufferHandle Buffer;
+        int32 FramesLeft = 0;
+        bool bCancelled = false;
+    };
+
     // What a picture shows.
     struct PSource
     {
@@ -70,6 +101,14 @@ private:
         uint32 ChangeCount = 0;
 
         friend bool operator==(const PSource&, const PSource&) = default;
+    };
+
+    struct PUsedAsset
+    {
+        PGuid Guid;
+
+        // PAssetInfo::Revision.
+        uint64 Revision = 0;
     };
 
     struct PEntry
@@ -92,6 +131,25 @@ private:
         bool bMissingAssets = false;
         uint64 StartRevision = 0;
         bool bStartedWhileImporting = false;
+
+        // What Texture shows, if it is the one of the file. Empty if it cannot be compared.
+        PArray<PPictureAsset> Assets;
+
+        // What Texture shows, to draw it again when one of them is imported again.
+        PArray<PUsedAsset> UsedAssets;
+        uint64 UsedAssetsCheckRevision = 0;
+        bool bUsedAssetChanged = false;
+
+        // Such a picture is drawn again after the first check of the sources ended, to write its file.
+        bool bStartedBeforeCheck = false;
+
+        // Whether a file was found before the first check of the sources ended.
+        bool bLookedForFile = false;
+        bool bHasFile = false;
+
+        // PAssetRegistry::GetRevision() when the file did not match. It is not read again until that changes.
+        bool bFileOld = false;
+        uint64 FileRevision = 0;
     };
 
     struct PMeshNode
@@ -102,6 +160,32 @@ private:
     };
 
     static PSource FindSource(PEngine& Engine, const PGuid& Guid);
+    static void AddUsedAsset(PEngine& Engine, PEntry& Entry, const PGuid& Guid);
+    static bool HasNewRevision(PEngine& Engine, const PArray<PUsedAsset>& Assets);
+
+    // Without drawing it: keeps the picture of the entry if it still shows the same, reads the file, or waits until the
+    // first check of the sources ended if there is one. Returns false if the picture has to be drawn.
+    bool UseStoredPicture(PEngine& Engine, const PGuid& Guid, PEntry& Entry, const PSource& Source);
+
+    // Returns false if the file is missing, damaged or old. A damaged one is deleted.
+    bool ReadFile(PEngine& Engine, const PGuid& Guid, PEntry& Entry);
+
+    // Whether every asset is still registered and has the same key, and no material has changes that are not saved.
+    static bool HasSameKeys(PEngine& Engine, const PArray<PPictureAsset>& Assets);
+
+    // The key of an asset, or nothing if a picture of it cannot be kept in a file.
+    static bool FindKey(PEngine& Engine, const PGuid& Guid, uint64& OutKey);
+
+    // The assets that the picture of Current shows. Returns false if it cannot be kept in a file.
+    bool FindPictureAssets(PEngine& Engine, PArray<PPictureAsset>& OutAssets) const;
+
+    PPath GetFile(const PGuid& Guid) const;
+
+    // Gives the entry another texture, and destroys the old one.
+    void SetTexture(PEngine& Engine, PEntry& Entry, PTextureHandle Texture);
+
+    // Writes the files of the pictures that were read back.
+    void UpdateWrites(PEngine& Engine);
 
     // Starts the picture of Current.
     void Start(PEngine& Engine);
@@ -137,6 +221,16 @@ private:
     bool RemoveOldest(PEngine& Engine);
 
     PPipelineCache* PipelineCache = nullptr;
+    PDevice* Device = nullptr;
+    PJobQueue* JobQueue = nullptr;
+    PPath Directory;
+    PShaderHandle ReadShader;
+
+    // The shader writes the pixels here, and they are copied to one of the free buffers that the CPU reads.
+    PBufferHandle ResultBuffer;
+    PArray<PBufferHandle> FreeReadbackBuffers;
+    PArray<PWrite> Writes;
+    int32 FileReadCount = 0;
     PUniquePtr<PScene> Scene;
     PUniquePtr<PRenderer> Renderer;
 
@@ -159,8 +253,16 @@ private:
     PArray<PGuid> LoadedAssets;
     PArray<PGuid> UsedAssets;
 
-    // Set by LoadAssets().
+    // Set by LoadAssets(): what the scene shows besides Current, and whether some of it could not be loaded.
+    PArray<PGuid> PictureAssets;
     bool bMissingAssets = false;
+
+    // What Current shows, if its picture is written to the file.
+    bool bStoresCurrent = false;
+    PArray<PPictureAsset> CurrentAssets;
+
+    // Whether the picture of Current is read back.
+    bool bWriteQueued = false;
 
     // What Current is drawn to. Invalid while it waits for shaders.
     PTextureHandle Target;

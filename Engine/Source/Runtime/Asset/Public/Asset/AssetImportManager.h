@@ -108,6 +108,10 @@ public:
     // imported again.
     PResult<PArray<uint8>> ReadCache(const PAssetInfo& Asset) const;
 
+    // The key of the last import of the source of the asset, which names its cache files. Another one after each
+    // import, and the same between runs. 0 if the source was not imported, or for an asset made by code.
+    uint64 FindImportKey(const PAssetInfo& Asset) const;
+
 private:
     struct PSourceFile
     {
@@ -169,7 +173,11 @@ private:
     PPath CacheDirectory;
 
     // Windows does not replace a file while it is open, so Commit() and ReadCache() take turns at the records.
+    // Also guards ImportKeys.
     mutable std::mutex RecordMutex;
+
+    // By the virtual path of the source. Filled as the keys are looked for, and kept up to date as records are saved.
+    mutable PMap<PString, uint64> ImportKeys;
     PArray<PUniquePtr<PAssetImporter>> Importers;
 
     // The sources of each directory at its last commit.
