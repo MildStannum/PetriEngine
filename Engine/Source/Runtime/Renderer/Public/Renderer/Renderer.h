@@ -8,6 +8,7 @@
 #include "Core/Containers/Map.h"
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
+#include "Core/Math/Frustum.h"
 #include "Core/Math/Matrix.h"
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Name.h"
@@ -343,8 +344,10 @@ private:
         int32 FirstDraw = 0;
         int32 DrawCount = 0;
 
-        // Whether the mesh changed since its bounds were found.
+        // Whether the mesh changed since its bounds were found, and the bounds of the mesh in object space.
         bool bNewBounds = true;
+        PVector3 MeshCenter;
+        PVector3 MeshExtent;
 
         // Whether the sections changed since its draws were written, and whether they are the ones of the record.
         bool bNewSections = true;
@@ -523,13 +526,8 @@ private:
     // The render scene. An object keeps its index while it is drawn, and some have no object.
     PArray<PObjectData> ObjectData;
 
-    // In world space, for each object. An object with a negative Extent.X is never culled.
-    struct PObjectBounds
-    {
-        PVector3 Center;
-        PVector3 Extent;
-    };
-    PArray<PObjectBounds> ObjectBounds;
+    // In world space, for each object. An object with a negative Extent.X is never culled, nor a free one.
+    PArray<PBoundingBox> ObjectBounds;
 
     // Whose object each one is. Invalid if there is none.
     PArray<PEntityHandle> ObjectEntities;

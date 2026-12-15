@@ -709,6 +709,9 @@ PMeshAssetHandle PRenderer::FindMesh(PObjectRecord& Record, const PGuid& Guid)
         Record.Sections.Clear();
         Record.bNewSections = true;
         Record.bNewBounds = true;
+        const PMeshAsset& MeshAsset = AssetManager.GetMesh(Mesh);
+        Record.MeshCenter = (MeshAsset.BoundsMin + MeshAsset.BoundsMax) * 0.5f;
+        Record.MeshExtent = (MeshAsset.BoundsMax - MeshAsset.BoundsMin) * 0.5f;
     }
     return Record.Mesh;
 }
@@ -810,17 +813,16 @@ void PRenderer::UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld
 void PRenderer::UpdateBounds(PObjectRecord& Record)
 {
     Record.bNewBounds = false;
-    PObjectBounds& Bounds = ObjectBounds[Record.ObjectIndex];
+    PBoundingBox& Bounds = ObjectBounds[Record.ObjectIndex];
     if (Record.SkinIndex != IndexNone)
     {
         // The bounds of the mesh are the ones of its bind pose without morphs.
         Bounds.Extent = {-1.0f, 0.0f, 0.0f};
         return;
     }
-    const PMeshAsset& Mesh = AssetManager.GetMesh(Record.Mesh);
     const PMatrix& ObjectToWorld = ObjectData[Record.ObjectIndex].ObjectToWorld;
-    const PVector3 Extent = (Mesh.BoundsMax - Mesh.BoundsMin) * 0.5f;
-    Bounds.Center = ObjectToWorld.TransformPosition((Mesh.BoundsMin + Mesh.BoundsMax) * 0.5f);
+    const PVector3& Extent = Record.MeshExtent;
+    Bounds.Center = ObjectToWorld.TransformPosition(Record.MeshCenter);
     float* const WorldExtent[3] = {&Bounds.Extent.X, &Bounds.Extent.Y, &Bounds.Extent.Z};
     for (int32 Column = 0; Column < 3; ++Column)
     {
@@ -846,6 +848,7 @@ void PRenderer::RemoveOldObjects()
         {
             Entity = PEntityHandle();
             FreeObjectIndices.Add(Index);
+            ObjectBounds[Index].Extent.X = -1.0f;
         }
     }
 }
@@ -1506,45 +1509,11 @@ const PRenderer::PCullResult& PRenderer::Cull(const PMatrix& WorldToClip, bool b
     PCullResult& Result = CullResults[ResultIndex];
     Result.WorldToClip = WorldToClip;
     Result.bDepthClip = bDepthClip;
-    Result.CulledCount = 0;
     Result.Visible.SetNum(ObjectBounds.Num());
 
-    // A point is in the view where X, Y and W - Z are between -W and W, and Z is at least 0. A plane is the sum or the
-    // difference of two columns. Without depth clipping, Z can be anything.
-    const auto Column = [&WorldToClip](int32 Index)
-    {
-        return PVector4{
-            WorldToClip.M[0][Index], WorldToClip.M[1][Index], WorldToClip.M[2][Index], WorldToClip.M[3][Index]};
-    };
-    const PVector4 X = Column(0);
-    const PVector4 Y = Column(1);
-    const PVector4 Z = Column(2);
-    const PVector4 W = Column(3);
-    const PVector4 Planes[6] = {W + X, W - X, W + Y, W - Y, W - Z, Z};
-    const int32 PlaneCount = bDepthClip ? 6 : 4;
-    for (int32 Index = 0; Index < ObjectBounds.Num(); ++Index)
-    {
-        const PObjectBounds& Bounds = ObjectBounds[Index];
-        bool bVisible = true;
-        if (Bounds.Extent.X >= 0.0f)
-        {
-            for (int32 PlaneIndex = 0; PlaneIndex < PlaneCount; ++PlaneIndex)
-            {
-                const PVector4& Plane = Planes[PlaneIndex];
-                const float Distance = Plane.X * Bounds.Center.X + Plane.Y * Bounds.Center.Y +
-                                       Plane.Z * Bounds.Center.Z + Plane.W;
-                const float Radius = PMath::Abs(Plane.X) * Bounds.Extent.X + PMath::Abs(Plane.Y) * Bounds.Extent.Y +
-                                     PMath::Abs(Plane.Z) * Bounds.Extent.Z;
-                if (Distance + Radius < 0.0f)
-                {
-                    bVisible = false;
-                    break;
-                }
-            }
-        }
-        Result.Visible[Index] = bVisible ? 1 : 0;
-        Result.CulledCount += !bVisible && ObjectEntities[Index].IsValid() ? 1 : 0;
-    }
+    // The bounds of the free objects are never culled.
+    Result.CulledCount = PFrustum(WorldToClip, bDepthClip)
+                             .Cull(ObjectBounds.GetData(), ObjectBounds.Num(), Result.Visible.GetData());
     return Result;
 }
 

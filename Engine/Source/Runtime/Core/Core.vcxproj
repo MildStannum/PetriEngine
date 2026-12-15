@@ -31,6 +31,7 @@
     <ClCompile Include="Private\Async\JobQueue.cpp" />
     <ClCompile Include="Private\Containers\String.cpp" />
     <ClCompile Include="Private\Log.cpp" />
+    <ClCompile Include="Private\Math\Frustum.cpp" />
     <ClCompile Include="Private\Math\Matrix.cpp" />
     <ClCompile Include="Private\Math\Quaternion.cpp" />
     <ClCompile Include="Private\Math\Transform.cpp" />
@@ -71,6 +72,7 @@
     <ClInclude Include="Public\Core\CoreTypes.h" />
     <ClInclude Include="Public\Core\EnumFlags.h" />
     <ClInclude Include="Public\Core\Log.h" />
+    <ClInclude Include="Public\Core\Math\Frustum.h" />
     <ClInclude Include="Public\Core\Math\LinearColor.h" />
     <ClInclude Include="Public\Core\Math\Math.h" />
     <ClInclude Include="Public\Core\Math\Matrix.h" />

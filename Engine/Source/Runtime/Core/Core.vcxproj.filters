@@ -60,6 +60,9 @@
     <ClCompile Include="Private\Log.cpp">
       <Filter>Private</Filter>
     </ClCompile>
+    <ClCompile Include="Private\Math\Frustum.cpp">
+      <Filter>Private\Math</Filter>
+    </ClCompile>
     <ClCompile Include="Private\Math\Matrix.cpp">
       <Filter>Private\Math</Filter>
     </ClCompile>
@@ -175,6 +178,9 @@
     </ClInclude>
     <ClInclude Include="Public\Core\Log.h">
       <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Public\Core\Math\Frustum.h">
+      <Filter>Public\Core\Math</Filter>
     </ClInclude>
     <ClInclude Include="Public\Core\Math\LinearColor.h">
       <Filter>Public\Core\Math</Filter>
