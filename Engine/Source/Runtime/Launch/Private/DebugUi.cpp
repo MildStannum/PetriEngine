@@ -309,6 +309,12 @@ void PDebugUi::Draw(PEngine& Engine, double DeltaSeconds)
             PSettings::SetBool(PSettingKeys::VSync, bVSync);
         }
 
+        bool bFrustumCulling = Engine.GetRenderer().IsFrustumCulling();
+        if (ImGui::Checkbox("Frustum Culling", &bFrustumCulling))
+        {
+            Engine.GetRenderer().SetFrustumCulling(bFrustumCulling);
+        }
+
         ImGui::BeginDisabled(!Device.IsDebugLayerEnabled());
         if (ImGui::Checkbox("GPU-Based Validation (next launch)", &bGpuBasedValidation))
         {
@@ -515,9 +521,10 @@ void PDebugUi::DrawScene(PEngine& Engine)
             Renderer.GetSkinnedVertexCount());
     }
     const PString Label = PString::Format(
-        "Scene: {}, drawn: {}, lights: {}###Scene",
+        "Scene: {}, drawn: {}, culled: {}, lights: {}###Scene",
         Scene.GetEntityCount(),
         Renderer.GetObjectCount(),
+        Renderer.GetCulledObjectCount(),
         Renderer.GetLightCount());
     if (!ImGui::CollapsingHeader(Label.CStr()))
     {

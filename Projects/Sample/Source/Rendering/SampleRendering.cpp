@@ -103,13 +103,14 @@ void PSampleRendering::ReplaceMeshPass(PEngine& Engine, PName Name, bool bTransl
                         ShadowMap.SetConstants(Context, Constants);
                         Ibl.SetConstants(Context, Constants);
                         Context.SetPassConstants(Constants);
+                        const PViewConstants& View = Engine.GetViewConstants();
                         if (bTranslucent)
                         {
-                            Engine.GetRenderer().DrawTranslucent(Context, Engine.GetViewConstants().CameraPosition);
+                            Engine.GetRenderer().DrawTranslucent(Context, View.WorldToClip, View.CameraPosition);
                         }
                         else
                         {
-                            Engine.GetRenderer().DrawOpaque(Context);
+                            Engine.GetRenderer().DrawOpaque(Context, View.WorldToClip);
                         }
                     });
         });

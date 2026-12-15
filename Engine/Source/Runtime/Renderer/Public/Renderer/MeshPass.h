@@ -5,6 +5,7 @@
 #include "Core/Containers/String.h"
 #include "Core/CoreTypes.h"
 #include "Core/EnumFlags.h"
+#include "Core/Math/Matrix.h"
 #include "Core/Math/Vector.h"
 #include "Core/Misc/Name.h"
 #include "RHI/Pipeline.h"
@@ -71,6 +72,11 @@ struct PMeshDrawArgs
     // The objects whose bounds have their center the farthest from ViewOrigin come first.
     bool bSortBackToFront = false;
     PVector3 ViewOrigin;
+
+    // If bCull, the objects outside the view of CullWorldToClip are not drawn. Give the matrix that the pass draws
+    // with.
+    bool bCull = false;
+    PMatrix CullWorldToClip;
 
     // PassConstants in MeshPass.hlsl.
     uint32 PassConstants[PassConstantCount] = {};

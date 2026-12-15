@@ -28,6 +28,7 @@ constexpr const char* DefaultNoTaaName = "DefaultNoTaa";
 constexpr const char* Boxes1000Name = "Boxes1000";
 constexpr const char* Boxes10000Name = "Boxes10000";
 constexpr const char* Boxes10000MovingName = "Boxes10000Moving";
+constexpr const char* Boxes10000InsideName = "Boxes10000Inside";
 constexpr const char* Materials1000Name = "Materials1000";
 constexpr const char* Lights256Name = "Lights256";
 constexpr const char* Skinned50Name = "Skinned50";
@@ -39,6 +40,7 @@ constexpr const char* SceneNames[] = {
     Boxes1000Name,
     Boxes10000Name,
     Boxes10000MovingName,
+    Boxes10000InsideName,
     Materials1000Name,
     Lights256Name,
     Skinned50Name,
@@ -190,6 +192,12 @@ PResult<void> PBenchmark::CreateScene(PEngine& Engine, PSampleRendering& Renderi
         {
             PlaceCamera(Scene, Camera, {0.0f, 0.0f, 2600.0f}, -89.99f);
             CreateBoxes(Engine, 25, 40, 1000);
+        }
+        else if (Name == Boxes10000InsideName)
+        {
+            // In the middle of the boxes, so that the view has a part of them.
+            PlaceCamera(Scene, Camera, {0.0f, 0.0f, 300.0f}, -30.0f);
+            CreateBoxes(Engine, 80, 125, 10);
         }
         else
         {

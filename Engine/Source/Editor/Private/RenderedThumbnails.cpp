@@ -253,8 +253,8 @@ void PRenderedThumbnails::AddPasses(PRenderGraph& Graph)
                 Constants.DfgTable = Renderer->GetDfgTableIndex();
                 Context.SetFrameConstants(Constants);
                 Context.SetViewConstants(View);
-                Renderer->DrawOpaque(Context);
-                Renderer->DrawTranslucent(Context, View.CameraPosition);
+                Renderer->DrawOpaque(Context, View.WorldToClip);
+                Renderer->DrawTranslucent(Context, View.WorldToClip, View.CameraPosition);
             });
     Graph.AddFullscreenPass("EditorThumbnailOutput", OutputShader)
         .Read(ColorTexture)

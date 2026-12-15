@@ -839,7 +839,7 @@ void PEngine::BuildRenderGraph(PRenderGraph& Graph)
         .Execute(
             [this](PRenderGraphContext& Context)
             {
-                Renderer->DrawOpaque(Context);
+                Renderer->DrawOpaque(Context, ViewConstants.WorldToClip);
             });
     Graph.AddRasterPass(PFramePass::Translucent)
         .Write(PSceneResource::SceneColor)
@@ -847,7 +847,7 @@ void PEngine::BuildRenderGraph(PRenderGraph& Graph)
         .Execute(
             [this](PRenderGraphContext& Context)
             {
-                Renderer->DrawTranslucent(Context, ViewConstants.CameraPosition);
+                Renderer->DrawTranslucent(Context, ViewConstants.WorldToClip, ViewConstants.CameraPosition);
             });
 
     // The post process of the engine will be between the two hooks.

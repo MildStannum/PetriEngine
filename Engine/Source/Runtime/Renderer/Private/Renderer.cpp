@@ -233,6 +233,7 @@ PMeshPassHandle PRenderer::GetTranslucentPass() const
 void PRenderer::Extract(const PScene& Scene)
 {
     ++ExtractNumber;
+    CullResultCount = 0;
     std::swap(SkinnedObjects, PrevSkinnedObjects);
     SkinnedObjects.Clear();
     SkinMatrices.Clear();
@@ -485,20 +486,41 @@ void PRenderer::Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args)
     }
 }
 
-void PRenderer::DrawOpaque(PRenderGraphContext& Context)
+void PRenderer::DrawOpaque(PRenderGraphContext& Context, const PMatrix& WorldToClip)
 {
     PMeshDrawArgs Args;
     Args.Pass = OpaquePass;
+    Args.bCull = true;
+    Args.CullWorldToClip = WorldToClip;
     Draw(Context, Args);
+    CulledObjectCount = LastCulledCount;
 }
 
-void PRenderer::DrawTranslucent(PRenderGraphContext& Context, const PVector3& ViewOrigin)
+void PRenderer::DrawTranslucent(PRenderGraphContext& Context, const PMatrix& WorldToClip, const PVector3& ViewOrigin)
 {
     PMeshDrawArgs Args;
     Args.Pass = TranslucentPass;
     Args.bSortBackToFront = true;
     Args.ViewOrigin = ViewOrigin;
+    Args.bCull = true;
+    Args.CullWorldToClip = WorldToClip;
     Draw(Context, Args);
+    CulledObjectCount = LastCulledCount;
+}
+
+void PRenderer::SetFrustumCulling(bool bEnabled)
+{
+    bFrustumCulling = bEnabled;
+}
+
+bool PRenderer::IsFrustumCulling() const
+{
+    return bFrustumCulling;
+}
+
+int32 PRenderer::GetCulledObjectCount() const
+{
+    return CulledObjectCount;
 }
 
 int32 PRenderer::GetObjectCount() const
@@ -686,6 +708,7 @@ PMeshAssetHandle PRenderer::FindMesh(PObjectRecord& Record, const PGuid& Guid)
         Record.AssetRevision = AssetRevision;
         Record.Sections.Clear();
         Record.bNewSections = true;
+        Record.bNewBounds = true;
     }
     return Record.Mesh;
 }
@@ -745,6 +768,7 @@ void PRenderer::UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld
         {
             FreeObjectIndices.Add(ObjectData.Num());
             ObjectData.Emplace();
+            ObjectBounds.Emplace();
             ObjectEntities.Emplace();
         }
         Record.ObjectIndex = FreeObjectIndices.Pop();
@@ -753,6 +777,7 @@ void PRenderer::UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld
     ++ObjectCount;
     KeptObjectCount += bNew ? 0 : 1;
     Record.ExtractNumber = ExtractNumber;
+    const bool bSkinChanged = (Record.SkinIndex == IndexNone) != (SkinIndex == IndexNone);
     Record.SkinIndex = SkinIndex;
 
     PObjectData& Object = ObjectData[Record.ObjectIndex];
@@ -763,6 +788,10 @@ void PRenderer::UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld
         Object = PObjectData::Make(ObjectToWorld);
         Object.PrevObjectToWorld = PrevObjectToWorld;
         Record.bMirrored = PObjectData::IsMirrored(ObjectToWorld);
+    }
+    if (bNew || bMoved || bSkinChanged || Record.bNewBounds)
+    {
+        UpdateBounds(Record);
     }
     else if (Record.bMoved)
     {
@@ -776,6 +805,29 @@ void PRenderer::UpdateObject(PObjectRecord& Record, const PMatrix& ObjectToWorld
     const bool bFirst = FirstChangedObject == EndChangedObject;
     FirstChangedObject = bFirst ? Record.ObjectIndex : PMath::Min(FirstChangedObject, Record.ObjectIndex);
     EndChangedObject = PMath::Max(EndChangedObject, Record.ObjectIndex + 1);
+}
+
+void PRenderer::UpdateBounds(PObjectRecord& Record)
+{
+    Record.bNewBounds = false;
+    PObjectBounds& Bounds = ObjectBounds[Record.ObjectIndex];
+    if (Record.SkinIndex != IndexNone)
+    {
+        // The bounds of the mesh are the ones of its bind pose without morphs.
+        Bounds.Extent = {-1.0f, 0.0f, 0.0f};
+        return;
+    }
+    const PMeshAsset& Mesh = AssetManager.GetMesh(Record.Mesh);
+    const PMatrix& ObjectToWorld = ObjectData[Record.ObjectIndex].ObjectToWorld;
+    const PVector3 Extent = (Mesh.BoundsMax - Mesh.BoundsMin) * 0.5f;
+    Bounds.Center = ObjectToWorld.TransformPosition((Mesh.BoundsMin + Mesh.BoundsMax) * 0.5f);
+    float* const WorldExtent[3] = {&Bounds.Extent.X, &Bounds.Extent.Y, &Bounds.Extent.Z};
+    for (int32 Column = 0; Column < 3; ++Column)
+    {
+        *WorldExtent[Column] = PMath::Abs(ObjectToWorld.M[0][Column]) * Extent.X +
+                               PMath::Abs(ObjectToWorld.M[1][Column]) * Extent.Y +
+                               PMath::Abs(ObjectToWorld.M[2][Column]) * Extent.Z;
+    }
 }
 
 void PRenderer::RemoveOldObjects()
@@ -1437,9 +1489,77 @@ void PRenderer::UpdateParameterHash(PSurfaceShader& SurfaceShader) const
     }
 }
 
+const PRenderer::PCullResult& PRenderer::Cull(const PMatrix& WorldToClip, bool bDepthClip)
+{
+    for (int32 Index = 0; Index < CullResultCount; ++Index)
+    {
+        const PCullResult& Result = CullResults[Index];
+        if (Result.bDepthClip == bDepthClip && Result.WorldToClip == WorldToClip &&
+            Result.Visible.Num() == ObjectBounds.Num())
+        {
+            return Result;
+        }
+    }
+    PE_CPU_SCOPE("FrustumCulling");
+    const int32 ResultIndex = CullResultCount < MaxCullResults ? CullResultCount++ : NextCullResult;
+    NextCullResult = (ResultIndex + 1) % MaxCullResults;
+    PCullResult& Result = CullResults[ResultIndex];
+    Result.WorldToClip = WorldToClip;
+    Result.bDepthClip = bDepthClip;
+    Result.CulledCount = 0;
+    Result.Visible.SetNum(ObjectBounds.Num());
+
+    // A point is in the view where X, Y and W - Z are between -W and W, and Z is at least 0. A plane is the sum or the
+    // difference of two columns. Without depth clipping, Z can be anything.
+    const auto Column = [&WorldToClip](int32 Index)
+    {
+        return PVector4{
+            WorldToClip.M[0][Index], WorldToClip.M[1][Index], WorldToClip.M[2][Index], WorldToClip.M[3][Index]};
+    };
+    const PVector4 X = Column(0);
+    const PVector4 Y = Column(1);
+    const PVector4 Z = Column(2);
+    const PVector4 W = Column(3);
+    const PVector4 Planes[6] = {W + X, W - X, W + Y, W - Y, W - Z, Z};
+    const int32 PlaneCount = bDepthClip ? 6 : 4;
+    for (int32 Index = 0; Index < ObjectBounds.Num(); ++Index)
+    {
+        const PObjectBounds& Bounds = ObjectBounds[Index];
+        bool bVisible = true;
+        if (Bounds.Extent.X >= 0.0f)
+        {
+            for (int32 PlaneIndex = 0; PlaneIndex < PlaneCount; ++PlaneIndex)
+            {
+                const PVector4& Plane = Planes[PlaneIndex];
+                const float Distance = Plane.X * Bounds.Center.X + Plane.Y * Bounds.Center.Y +
+                                       Plane.Z * Bounds.Center.Z + Plane.W;
+                const float Radius = PMath::Abs(Plane.X) * Bounds.Extent.X + PMath::Abs(Plane.Y) * Bounds.Extent.Y +
+                                     PMath::Abs(Plane.Z) * Bounds.Extent.Z;
+                if (Distance + Radius < 0.0f)
+                {
+                    bVisible = false;
+                    break;
+                }
+            }
+        }
+        Result.Visible[Index] = bVisible ? 1 : 0;
+        Result.CulledCount += !bVisible && ObjectEntities[Index].IsValid() ? 1 : 0;
+    }
+    return Result;
+}
+
 void PRenderer::FindDraws(const PMeshDrawArgs& Args)
 {
-    const PMeshPassMaterials DrawnMaterials = MeshPasses[static_cast<int32>(Args.Pass.Index)].Desc.Materials;
+    const PMeshPassDesc& PassDesc = MeshPasses[static_cast<int32>(Args.Pass.Index)].Desc;
+    const PMeshPassMaterials DrawnMaterials = PassDesc.Materials;
+    const PArray<uint8>* Visible = nullptr;
+    LastCulledCount = 0;
+    if (Args.bCull && bFrustumCulling)
+    {
+        const PCullResult& Result = Cull(Args.CullWorldToClip, PassDesc.bDepthClip);
+        Visible = &Result.Visible;
+        LastCulledCount = Result.CulledCount;
+    }
     DrawKeys.Clear();
     DrawnObjects.Clear();
     DrawnObjects.SetNum(ObjectData.Num());
@@ -1456,7 +1576,8 @@ void PRenderer::FindDraws(const PMeshDrawArgs& Args)
     {
         const PRenderDraw& Draw = Draws[Index];
         if (!PEnumFlags::HasAny(DrawnMaterials, Draw.BlendMode) ||
-            (!Args.Entities.IsEmpty() && DrawnObjects[Draw.ObjectIndex] == 0))
+            (!Args.Entities.IsEmpty() && DrawnObjects[Draw.ObjectIndex] == 0) ||
+            (Visible != nullptr && (*Visible)[Draw.ObjectIndex] == 0))
         {
             continue;
         }

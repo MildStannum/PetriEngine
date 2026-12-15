@@ -49,6 +49,8 @@ void PGBuffer::AddPass(PEngine& Engine, PRenderGraph& Graph)
             {
                 PMeshDrawArgs Args;
                 Args.Pass = MeshPass;
+                Args.bCull = true;
+                Args.CullWorldToClip = Engine.GetViewConstants().WorldToClip;
                 Engine.GetRenderer().Draw(Context, Args);
             });
 }

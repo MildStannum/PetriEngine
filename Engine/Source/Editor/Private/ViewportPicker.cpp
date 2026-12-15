@@ -109,10 +109,25 @@ void PViewportPicker::AddPasses(PEngine& Engine, PRenderGraph& Graph)
             [this, &Engine](PRenderGraphContext& Context)
             {
                 const PGraphTextureDesc& Size = Context.GetDesc(IdTexture);
-                Context.SetViewConstants(Engine.MakeViewConstants(Size.Width, Size.Height));
+                const PViewConstants View = Engine.MakeViewConstants(Size.Width, Size.Height);
+                Context.SetViewConstants(View);
                 Context.GetCommandList().SetScissor(X, Y, 1, 1);
+
+                // Culls with the view of the pixels around the one that is drawn, scaled to the whole clip space.
+                constexpr float PixelCount = 3.0f;
+                const float ScaleX = static_cast<float>(Size.Width) / PixelCount;
+                const float ScaleY = static_cast<float>(Size.Height) / PixelCount;
+                const float CenterX = (static_cast<float>(X) + 0.5f) * 2.0f / static_cast<float>(Size.Width) - 1.0f;
+                const float CenterY = 1.0f - (static_cast<float>(Y) + 0.5f) * 2.0f / static_cast<float>(Size.Height);
+                PMatrix PixelView = PMatrix::Identity;
+                PixelView.M[0][0] = ScaleX;
+                PixelView.M[1][1] = ScaleY;
+                PixelView.M[3][0] = -ScaleX * CenterX;
+                PixelView.M[3][1] = -ScaleY * CenterY;
                 PMeshDrawArgs Args;
                 Args.Pass = MeshPass;
+                Args.bCull = true;
+                Args.CullWorldToClip = View.WorldToClip * PixelView;
                 Engine.GetRenderer().Draw(Context, Args);
             });
     Graph.AddComputePass("EditorPickRead", ReadShader)

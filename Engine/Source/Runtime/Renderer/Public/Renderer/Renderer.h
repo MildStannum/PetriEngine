@@ -101,11 +101,18 @@ public:
     // not ready. Call it in a raster pass.
     void Draw(PRenderGraphContext& Context, const PMeshDrawArgs& Args);
 
-    // Draw() with GetOpaquePass(). The raster pass needs a color and a depth target.
-    void DrawOpaque(PRenderGraphContext& Context);
+    // Draw() with GetOpaquePass(), culled with the view. The raster pass needs a color and a depth target.
+    void DrawOpaque(PRenderGraphContext& Context, const PMatrix& WorldToClip);
 
-    // Draw() with GetTranslucentPass(), from back to front.
-    void DrawTranslucent(PRenderGraphContext& Context, const PVector3& ViewOrigin);
+    // Draw() with GetTranslucentPass(), culled with the view, from back to front.
+    void DrawTranslucent(PRenderGraphContext& Context, const PMatrix& WorldToClip, const PVector3& ViewOrigin);
+
+    // Off draws all objects, also with PMeshDrawArgs::bCull.
+    void SetFrustumCulling(bool bEnabled);
+    bool IsFrustumCulling() const;
+
+    // The objects outside the view of the last DrawOpaque() or DrawTranslucent().
+    int32 GetCulledObjectCount() const;
 
     // Of the last Extract().
     int32 GetObjectCount() const;
@@ -336,6 +343,9 @@ private:
         int32 FirstDraw = 0;
         int32 DrawCount = 0;
 
+        // Whether the mesh changed since its bounds were found.
+        bool bNewBounds = true;
+
         // Whether the sections changed since its draws were written, and whether they are the ones of the record.
         bool bNewSections = true;
         bool bOwnSections = false;
@@ -475,7 +485,18 @@ private:
     void UpdateParameterHash(PSurfaceShader& SurfaceShader) const;
 
     // Fills DrawKeys.
+    // Which objects are in a view, for each object. Kept until the next Extract() for the passes with the same view.
+    struct PCullResult
+    {
+        PMatrix WorldToClip;
+        bool bDepthClip = true;
+        int32 CulledCount = 0;
+        PArray<uint8> Visible;
+    };
+
     void FindDraws(const PMeshDrawArgs& Args);
+    const PCullResult& Cull(const PMatrix& WorldToClip, bool bDepthClip);
+    void UpdateBounds(PObjectRecord& Record);
 
     // Invalid if the material cannot be drawn. PassIndex is an index into MeshPasses, and Key has what the pass sets.
     PPipelineHandle
@@ -501,6 +522,14 @@ private:
 
     // The render scene. An object keeps its index while it is drawn, and some have no object.
     PArray<PObjectData> ObjectData;
+
+    // In world space, for each object. An object with a negative Extent.X is never culled.
+    struct PObjectBounds
+    {
+        PVector3 Center;
+        PVector3 Extent;
+    };
+    PArray<PObjectBounds> ObjectBounds;
 
     // Whose object each one is. Invalid if there is none.
     PArray<PEntityHandle> ObjectEntities;
@@ -574,6 +603,16 @@ private:
 
     // For PMeshDrawArgs::Entities. Whether Draw() draws each object.
     PArray<uint8> DrawnObjects;
+
+    static constexpr int32 MaxCullResults = 4;
+    PCullResult CullResults[MaxCullResults];
+    int32 CullResultCount = 0;
+    int32 NextCullResult = 0;
+    bool bFrustumCulling = true;
+
+    // Of the last FindDraws() and the last DrawOpaque() or DrawTranslucent().
+    int32 LastCulledCount = 0;
+    int32 CulledObjectCount = 0;
 
     // What Draw() draws, in this order. The lower 32 bits are an index into Draws.
     PArray<uint64> DrawKeys;

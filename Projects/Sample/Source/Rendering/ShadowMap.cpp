@@ -91,6 +91,8 @@ void PShadowMap::AddPass(PEngine& Engine, PRenderGraph& Graph)
                 Context.SetViewConstants(View);
                 PMeshDrawArgs Args;
                 Args.Pass = MeshPass;
+                Args.bCull = true;
+                Args.CullWorldToClip = View.WorldToClip;
                 Engine.GetRenderer().Draw(Context, Args);
             });
 }

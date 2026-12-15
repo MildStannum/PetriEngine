@@ -96,6 +96,7 @@ PResult<void> PBenchmarkRun::Save(PEngine& Engine) const
     Counts.Set("Entities", Engine.GetScene().GetEntityCount());
     Counts.Set("Objects", Renderer.GetObjectCount());
     Counts.Set("Draws", Renderer.GetDrawCount());
+    Counts.Set("CulledObjects", Renderer.GetCulledObjectCount());
     Counts.Set("Lights", Renderer.GetLightCount());
     Counts.Set("SkinnedObjects", Renderer.GetSkinnedObjectCount());
     Counts.Set("MorphedObjects", Renderer.GetMorphedObjectCount());
